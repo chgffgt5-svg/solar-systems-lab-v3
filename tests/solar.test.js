@@ -133,4 +133,21 @@ describe('Universal Solar Geometry & Hemisphere Alignment', () => {
       expect(wz).toBeCloseTo(fromENU.z, 6);
     }
   });
+
+  it('produces a strictly continuous sunrise-to-sunset arc with zero wraparound jump even on shifted timezones', () => {
+    const events = computeSunEventsAndArc({ lat: 30, lon: 150, tzOffset: 0, dayOfYear: 172 });
+    expect(events.arcPoints.length).toBe(49);
+    // Start must be near horizon East (E > 0.5, U ~ 0) and end near horizon West (E < -0.5, U ~ 0)
+    expect(events.arcPoints[0].E).toBeGreaterThan(0.5);
+    expect(events.arcPoints[0].U).toBeLessThan(0.05);
+    expect(events.arcPoints[48].E).toBeLessThan(-0.5);
+    expect(events.arcPoints[48].U).toBeLessThan(0.05);
+    // No huge chord jump between adjacent arc vertices
+    for (let i = 1; i < events.arcPoints.length; i++) {
+      const a = events.arcPoints[i - 1].world;
+      const b = events.arcPoints[i].world;
+      const dist = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+      expect(dist).toBeLessThan(0.15);
+    }
+  });
 });

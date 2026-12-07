@@ -217,16 +217,16 @@ export class CollectorEffects {
     // 4. Live Lab copper irradiance arrows & spotlight (hidden in normal Sun Dome mode)
     this.arrowsGroup.visible = !!liveLabActive;
     if (liveLabActive) {
-      const irrNorm = clamp(liveIrradiance / 1000, 0.05, 1.15);
+      const irrNorm = clamp(liveIrradiance / 1100, 0.06, 1.55);
       const glassTop = 0.12 + explode * 0.66;
-      this.arrowMat.emissiveIntensity = 0.15 + irrNorm * 0.85;
-      this.arrowMat.opacity = clamp(0.28 + irrNorm * 0.68, 0.25, 0.96);
-      this.liveSpot.intensity = 1.0 + irrNorm * 14.0;
+      this.arrowMat.emissiveIntensity = 0.16 + irrNorm * 0.95;
+      this.arrowMat.opacity = clamp(0.28 + irrNorm * 0.62, 0.25, 0.98);
+      this.liveSpot.intensity = 1.2 + irrNorm * 14.5;
 
       for (const a of this.arrows) {
-        const cycle = ((elapsed * (0.6 + irrNorm * 1.1) + a.phase) % 1);
-        a.group.position.set(a.baseX, glassTop + 0.42 - cycle * 0.32, a.baseZ);
-        const s = 0.65 + irrNorm * 0.48;
+        const cycle = (elapsed * (0.65 + irrNorm * 0.95) + a.phase) % 1;
+        a.group.position.set(a.baseX, glassTop + 0.44 - cycle * 0.34, a.baseZ);
+        const s = 0.65 + Math.min(irrNorm, 1.45) * 0.44;
         a.group.scale.setScalar(s);
       }
     } else {

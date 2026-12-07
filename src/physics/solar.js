@@ -245,15 +245,16 @@ export function computeSunEventsAndArc({ lat, lon, tzOffset, dayOfYear }) {
   const arcPoints = [];
   const steps = 48;
   for (let i = 0; i <= steps; i++) {
-    const h = (i / steps) * 24;
-    const pos = computeSolarPosition({ lat, lon, tzOffset, dayOfYear, civilHour: h });
-    if (pos.U >= -0.02) {
-      arcPoints.push({
-        civilHour: h,
-        ...pos,
-        world: enuToWorld(pos.E, pos.N, Math.max(0, pos.U), 1)
-      });
-    }
+    const solarH = sunriseSolar + (i / steps) * (sunsetSolar - sunriseSolar);
+    const civilH = solarToCivilHours(solarH, lon, tzOffset, dayOfYear);
+    const pos = computeSolarPosition({ lat, lon, tzOffset, dayOfYear, civilHour: civilH });
+    const clampedU = Math.max(0, pos.U);
+    arcPoints.push({
+      civilHour: ((civilH % 24) + 24) % 24,
+      ...pos,
+      U: clampedU,
+      world: enuToWorld(pos.E, pos.N, clampedU, 1)
+    });
   }
 
   return {

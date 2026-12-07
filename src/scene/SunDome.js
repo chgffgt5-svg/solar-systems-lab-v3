@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { computeSunEventsAndArc, computeSolarPosition, enuToWorld, clamp } from '../physics/solar.js';
 
-const DOME_RADIUS = 3.9;
+export const DOME_RADIUS = 3.9;
 
 function makeCardinalSprite(text, color = '#94a3b8') {
   const canvas = document.createElement('canvas');
@@ -21,6 +21,29 @@ function makeCardinalSprite(text, color = '#94a3b8') {
   return sprite;
 }
 
+function makeStudioFloorTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  const g = ctx.createRadialGradient(128, 128, 8, 128, 128, 128);
+  g.addColorStop(0, '#101620');
+  g.addColorStop(0.55, '#0b1018');
+  g.addColorStop(1, '#070a10');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Subtle concentric brushed floor rings
+  ctx.strokeStyle = 'rgba(255,255,255,0.035)';
+  ctx.lineWidth = 1;
+  for (let r = 28; r < 124; r += 22) {
+    ctx.beginPath();
+    ctx.arc(128, 128, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  return new THREE.CanvasTexture(canvas);
+}
+
 export class SunDome {
   constructor(scene) {
     this.group = new THREE.Group();
@@ -32,24 +55,49 @@ export class SunDome {
   }
 
   _buildCompassRing() {
-    // Subtle dark metallic studio platform + outer azimuth ring
-    const floorGeo = new THREE.CylinderGeometry(3.5, 3.65, 0.04, 64);
+    // Refined obsidian studio pedestal with soft radial finish
+    const floorTex = makeStudioFloorTexture();
+    const floorGeo = new THREE.CylinderGeometry(3.65, 3.8, 0.05, 72);
     const floorMat = new THREE.MeshStandardMaterial({
-      color: 0x0f151e,
-      roughness: 0.85,
-      metalness: 0.2
+      map: floorTex,
+      roughness: 0.9,
+      metalness: 0.1
     });
     const floor = new THREE.Mesh(floorGeo, floorMat);
-    floor.position.y = -0.025;
+    floor.position.y = -0.028;
     floor.receiveShadow = true;
     this.group.add(floor);
 
-    const ringGeo = new THREE.RingGeometry(2.58, 2.61, 72);
+    // Subtle soft ambient occlusion disc directly beneath collector stand
+    const aoCanvas = document.createElement('canvas');
+    aoCanvas.width = 128;
+    aoCanvas.height = 128;
+    const aoCtx = aoCanvas.getContext('2d');
+    const aoG = aoCtx.createRadialGradient(64, 64, 6, 64, 64, 60);
+    aoG.addColorStop(0, 'rgba(0,0,0,0.68)');
+    aoG.addColorStop(0.65, 'rgba(0,0,0,0.28)');
+    aoG.addColorStop(1, 'rgba(0,0,0,0)');
+    aoCtx.fillStyle = aoG;
+    aoCtx.fillRect(0, 0, 128, 128);
+    const aoMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.35, 2.35),
+      new THREE.MeshBasicMaterial({
+        map: new THREE.CanvasTexture(aoCanvas),
+        transparent: true,
+        depthWrite: false
+      })
+    );
+    aoMesh.rotation.x = -Math.PI / 2;
+    aoMesh.position.y = 0.002;
+    this.group.add(aoMesh);
+
+    // Subtle outer azimuth ring
+    const ringGeo = new THREE.RingGeometry(2.62, 2.65, 96);
     ringGeo.rotateX(-Math.PI / 2);
     const ringMat = new THREE.MeshBasicMaterial({
       color: 0xd98245,
       transparent: true,
-      opacity: 0.28,
+      opacity: 0.3,
       side: THREE.DoubleSide
     });
     const ring = new THREE.Mesh(ringGeo, ringMat);
@@ -58,10 +106,10 @@ export class SunDome {
 
     // ENU World Space: +X=East, -Z=North, +Z=South, -X=West
     const cardinals = [
-      { label: 'N ش', pos: [0, 0.08, -2.85], color: '#ebb072' },
-      { label: 'S ج', pos: [0, 0.08, 2.85], color: '#ebb072' },
-      { label: 'E ق', pos: [2.85, 0.08, 0], color: '#94a3b8' },
-      { label: 'W غ', pos: [-2.85, 0.08, 0], color: '#94a3b8' }
+      { label: 'N ش', pos: [0, 0.08, -2.92], color: '#ebb072' },
+      { label: 'S ج', pos: [0, 0.08, 2.92], color: '#ebb072' },
+      { label: 'E ق', pos: [2.92, 0.08, 0], color: '#94a3b8' },
+      { label: 'W غ', pos: [-2.92, 0.08, 0], color: '#94a3b8' }
     ];
     for (const c of cardinals) {
       const sp = makeCardinalSprite(c.label, c.color);
@@ -74,60 +122,50 @@ export class SunDome {
     this.arcGroup = new THREE.Group();
     this.group.add(this.arcGroup);
 
-    // Glowing sun sphere + soft halo
-    const sunGeo = new THREE.SphereGeometry(0.18, 24, 24);
-    this.sunMat = new THREE.MeshBasicMaterial({ color: 0xfde68a });
+    // Layered glowing Sun sphere + soft warm corona
+    const sunGeo = new THREE.SphereGeometry(0.19, 28, 28);
+    this.sunMat = new THREE.MeshBasicMaterial({ color: 0xfff3c4 });
     this.sunMesh = new THREE.Mesh(sunGeo, this.sunMat);
 
-    const haloGeo = new THREE.SphereGeometry(0.32, 24, 24);
+    const haloGeo = new THREE.SphereGeometry(0.36, 24, 24);
     this.haloMat = new THREE.MeshBasicMaterial({
       color: 0xf59e0b,
       transparent: true,
-      opacity: 0.25,
+      opacity: 0.24,
       depthWrite: false
     });
-    const halo = new THREE.Mesh(haloGeo, this.haloMat);
-    this.sunMesh.add(halo);
+    this.sunMesh.add(new THREE.Mesh(haloGeo, this.haloMat));
     this.arcGroup.add(this.sunMesh);
 
-    // Directional Sun Light casting real ground/collector shadows
-    this.sunLight = new THREE.DirectionalLight(0xfff1d6, 2.8);
+    // Directional Sun Light casting crisp soft shadows onto collector & floor
+    this.sunLight = new THREE.DirectionalLight(0xfff4de, 3.0);
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(1024, 1024);
     this.sunLight.shadow.camera.near = 0.5;
-    this.sunLight.shadow.camera.far = 12;
-    const d = 2.4;
+    this.sunLight.shadow.camera.far = 14;
+    const d = 2.6;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
-    this.sunLight.shadow.bias = -0.0005;
+    this.sunLight.shadow.bias = -0.0004;
+    this.sunLight.shadow.normalBias = 0.015;
     this.arcGroup.add(this.sunLight);
 
-    // Dotted golden sun path line
+    // Clean pure dotted golden sun trajectory arc (no stray chords or vertical ray lines!)
     this.arcGeo = new THREE.BufferGeometry();
     this.arcMat = new THREE.LineDashedMaterial({
       color: 0xebb072,
       dashSize: 0.14,
-      gapSize: 0.1,
+      gapSize: 0.09,
       transparent: true,
-      opacity: 0.68
+      opacity: 0.72
     });
     this.arcLine = new THREE.Line(this.arcGeo, this.arcMat);
     this.arcGroup.add(this.arcLine);
 
-    // Ray vector indicator from sun toward collector center
-    this.rayGeo = new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(0, 1, 0),
-      new THREE.Vector3(0, 0.88, 0)
-    ]);
-    this.rayMat = new THREE.LineBasicMaterial({
-      color: 0xf59e0b,
-      transparent: true,
-      opacity: 0.35
-    });
-    this.rayLine = new THREE.Line(this.rayGeo, this.rayMat);
-    this.arcGroup.add(this.rayLine);
+    this._warmSunColor = new THREE.Color(0xffb36b);
+    this._noonSunColor = new THREE.Color(0xfff6e5);
   }
 
   update({ lat, lon, tzOffset, dayOfYear, civilHour, liveLabActive }) {
@@ -141,29 +179,28 @@ export class SunDome {
       const { arcPoints } = computeSunEventsAndArc({ lat, lon, tzOffset, dayOfYear });
       const pts = arcPoints.map((p) => {
         const w = enuToWorld(p.E, p.N, Math.max(0, p.U), DOME_RADIUS);
-        return new THREE.Vector3(w.x, w.y + 0.15, w.z);
+        return new THREE.Vector3(w.x, w.y + 0.14, w.z);
       });
-      this.arcGeo.setFromPoints(pts);
+      this.arcGeo.dispose();
+      this.arcGeo = new THREE.BufferGeometry().setFromPoints(pts);
+      this.arcLine.geometry = this.arcGeo;
       this.arcLine.computeLineDistances();
     }
 
     const pos = computeSolarPosition({ lat, lon, tzOffset, dayOfYear, civilHour });
     const isDay = pos.U > 0.01;
     this.sunMesh.visible = isDay;
-    this.rayLine.visible = isDay;
 
     const w = enuToWorld(pos.E, pos.N, Math.max(0.02, pos.U), DOME_RADIUS);
-    this.sunMesh.position.set(w.x, w.y + 0.15, w.z);
+    this.sunMesh.position.set(w.x, w.y + 0.14, w.z);
 
     if (isDay) {
-      this.sunLight.position.set(w.x * 1.4, Math.max(0.6, w.y * 1.4 + 0.3), w.z * 1.4);
-      this.sunLight.intensity = clamp(1.2 + pos.U * 2.4, 0.4, 3.6);
-      const rPos = this.rayGeo.attributes.position;
-      rPos.setXYZ(0, w.x, w.y + 0.15, w.z);
-      rPos.setXYZ(1, 0, 0.88, 0);
-      rPos.needsUpdate = true;
+      this.sunLight.position.set(w.x * 1.4, Math.max(0.6, w.y * 1.4 + 0.35), w.z * 1.4);
+      const elevBlend = clamp(pos.U * 2.1, 0, 1);
+      this.sunLight.color.lerpColors(this._warmSunColor, this._noonSunColor, elevBlend);
+      this.sunLight.intensity = clamp(1.3 + pos.U * 2.5, 0.5, 3.8);
     } else {
-      this.sunLight.intensity = 0.15;
+      this.sunLight.intensity = 0.18;
     }
   }
 }

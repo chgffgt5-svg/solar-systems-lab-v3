@@ -62,9 +62,12 @@ export function renderDrawerContent(drawerEl, activeView) {
         </button>`
       ).join('')}
     </nav>
-    <div style="font-size:0.72rem;color:var(--ink-muted);border-top:1px solid var(--border-hairline);padding-top:10px;display:flex;justify-content:space-between;align-items:center">
-      <span>نظام عالمي يعتمد على GPS</span>
-      <span class="mono" style="color:var(--copper-bright)">PWA HTTPS</span>
+    <div style="border-top:1px solid var(--border-hairline);padding-top:10px;display:flex;flex-direction:column;gap:8px">
+      <button id="btn-drawer-reset-all" data-guide="btn-reset-all" class="btn sm" type="button" style="width:100%">↺ إعادة تعيين الكل للوضع الأصلي</button>
+      <div style="font-size:0.72rem;color:var(--ink-muted);display:flex;justify-content:space-between;align-items:center">
+        <span>نظام عالمي يعتمد على GPS</span>
+        <span class="mono" style="color:var(--copper-bright)">PWA HTTPS</span>
+      </div>
     </div>
   `;
 }

@@ -21,6 +21,9 @@ export function buildAppShellHTML() {
       </div>
 
       <div class="header-end">
+        <button id="btn-reset-all" class="header-reset-btn" type="button" title="إعادة تعيين الكل للوضع الأصلي">
+          <span>↺</span><span class="reset-label">إعادة الكل</span>
+        </button>
         <button id="btn-header-gps" class="gps-chip" type="button" title="تحديث الموقع الجغرافي GPS">
           <span id="gps-dot" class="gps-dot"></span>
           <span id="gps-label" class="num">30.0°N</span>
@@ -28,7 +31,7 @@ export function buildAppShellHTML() {
       </div>
     </header>
 
-    <!-- Floating Edge 3D Inspection Tools -->
+    <!-- Floating Edge 3D Inspection & Zoom Tools -->
     <aside class="scene-tool-rail" aria-label="أدوات العرض ثلاثي الأبعاد">
       <button id="btn-tool-flir" class="tool-icon-btn" type="button" title="الكاميرا الحرارية FLIR">
         <span>🌡</span><span class="tool-label">FLIR حراري</span>
@@ -36,6 +39,13 @@ export function buildAppShellHTML() {
       <button id="btn-tool-explode" class="tool-icon-btn" type="button" title="تفكيك طبقات المجمّع">
         <span>◫</span><span class="tool-label">تفكيك 3D</span>
       </button>
+      <button id="btn-tool-fit-arc" class="tool-icon-btn" type="button" title="تبعيد لعرض مسار الشمس كاملاً">
+        <span>☀</span><span class="tool-label">المسار الكامل</span>
+      </button>
+      <div class="zoom-pair">
+        <button id="btn-tool-zoom-in" class="tool-icon-btn" type="button" title="تقريب الكاميرا" aria-label="تقريب الكاميرا">+</button>
+        <button id="btn-tool-zoom-out" class="tool-icon-btn" type="button" title="تبعيد الكاميرا" aria-label="تبعيد الكاميرا">−</button>
+      </div>
       <button id="btn-tool-probe-clear" class="tool-icon-btn" type="button" title="مسح المسبار الحراري" style="display:none">
         <span>⌖</span><span class="tool-label">إزالة المسبار</span>
       </button>
@@ -44,7 +54,7 @@ export function buildAppShellHTML() {
       </button>
     </aside>
 
-    <!-- Explode & FLIR Quick Popover -->
+    <!-- Explode & Glass Opacity Quick Popover -->
     <div id="popover-explode" class="scene-control-popover">
       <div class="field-group">
         <label class="field-label" for="slider-explode">
@@ -56,9 +66,9 @@ export function buildAppShellHTML() {
       <div class="field-group">
         <label class="field-label" for="slider-glass-opacity">
           <span>شفافية الزجاج</span>
-          <span id="val-glass-opacity" class="num">24%</span>
+          <span id="val-glass-opacity" class="num">22%</span>
         </label>
-        <input id="slider-glass-opacity" type="range" min="5" max="45" step="1" value="24" />
+        <input id="slider-glass-opacity" type="range" min="5" max="45" step="1" value="22" />
       </div>
     </div>
 
@@ -66,7 +76,7 @@ export function buildAppShellHTML() {
     <div id="flir-legend" class="flir-legend">
       <span>واقعي 3D</span>
       <span class="ironbow-bar"></span>
-      <span id="flir-range-text" class="num">20° → 110°C</span>
+      <span id="flir-range-text" class="num">20° → 55°C</span>
       <span style="color:#fbbf24;font-weight:700">FLIR</span>
     </div>
     <div id="flir-curtain-overlay" class="flir-curtain-overlay">
@@ -91,84 +101,87 @@ export function buildAppShellHTML() {
           <span>⚡</span>
           <span id="livelab-btn-text">المختبر الحي (تحويل الهاتف لمجمّع)</span>
         </button>
-        <div id="dock-status-pill" style="font-size:0.75rem;color:var(--ink-secondary);background:var(--bg-surface);border:1px solid var(--border-hairline);padding:6px 12px;border-radius:999px;backdrop-filter:blur(12px)">
+        <div id="dock-status-pill" style="font-size:0.74rem;color:var(--ink-secondary);background:var(--bg-surface);border:1px solid var(--border-hairline);padding:6px 12px;border-radius:999px;backdrop-filter:blur(12px)">
           انقر على اللوح لقياس حرارة أي نقطة بالمسبار
         </div>
       </div>
 
-      <!-- Live Lab Sensor Tray (Hidden by Default) -->
+      <!-- Live Lab Sensor Tray (Hidden by Default, Collapsible to Compact Ribbon) -->
       <section id="livelab-tray" class="livelab-tray" aria-label="المختبر الحي">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-          <div style="font-weight:700;font-size:0.88rem;color:var(--copper-bright)">
-            المختبر الحي — الهاتف كمجمّع شمسي + راسم SCADA
+          <div style="font-weight:700;font-size:0.86rem;color:var(--copper-bright)">
+            المختبر الحي — الهاتف كمجمّع شمسي + SCADA
           </div>
           <div class="btn-row">
-            <button id="btn-livelab-sim-preset" class="btn sm" type="button">محاكاة سريعة بدون حساسات</button>
+            <button id="btn-livelab-compact" class="btn sm" type="button">تصغير للـ 3D</button>
+            <button id="btn-livelab-sim-preset" class="btn sm" type="button">محاكاة سريعة</button>
             <button id="btn-close-livelab" class="btn sm" type="button">إخفاء ×</button>
           </div>
         </div>
 
-        <div class="livelab-grid">
-          <!-- 1. Tilt & Compass -->
-          <div class="sensor-box">
-            <div class="sensor-box-head">
-              <span class="sensor-title">1. الميل والاتجاه (الجيروسكوب)</span>
-              <span id="badge-tilt-status" class="sensor-badge">متوقف</span>
+        <div class="livelab-body">
+          <div class="livelab-grid">
+            <!-- 1. Tilt & Compass -->
+            <div class="sensor-box">
+              <div class="sensor-box-head">
+                <span class="sensor-title">1. الميل والاتجاه (الجيروسكوب)</span>
+                <span id="badge-tilt-status" class="sensor-badge">متوقف</span>
+              </div>
+              <div class="btn-row">
+                <button id="btn-sensor-tilt" class="btn sm primary" type="button">تفعيل الميل</button>
+                <button id="btn-toggle-compass" class="btn sm" type="button">مثبت للاستواء</button>
+              </div>
+              <div class="field-group">
+                <label class="field-label" for="slider-livelab-tilt">
+                  <span>الميل والاتجاه الحي</span>
+                  <span id="val-livelab-tilt" class="num">30.0° | 180°</span>
+                </label>
+                <input id="slider-livelab-tilt" type="range" min="2" max="85" step="0.5" value="30" />
+              </div>
             </div>
-            <div class="btn-row">
-              <button id="btn-sensor-tilt" class="btn sm primary" type="button">تفعيل الميل</button>
-              <button id="btn-toggle-compass" class="btn sm" type="button">مثبت للاستواء</button>
+
+            <!-- 2. Front Camera Flashlight -->
+            <div class="sensor-box">
+              <div class="sensor-box-head">
+                <span class="sensor-title">2. الكاميرا الأمامية (تجربة الفلاش)</span>
+                <span id="badge-cam-state" class="sensor-badge">كاميرا أمامية</span>
+              </div>
+              <div class="btn-row">
+                <button id="btn-sensor-cam" class="btn sm primary" type="button">فتح الأمامية</button>
+                <button id="btn-cam-calibrate" class="btn sm" type="button">معايرة ضوء القاعة</button>
+              </div>
+              <div class="btn-row">
+                <button id="btn-flash-dark" class="btn sm" type="button">ظل</button>
+                <button id="btn-flash-ambient" class="btn sm" type="button">ضوء القاعة</button>
+                <button id="btn-flash-bright" class="btn sm" type="button">فلاش ساطع</button>
+                <span id="val-livelab-irr" class="num" style="font-size:0.78rem;color:var(--copper-bright);margin-right:auto">850 W/m²</span>
+              </div>
             </div>
-            <div class="field-group">
-              <label class="field-label" for="slider-livelab-tilt">
-                <span>زاوية الميل اليدوية / الحية</span>
-                <span id="val-livelab-tilt" class="num">30.0°</span>
-              </label>
-              <input id="slider-livelab-tilt" type="range" min="2" max="85" step="0.5" value="30" />
+
+            <!-- 3. Mic Wind -->
+            <div class="sensor-box">
+              <div class="sensor-box-head">
+                <span class="sensor-title">3. الميكروفون (تجربة الرياح)</span>
+                <span id="badge-mic-status" class="sensor-badge">متوقف</span>
+              </div>
+              <div class="btn-row">
+                <button id="btn-sensor-mic" class="btn sm primary" type="button">تفعيل الميكروفون</button>
+                <button id="btn-mic-gust" class="btn sm" type="button">نفخ رياح تجريبي</button>
+              </div>
+              <div class="field-group">
+                <label class="field-label" for="slider-livelab-wind">
+                  <span>سرعة الرياح (تزيد الفقد الحراري)</span>
+                  <span id="val-livelab-wind" class="num">1.5 m/s</span>
+                </label>
+                <input id="slider-livelab-wind" type="range" min="0.5" max="14" step="0.1" value="1.5" />
+              </div>
             </div>
           </div>
 
-          <!-- 2. Front Camera Flashlight -->
-          <div class="sensor-box">
-            <div class="sensor-box-head">
-              <span class="sensor-title">2. الكاميرا الأمامية (تجربة الفلاش)</span>
-              <span id="badge-cam-state" class="sensor-badge">مغطى / ضوء / فلاش</span>
-            </div>
-            <div class="btn-row">
-              <button id="btn-sensor-cam" class="btn sm primary" type="button">فتح الكاميرا</button>
-              <button id="btn-cam-calibrate" class="btn sm" type="button">معايرة ضوء القاعة</button>
-            </div>
-            <div class="btn-row">
-              <button id="btn-flash-dark" class="btn sm" type="button">ظل</button>
-              <button id="btn-flash-ambient" class="btn sm" type="button">ضوء القاعة</button>
-              <button id="btn-flash-bright" class="btn sm" type="button">فلاش ساطع</button>
-              <span id="val-livelab-irr" class="num" style="font-size:0.78rem;color:var(--copper-bright);margin-right:auto">850 W/m²</span>
-            </div>
+          <!-- Live SCADA Oscilloscope -->
+          <div>
+            <canvas id="scada-canvas" class="scada-canvas" aria-label="راسم الإشارة SCADA"></canvas>
           </div>
-
-          <!-- 3. Mic Wind -->
-          <div class="sensor-box">
-            <div class="sensor-box-head">
-              <span class="sensor-title">3. الميكروفون (تجربة الرياح)</span>
-              <span id="badge-mic-status" class="sensor-badge">متوقف</span>
-            </div>
-            <div class="btn-row">
-              <button id="btn-sensor-mic" class="btn sm primary" type="button">تفعيل الميكروفون</button>
-              <button id="btn-mic-gust" class="btn sm" type="button">نفخ رياح تجريبي</button>
-            </div>
-            <div class="field-group">
-              <label class="field-label" for="slider-livelab-wind">
-                <span>سرعة الرياح (تزيد الفقد الحراري)</span>
-                <span id="val-livelab-wind" class="num">1.5 m/s</span>
-              </label>
-              <input id="slider-livelab-wind" type="range" min="0.5" max="14" step="0.1" value="1.5" />
-            </div>
-          </div>
-        </div>
-
-        <!-- Live SCADA Oscilloscope -->
-        <div>
-          <canvas id="scada-canvas" class="scada-canvas" aria-label="راسم الإشارة SCADA"></canvas>
         </div>
       </section>
 
@@ -200,8 +213,8 @@ export function buildAppShellHTML() {
     <div id="drawer-backdrop" class="drawer-backdrop"></div>
     <aside id="nav-drawer" class="nav-drawer" aria-label="قائمة الأقسام"></aside>
 
-    <!-- Secret Presenter Guide -->
-    <aside id="secret-sheet" class="secret-sheet" aria-label="دليل الشرح السري"></aside>
+    <!-- Interactive Secret Presenter Assistant -->
+    <aside id="secret-sheet" class="secret-sheet" aria-label="دليل الشرح التفاعلي السري"></aside>
 
     <!-- Toast Notification -->
     <div id="toast-banner" class="toast-banner" role="status"></div>
@@ -211,22 +224,27 @@ export function buildAppShellHTML() {
 export function renderSectionSheet(sheetEl, state, computed) {
   const view = state.activeView;
   if (view === 'monitor') {
-    sheetEl.classList.remove('open', 'wide', 'full-overlay');
+    sheetEl.classList.remove('open', 'wide', 'full-overlay', 'compact');
     return;
   }
 
   sheetEl.classList.add('open');
   sheetEl.classList.toggle('wide', view === 'report' || view === 'sunpath');
   sheetEl.classList.toggle('full-overlay', view === 'report' || view === 'ar');
+  sheetEl.classList.toggle('compact', state.panelCompact && view !== 'report' && view !== 'ar');
 
   const { sunEvents, irr, twin, daily } = computed;
   const opt = dailyOptimalOrientation(state.lat, state.dayOfYear);
+  const compactLabel = state.panelCompact ? 'توسيع ▴' : 'تصغير للـ 3D ▾';
 
   if (view === 'sunpath') {
     sheetEl.innerHTML = `
       <div class="sheet-head">
         <span class="sheet-title">مسار الشمس واليوم (24 ساعة)</span>
-        <button class="btn sm" data-action="close-sheet" type="button">رجوع للعرض 3D</button>
+        <div class="btn-row">
+          <button class="btn sm" data-action="toggle-compact" type="button">${compactLabel}</button>
+          <button class="btn sm" data-action="close-sheet" type="button">إغلاق ×</button>
+        </div>
       </div>
       <div class="sheet-body">
         <div class="card-block">
@@ -243,6 +261,7 @@ export function renderSectionSheet(sheetEl, state, computed) {
             <button class="btn sm ${state.playSpeed === 4 ? 'active' : ''}" data-speed="4" type="button">4×</button>
             <button class="btn sm ${state.playSpeed === 12 ? 'active' : ''}" data-speed="12" type="button">12×</button>
             <button id="btn-sun-now" class="btn sm" type="button">الوقت الحالي</button>
+            <button id="btn-sun-fit" data-guide="btn-tool-fit-arc" class="btn sm" type="button">☀ عرض القوس</button>
           </div>
           <div class="btn-row">
             <button class="btn sm ${state.dayOfYear === 80 ? 'active' : ''}" data-doy="80" type="button">الاعتدال الربيعي</button>
@@ -257,7 +276,7 @@ export function renderSectionSheet(sheetEl, state, computed) {
             <span id="sum-daily-kwh" class="stat-mini-val num">${daily.dailyEnergyKwh.toFixed(2)} kWh/d</span>
           </div>
           <div class="stat-mini">
-            <span class="stat-mini-label">الشروق / الغروب / الزوال</span>
+            <span class="stat-mini-label">الشروق / الغروب</span>
             <span id="sum-sun-times" class="stat-mini-val num">${formatHoursToClock(sunEvents.sunriseCivil)} / ${formatHoursToClock(sunEvents.sunsetCivil)}</span>
           </div>
           <div class="stat-mini">
@@ -294,7 +313,10 @@ export function renderSectionSheet(sheetEl, state, computed) {
     sheetEl.innerHTML = `
       <div class="sheet-head">
         <span class="sheet-title">محاكي الأعطال والتشخيص التوأمي</span>
-        <button class="btn sm" data-action="close-sheet" type="button">رجوع للعرض 3D</button>
+        <div class="btn-row">
+          <button class="btn sm" data-action="toggle-compact" type="button">${compactLabel}</button>
+          <button class="btn sm" data-action="close-sheet" type="button">إغلاق ×</button>
+        </div>
       </div>
       <div class="sheet-body">
         <div class="card-block">
@@ -345,7 +367,7 @@ export function renderSectionSheet(sheetEl, state, computed) {
             <input id="slider-dust-level" type="range" min="15" max="85" step="5" value="${Math.round(f.dustLevel * 100)}" />
           </div>
           <div class="field-group">
-            <label class="field-label" for="select-blocked-tube">
+            <label class="field-label" for="slider-blocked-tube">
               <span>الأنبوب المسدود عند تفعيل العطل</span>
               <span class="num">#${f.blockedIndex + 1}</span>
             </label>
@@ -399,13 +421,16 @@ export function renderSectionSheet(sheetEl, state, computed) {
     sheetEl.innerHTML = `
       <div class="sheet-head">
         <span class="sheet-title">ضبط الموقع (GPS) والمعادلات الهندسية</span>
-        <button class="btn sm" data-action="close-sheet" type="button">رجوع للعرض 3D</button>
+        <div class="btn-row">
+          <button class="btn sm" data-action="toggle-compact" type="button">${compactLabel}</button>
+          <button class="btn sm" data-action="close-sheet" type="button">إغلاق ×</button>
+        </div>
       </div>
       <div class="sheet-body">
         <div class="card-block">
           <div class="card-block-title">الموقع الجغرافي والتوجيه العالمي</div>
           <div class="btn-row">
-            <button id="btn-params-gps" class="btn sm primary" type="button">التقاط GPS الجهاز الآن</button>
+            <button id="btn-params-gps" data-guide="btn-header-gps" class="btn sm primary" type="button">التقاط GPS الجهاز الآن</button>
             <button class="btn sm" data-geo="30,30,2" type="button">شمال (30°N)</button>
             <button class="btn sm" data-geo="0,30,2" type="button">استوائي (0°)</button>
             <button class="btn sm" data-geo="-33,150,10" type="button">جنوب (33°S)</button>
@@ -426,7 +451,7 @@ export function renderSectionSheet(sheetEl, state, computed) {
             <label class="field-label" for="slider-azimuth"><span>اتجاه المجمّع (Azimuth)</span><span id="val-azimuth" class="num">${Math.round(state.azimuthDeg)}°</span></label>
             <input id="slider-azimuth" type="range" min="0" max="359" step="1" value="${state.azimuthDeg}" />
           </div>
-          <button id="btn-apply-annual-opt" class="btn sm" type="button">تطبيق الميل السنوي المثالي (${Math.round(annualOptimalTilt(state.lat))}° نحو خط الاستواء)</button>
+          <button id="btn-apply-annual-opt" data-guide="btn-header-gps" class="btn sm" type="button">تطبيق الميل السنوي المثالي (${Math.round(annualOptimalTilt(state.lat))}° نحو خط الاستواء)</button>
         </div>
 
         <div class="card-block">

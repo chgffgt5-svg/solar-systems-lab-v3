@@ -15,7 +15,10 @@ export function createInitialState() {
     activeView: 'monitor', // 'monitor' | 'sunpath' | 'faults' | 'ar' | 'params' | 'report'
     drawerOpen: false,
     secretOpen: false,
+    secretMode: 'run_and_explain', // 'run_and_explain' | 'explain_only'
+    secretActiveKey: 'welcome',
     liveLabOpen: false,
+    panelCompact: false,
 
     // Location & Time (location-agnostic defaults)
     lat: defaultLat,
@@ -23,7 +26,7 @@ export function createInitialState() {
     tzOffset: 2,
     gpsStatus: 'manual', // 'manual' | 'detecting' | 'locked' | 'error'
     gpsLabel: 'وضع يدوي عام (30.0°N)',
-    dayOfYear: 172, // bright clear day by default; user can switch to Today with 1 click
+    dayOfYear: 172,
     civilHour: 12.2,
     playing24h: false,
     playSpeed: 4,
@@ -35,10 +38,10 @@ export function createInitialState() {
 
     // 3D Inspection Tools
     explode: 0,
-    glassOpacity: 0.24,
+    glassOpacity: 0.22,
     flirEnabled: false,
     flirSplit: 0.52,
-    activePopover: null, // 'explode' | 'flir' | null
+    activePopover: null, // 'explode' | null
 
     // Thermal & Hydraulic Parameters + Faults
     params: { ...DEFAULT_COLLECTOR_PARAMS },
@@ -91,9 +94,17 @@ export class AppStore {
   setView(view) {
     this.state.activeView = view;
     this.state.drawerOpen = false;
+    this.state.panelCompact = false;
     if (view !== 'monitor' && this.state.liveLabOpen) {
       this.state.liveLabOpen = false;
     }
     this.notify('view');
+  }
+
+  resetAll() {
+    const fresh = createInitialState();
+    // Preserve secret assistant open state only if user did not want it closed; reset everything else
+    Object.assign(this.state, fresh);
+    this.notify('reset');
   }
 }

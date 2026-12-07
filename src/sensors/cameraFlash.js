@@ -2,9 +2,11 @@ import { clamp } from '../physics/solar.js';
 
 /**
  * Pure, testable AE-resistant 3-state irradiance analyzer for front-camera frames.
- * Combines mean luminance, 98th percentile peak luma, saturated white-core ratio,
- * and asymmetric peak-hold latching so Android Auto-Exposure darkening does not drop
- * a pointed flashlight back to ambient.
+ * Designed for clear classroom demonstration:
+ * - Shadow / Covered: ~25-70 W/m²
+ * - Calibrated Room Light: ~280-460 W/m²
+ * - Bright Flashlight: smoothly climbs to 1480-1650 W/m² (vivid jump above 1000 W/m² STC)
+ *   while resisting Android Auto-Exposure darkening via white-core hotspot + contrast latching.
  */
 export class FlashlightAnalyzer {
   constructor() {
@@ -46,10 +48,9 @@ export class FlashlightAnalyzer {
       const r = rgbaBytes[i];
       const g = rgbaBytes[i + 1];
       const b = rgbaBytes[i + 2];
-      // Rec. 709 perceived luminance
       const y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
       sumLuma += y;
-      if (y >= 242) satPixels++;
+      if (y >= 240) satPixels++;
       const bin = clamp(Math.floor((y / 255) * 63), 0, 63);
       hist[bin]++;
     }
@@ -57,7 +58,6 @@ export class FlashlightAnalyzer {
     const meanLuma = sumLuma / pixelCount;
     const satRatio = satPixels / pixelCount;
 
-    // 98th percentile luma
     const targetCount = Math.ceil(pixelCount * 0.98);
     let accum = 0;
     let p98Bin = 63;
@@ -73,44 +73,43 @@ export class FlashlightAnalyzer {
 
     this.lastMetrics = { meanLuma, p98Luma, satRatio, contrast };
 
-    // 3-State Detection with AE-resistant Flash Latching
     const darkThreshold = Math.max(18, this.ambientBaseline * 0.36);
     const strongFlash =
-      (satRatio >= 0.012 && p98Luma >= 232) ||
-      (p98Luma >= 215 && contrast >= 85) ||
-      meanLuma >= Math.max(205, this.ambientBaseline * 2.05);
+      (satRatio >= 0.011 && p98Luma >= 230) ||
+      (p98Luma >= 212 && contrast >= 82) ||
+      meanLuma >= Math.max(200, this.ambientBaseline * 1.95);
 
     const sustainedFlashCore =
       this.state === 'flash' &&
-      ((satRatio >= 0.0035 && p98Luma >= 195) || (p98Luma >= 188 && contrast >= 75));
+      ((satRatio >= 0.003 && p98Luma >= 192) || (p98Luma >= 186 && contrast >= 72));
 
     let nextState = 'ambient';
     let targetIrr = 340;
 
     if (strongFlash || sustainedFlashCore) {
       nextState = 'flash';
-      this.flashHoldFrames = 6; // ~0.4s hold against brief hand tremor
-      const boost = clamp(satRatio * 3.8 + (p98Luma - 190) / 140, 0, 1);
-      targetIrr = 880 + boost * 190;
-    } else if (this.flashHoldFrames > 0 && p98Luma >= 175 && meanLuma > darkThreshold) {
+      this.flashHoldFrames = 7;
+      // Vivid demonstration boost: 1480..1650 W/m² proportional to white-core intensity & clarity
+      const boost = clamp(satRatio * 4.2 + (p98Luma - 190) / 110, 0, 1);
+      targetIrr = 1480 + boost * 170;
+    } else if (this.flashHoldFrames > 0 && p98Luma >= 172 && meanLuma > darkThreshold) {
       this.flashHoldFrames--;
       nextState = 'flash';
-      targetIrr = 860;
+      targetIrr = 1460;
     } else if (meanLuma < darkThreshold && satRatio < 0.01 && p98Luma < 170) {
       this.flashHoldFrames = 0;
       nextState = 'dark';
       const darkRatio = clamp(meanLuma / Math.max(darkThreshold, 1), 0, 1);
-      targetIrr = 18 + darkRatio * 48;
+      targetIrr = 20 + darkRatio * 45;
     } else {
       this.flashHoldFrames = 0;
       nextState = 'ambient';
-      const rel = clamp(meanLuma / Math.max(this.ambientBaseline, 25), 0.45, 1.5);
-      targetIrr = clamp(240 + (rel - 0.5) * 210, 190, 460);
+      const rel = clamp(meanLuma / Math.max(this.ambientBaseline, 25), 0.45, 1.55);
+      targetIrr = clamp(250 + (rel - 0.5) * 260, 200, 520);
     }
 
     this.state = nextState;
-    // Asymmetric smoothing: rises smoothly and holds steadily without flicker
-    const alpha = targetIrr > this.irradiance ? 0.24 : 0.14;
+    const alpha = targetIrr > this.irradiance ? 0.28 : 0.14;
     this.irradiance = this.irradiance * (1 - alpha) + targetIrr * alpha;
 
     return {
@@ -153,21 +152,33 @@ export class FrontCameraIrradianceSensor {
     }
 
     try {
-      this.stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: 'user',
-          width: { ideal: 160 },
-          height: { ideal: 120 }
-        },
-        audio: false
-      });
+      // Enforce front selfie camera explicitly first; fall back to soft 'user' on single-camera laptops
+      try {
+        this.stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { exact: 'user' },
+            width: { ideal: 160 },
+            height: { ideal: 120 }
+          },
+          audio: false
+        });
+      } catch {
+        this.stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: 'user',
+            width: { ideal: 160 },
+            height: { ideal: 120 }
+          },
+          audio: false
+        });
+      }
 
       const track = this.stream.getVideoTracks()[0];
       if (track && typeof track.applyConstraints === 'function') {
         try {
           await track.applyConstraints({ advanced: [{ exposureMode: 'manual' }] });
         } catch {
-          // Many Android devices do not allow manual exposure lock; our hotspot algorithm handles AE directly
+          // Handled seamlessly by AE-resistant white-core hotspot tracker
         }
       }
 
@@ -183,7 +194,7 @@ export class FrontCameraIrradianceSensor {
       this.ctx = this.canvas.getContext('2d', { willReadFrequently: true });
 
       this.active = true;
-      this.onStatus?.({ active: true, message: 'كاشف الفلاش نشط' });
+      this.onStatus?.({ active: true, message: 'الكاميرا الأمامية نشطة' });
 
       this.timer = window.setInterval(() => {
         if (!this.active || !this.video || this.video.readyState < 2) return;
@@ -191,7 +202,7 @@ export class FrontCameraIrradianceSensor {
         const frame = this.ctx.getImageData(0, 0, 64, 48);
         const res = this.analyzer.processFrame(frame.data);
         this.onUpdate?.(res);
-      }, 66); // ~15fps
+      }, 66);
 
       return true;
     } catch {

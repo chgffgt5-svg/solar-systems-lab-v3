@@ -1,36 +1,15 @@
-# Execution Task List — Solar Collector 3D Digital Twin
+# Execution Task List — Solar Collector 3D Digital Twin (v2 Upgrade)
 
-## Phase 1 — Project Foundation & Design System
-- [x] T1.1 Initialize project directory `/home/antigravity/solar-collector-twin`, `package.json`, `vite.config.js`, install `three` and `vitest`.
-- [x] T1.2 Create PWA assets (`public/manifest.webmanifest`, `public/sw.js`, `public/icon.svg`) and RTL `index.html`.
-- [x] T1.3 Build Obsidian Graphite & Burnished Copper Vanilla CSS design system (`tokens.css`, `layout.css`, `components.css`, `print.css`).
+## v1 Baseline (Completed & Verified)
+- [x] Core physics, ENU solar geometry, 2D FDM thermal solver, PBR 3D scene, FLIR split-curtain, Exploded view, Touch probe, Sensors, WebAR, Charts, SCADA, Report, PWA, GitHub Pages deploy.
 
-## Phase 2 — Physics, Astronomy & 2D FDM Thermal Engine + Unit Tests
-- [x] T2.1 Implement `src/physics/solar.js` (exact ENU vector astronomy, EoT, clear-sky, hemisphere equator-lock, daily optimal tilt, 24h curve generator).
-- [x] T2.2 Implement `src/physics/collector.js` (Hottel-Whillier-Bliss, wind-coupled $U_L$, ASHRAE 93, Sankey energy balance, 4 fault models, Ideal Twin & automated diagnostics).
-- [x] T2.3 Implement `src/physics/thermal2d.js` (real-time 32×24 2D FDM solver with transient thermal capacitance, Z/U flow maldistribution, blocked riser hot-streak, stagnation boiling, Ironbow FLIR LUT, auto-ranging).
-- [x] T2.4 Implement unit tests (`tests/solar.test.js`, `tests/collector.test.js`, `tests/thermal2d.test.js`) verifying Northern/Southern hemispheres, noon alignment, conservation, and fault signatures.
-
-## Phase 3 — 3D PBR Scene, FLIR Split-Curtain, Exploded View & Effects
-- [x] T3.1 Implement `src/scene/CollectorMesh.js` (anodized aluminum frame, articulated tilt stand + exterior brass protractor arc, rockwool insulation, selective absorber plate with dynamic 2D thermal/FLIR shader, 8 copper risers + dynamic Z/U outlet manifold switching, tempered low-iron glass + dust layer, smooth 5-layer Exploded View).
-- [x] T3.2 Implement `src/scene/Effects.js` (animated fluid flow particles with per-riser velocity & temperature color, boiling steam bubbles, 3D wind streamlines, Live Lab copper irradiance arrows & responsive spotlight).
-- [x] T3.3 Implement `src/scene/SunDome.js` (exact ENU Sun sphere, dotted trajectory arc strictly in front of equator-facing glass, cardinal compass rose, soft directional shadows).
-- [x] T3.4 Implement `src/scene/CollectorScene.js` (WebGLRenderer, PMREM RoomEnvironment studio lighting, OrbitControls, responsive mobile/desktop framing, FLIR screen-space split-curtain synchronization, Raycaster touch thermal probe).
-
-## Phase 4 — Android Hardware Sensors & WebAR Sun Finder + Unit Tests
-- [x] T4.1 Implement `src/sensors/gps.js`, `src/sensors/orientation.js` (equator-lock + free 360° compass, low-pass smoothing, optimal-angle hysteresis lock with vibration & Web Audio chime).
-- [x] T4.2 Implement `src/sensors/cameraFlash.js` (3-state AE-resistant hotspot + saturation + contrast irradiance engine with ambient room calibration button).
-- [x] T4.3 Implement `src/sensors/micWind.js` (Web Audio broadband wind blowing detector with noiseSuppression/AGC disabled).
-- [x] T4.4 Implement `src/sensors/arFinder.js` (rear-camera WebAR Sun trajectory + optimal alignment reticle + indoor manual North calibration + desktop sky simulator fallback).
-- [x] T4.5 Add sensor algorithm unit tests (`tests/sensors.test.js`).
-
-## Phase 5 — Charts, SCADA Oscilloscope, UI Views, Lab Report & Secret Mode
-- [x] T5.1 Implement `src/charts/charts.js` (Daily Yield & Dual-Twin ASHRAE 93 Canvas charts), `src/charts/scada.js` (Live SCADA Oscilloscope), and `src/charts/sankey.js` (Live Energy Balance).
-- [x] T5.2 Implement `src/state/store.js`, `src/ui/drawer.js`, `src/ui/panels.js`, `src/ui/report.js`, `src/ui/secretGuide.js`, and `src/main.js`.
-- [x] T5.3 Wire every control, button, slider, secret trigger (`333` & 3-tap header), and Live Lab progressive disclosure cleanly.
-
-## Phase 6 — Comprehensive Testing, Visual Inspection & Delivery
-- [x] T6.1 Run full `vitest` suite (17/17 passing).
-- [x] T6.2 Run `npm run build` (clean offline PWA static bundle in `dist/`).
-- [x] T6.3 Perform multi-pass interactive browser verification across Desktop (1280×800) & Mobile Portrait (390×844) with zero console/page errors and visual inspection of screenshots.
-- [x] T6.4 Deliver final Evidence Report and GitHub Pages / Netlify HTTPS deployment guidance.
+## v2 Upgrades (Mobile Feedback & Defense Polish)
+- [x] V2.1 Fix `computeSunEventsAndArc` (strict sunrise-to-sunset solar-hour sweep) & remove stray `rayLine` in `SunDome.js` to eliminate dotted triangle artifact permanently.
+- [x] V2.2 Upgrade 3D PBR realism in `CollectorMesh.js`, `SunDome.js`, and `CollectorScene.js` (procedural brushed metal/copper textures, soldered brass T-fittings, EPDM glazing gasket, corner brackets & bolts, inlet/outlet dial gauges, protractor ticks, dynamic sun-elevation color, soft contact shadow).
+- [x] V2.3 Upgrade Zoom & Camera Framing in `CollectorScene.js` (`maxDistance = 24`, `minDistance = 0.9`, `far = 120`, smooth pinch/wheel zoom, `+` / `−` / `☀ عرض المسار الكامل` buttons).
+- [x] V2.4 Fix `src/sensors/orientation.js` (exclusive `deviceorientationabsolute` vs fallback, true 3D tilt angle `acos(cos β cos γ)` with screen orientation compensation, responsive 360° compass mode).
+- [x] V2.5 Update `src/sensors/cameraFlash.js` (`exact: 'user'` front-camera priority with fallback, `1480–1650 W/m²` bright flash scale) + update `scada.js` & `Effects.js` scale + update `tests/sensors.test.js` & `tests/solar.test.js`.
+- [x] V2.6 Implement Dynamic Split-Viewport + Compact 1-line KPI ticker + Panel Compact/Peek mode in `layout.css`, `components.css`, `panels.js`, `main.js` so 3D collector is never covered.
+- [x] V2.7 Add Reset All (`#btn-reset-all`) restoring entire app state cleanly to initial defaults.
+- [x] V2.8 Upgrade Secret Presenter Mode (`src/ui/secretGuide.js`, `src/main.js`) to interactive Tap-to-Explain on any button/control with «تشغيل + شرح» and «شرح فقط» modes (non-occluding mobile rail clearance).
+- [x] V2.9 Run `npm test`, `npm run build`, live browser QA (Desktop & Mobile), commit & push to GitHub Pages, verify live HTTPS URL, and deliver Evidence Report.

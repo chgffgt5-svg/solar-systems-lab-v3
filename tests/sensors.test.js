@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { FlashlightAnalyzer } from '../src/sensors/cameraFlash.js';
 import { WindSignalProcessor } from '../src/sensors/micWind.js';
+import { computePhoneSurfaceTilt } from '../src/sensors/orientation.js';
 
 function makeFrame(width, height, bgLuma, hotspotRadius = 0, hotspotLuma = 255) {
   const buf = new Uint8ClampedArray(width * height * 4);
@@ -21,7 +22,7 @@ function makeFrame(width, height, bgLuma, hotspotRadius = 0, hotspotLuma = 255) 
 }
 
 describe('Hardware Sensor Signal Processors', () => {
-  it('transitions smoothly between dark, ambient, and flash while resisting Android Auto-Exposure drop', () => {
+  it('boosts flashlight irradiance to ~1500-1650 W/m2 while resisting Android Auto-Exposure drop', () => {
     const analyzer = new FlashlightAnalyzer();
 
     // 1. Calibrate classroom ambient
@@ -36,18 +37,18 @@ describe('Hardware Sensor Signal Processors', () => {
     expect(analyzer.state).toBe('dark');
     expect(analyzer.irradiance).toBeLessThan(120);
 
-    // 3. Initial bright flashlight hit
+    // 3. Initial bright flashlight hit -> climbs vividly past 1400 W/m2
     const brightFlash = makeFrame(64, 48, 165, 10, 255);
-    for (let k = 0; k < 6; k++) analyzer.processFrame(brightFlash);
+    for (let k = 0; k < 10; k++) analyzer.processFrame(brightFlash);
     expect(analyzer.state).toBe('flash');
-    expect(analyzer.irradiance).toBeGreaterThan(750);
+    expect(analyzer.irradiance).toBeGreaterThan(1400);
 
     // 4. Simulate Android AE darkening background from 165 -> 38 while white hotspot core persists
     const aeDarkenedFlash = makeFrame(64, 48, 38, 6, 250);
     for (let k = 0; k < 10; k++) {
       const res = analyzer.processFrame(aeDarkenedFlash);
       expect(res.state).toBe('flash');
-      expect(res.irradiance).toBeGreaterThan(780);
+      expect(res.irradiance).toBeGreaterThan(1350);
     }
   });
 
@@ -55,15 +56,20 @@ describe('Hardware Sensor Signal Processors', () => {
     const proc = new WindSignalProcessor();
     const bins = new Uint8Array(256);
 
-    // Quiet classroom -> baseline 1.5 m/s
     bins.fill(10);
     for (let k = 0; k < 8; k++) proc.processSpectrum(bins, 48000, 512);
     expect(proc.windSpeed).toBeLessThan(2.0);
 
-    // Strong breath/wind turbulence in 100..850 Hz bins (bins 1..9)
     for (let i = 1; i <= 9; i++) bins[i] = 150;
     for (let k = 0; k < 12; k++) proc.processSpectrum(bins, 48000, 512);
     expect(proc.blowing).toBe(true);
     expect(proc.windSpeed).toBeGreaterThan(5.0);
+  });
+
+  it('computes true 3D phone surface inclination across both pitch (beta) and roll (gamma)', () => {
+    expect(computePhoneSurfaceTilt(30, 0, 0)).toBeCloseTo(30, 1);
+    expect(computePhoneSurfaceTilt(0, 45, 0)).toBeCloseTo(45, 1);
+    expect(computePhoneSurfaceTilt(30, 30, 0)).toBeGreaterThan(40);
+    expect(computePhoneSurfaceTilt(0, 35, 90)).toBeCloseTo(35, 1);
   });
 });

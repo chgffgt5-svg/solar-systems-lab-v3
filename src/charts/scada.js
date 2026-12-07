@@ -67,9 +67,9 @@ export class ScadaOscilloscope {
       ctx.stroke();
     };
 
-    plotTrace((s) => s.gtTotal, 0, 1150, '#ebb072', 1.6); // Irradiance
-    plotTrace((s) => s.tPlate, 15, 135, '#ef4444', 1.6); // Absorber Plate Temp
-    plotTrace((s) => s.tOutlet, 15, 135, '#38bdf8', 2.0); // Water Outlet Temp (shows lag!)
+    plotTrace((s) => s.gtTotal, 0, 1750, '#ebb072', 1.6); // Irradiance (supports up to 1650 W/m² flash)
+    plotTrace((s) => s.tPlate, 15, 145, '#ef4444', 1.6); // Absorber Plate Temp
+    plotTrace((s) => s.tOutlet, 15, 145, '#38bdf8', 2.0); // Water Outlet Temp (shows lag!)
     plotTrace((s) => s.windSpeed, 0, 15, '#86efac', 1.3); // Wind Speed
 
     const last = this.samples[this.samples.length - 1];
