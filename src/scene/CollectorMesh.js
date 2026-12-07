@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clamp, degToRad } from '../physics/solar.js';
 import { RISER_COUNT } from '../physics/collector.js';
-import { GRID_NX, GRID_NY } from '../physics/thermal2d.js';
+import { GRID_NX, GRID_NY, RISER_COLS } from '../physics/thermal2d.js';
 
 export const PANEL_W = 1.24;
 export const PANEL_L = 1.66;
@@ -129,7 +129,9 @@ function injectFlirShader(material, sharedUniforms, options = {}) {
     shader.uniforms.uResolution = sharedUniforms.uResolution;
     shader.uniforms.uScaleMin = sharedUniforms.uScaleMin;
     shader.uniforms.uScaleMax = sharedUniforms.uScaleMax;
-    shader.uniforms.uRiserU = { value: riserIndex >= 0 ? (riserIndex + 0.5) / RISER_COUNT : 0.5 };
+    shader.uniforms.uRiserU = {
+      value: riserIndex >= 0 ? (RISER_COLS[riserIndex] + 0.5) / GRID_NX : 0.5
+    };
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -145,11 +147,13 @@ function injectFlirShader(material, sharedUniforms, options = {}) {
 
     let sampleExpr = `texture2D(uThermalTex, clamp(vThermalUv, 0.01, 0.99))`;
     if (mode === 'riser') {
-      sampleExpr = `texture2D(uThermalTex, vec2(uRiserU, clamp(vThermalUv.y, 0.02, 0.98)))`;
+      // Cylinder rotated +90 deg around X puts uv.y=1 at bottom (+Z inlet) and uv.y=0 at top (-Z outlet)
+      sampleExpr = `texture2D(uThermalTex, vec2(uRiserU, clamp(1.0 - vThermalUv.y, 0.02, 0.98)))`;
     } else if (mode === 'inlet') {
-      sampleExpr = `texture2D(uThermalTex, vec2(clamp(vThermalUv.y, 0.02, 0.98), 0.05))`;
+      // Cylinder rotated +90 deg around Z puts uv.y=1 at left (-X) and uv.y=0 at right (+X); mirror U to match world X
+      sampleExpr = `texture2D(uThermalTex, vec2(clamp(1.0 - vThermalUv.y, 0.02, 0.98), 0.02))`;
     } else if (mode === 'outlet') {
-      sampleExpr = `texture2D(uThermalTex, vec2(clamp(vThermalUv.y, 0.02, 0.98), 0.95))`;
+      sampleExpr = `texture2D(uThermalTex, vec2(clamp(1.0 - vThermalUv.y, 0.02, 0.98), 0.98))`;
     } else if (mode === 'glass') {
       shader.fragmentShader = shader.fragmentShader
         .replace(

@@ -14,9 +14,9 @@ export function buildAppShellHTML() {
             <line x1="4" y1="18" x2="20" y2="18"></line>
           </svg>
         </button>
-        <div id="brand-secret-trigger" class="brand-trigger" role="button" tabindex="0" title="التوأم الرقمي للمجمّع الحراري">
-          <span class="brand-title">التوأم الرقمي 3D</span>
-          <span id="brand-subtitle" class="brand-sub">مجمّع حراري سطحي تفاعلي</span>
+        <div id="brand-secret-trigger" class="brand-trigger" role="button" tabindex="0" title="لوحة المجمّع الحراري السطحي">
+          <span class="brand-title">المجمّع الشمسي 3D</span>
+          <span id="brand-subtitle" class="brand-sub">لوحة مراقبة وتحليل حراري</span>
         </div>
       </div>
 
@@ -314,7 +314,7 @@ export function renderSectionSheet(sheetEl, state, computed) {
     const f = state.faults;
     sheetEl.innerHTML = `
       <div class="sheet-head">
-        <span class="sheet-title">محاكي الأعطال والتشخيص التوأمي</span>
+        <span class="sheet-title">محاكي الأعطال والتشخيص الذكي</span>
         <div class="btn-row">
           <button class="btn sm" data-action="toggle-compact" type="button">${compactLabel}</button>
           <button class="btn sm" data-action="close-sheet" type="button">إغلاق ×</button>
@@ -323,7 +323,7 @@ export function renderSectionSheet(sheetEl, state, computed) {
       <div class="sheet-body">
         <div class="card-block">
           <div style="display:flex;justify-content:space-between;align-items:center">
-            <span class="card-block-title">مؤشر صحة التوأم الرقمي</span>
+            <span class="card-block-title">مؤشر صحة المجمّع</span>
             <span id="fault-health-val" class="num" style="font-weight:700;font-size:1.05rem">${twin.health}%</span>
           </div>
           <div class="health-meter">
@@ -331,7 +331,7 @@ export function renderSectionSheet(sheetEl, state, computed) {
           </div>
           <div class="summary-grid">
             <div class="stat-mini">
-              <span class="stat-mini-label">التوأم المثالي (مرجع)</span>
+              <span class="stat-mini-label">الأداء المثالي (مرجع)</span>
               <span id="twin-ideal-val" class="stat-mini-val num">${Math.round(twin.ideal.qUseful)} W (${(twin.ideal.efficiency * 100).toFixed(0)}%)</span>
             </div>
             <div class="stat-mini">

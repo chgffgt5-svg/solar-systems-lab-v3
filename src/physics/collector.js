@@ -248,7 +248,7 @@ export function evaluateTwinAndDiagnostics({ gtTotal, kTauAlpha, params, faults 
   if (alerts.length === 0) {
     alerts.push({
       severity: 'ok',
-      title: 'الحالة الصحية مثالية — تطابق تام مع التوأم المرجعي',
+      title: 'الحالة الصحية مثالية — تطابق تام مع الأداء المرجعي القياسي',
       cause: 'التدفق متوازن، الزجاج نظيف، والمضخة تعمل بكفاءة التصميم القياسية.',
       action: 'لا يلزم أي تدخل وقائي حالياً.'
     });

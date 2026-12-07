@@ -13,8 +13,8 @@ export const DRAWER_ROUTES = [
   },
   {
     id: 'faults',
-    title: 'محاكي الأعطال والتشخيص التوأمي',
-    sub: '4 أعطال فيزيائية + صحة التوأم المثالي',
+    title: 'محاكي الأعطال والتشخيص الذكي',
+    sub: '4 أعطال فيزيائية + مؤشر صحة المجمّع',
     icon: '⚠'
   },
   {
@@ -41,7 +41,7 @@ export function renderDrawerContent(drawerEl, activeView) {
   drawerEl.innerHTML = `
     <div class="drawer-header">
       <div>
-        <div style="font-weight:700;font-size:0.98rem">أقسام التوأم الرقمي</div>
+        <div style="font-weight:700;font-size:0.98rem">أقسام لوحة المجمّع الشمسي</div>
         <div style="font-size:0.72rem;color:var(--ink-muted)">مجمّع حراري سطحي تفاعلي</div>
       </div>
       <button id="btn-close-drawer" class="btn sm" type="button" aria-label="إغلاق القائمة">✕</button>

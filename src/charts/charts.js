@@ -228,7 +228,7 @@ export function drawAshraeChart(canvas, twinResult) {
   ctx.textAlign = 'left';
   ctx.font = '600 10px "IBM Plex Sans Arabic", sans-serif';
   ctx.fillStyle = '#22c55e';
-  ctx.fillText('● التوأم المثالي', pad.left + 8, 14);
+  ctx.fillText('● الأداء المثالي المرجعي', pad.left + 8, 14);
   ctx.fillStyle = hasDrop ? '#fca5a5' : '#ebb072';
-  ctx.fillText('● نقطة التشغيل الحالية', pad.left + 108, 14);
+  ctx.fillText('● نقطة التشغيل الحالية', pad.left + 132, 14);
 }

@@ -624,8 +624,6 @@ function bindSheetEvents() {
       btn.addEventListener('click', () => {
         const key = btn.dataset.fault;
         s.faults[key] = !s.faults[key];
-        const snap = computeSnapshot();
-        solver.converge(snap.twin.actual, s.params, s.faults, 90);
         rebuildActiveSheet();
       })
     );
@@ -640,8 +638,6 @@ function bindSheetEvents() {
         const idx = Number(btn.dataset.blockIdx);
         s.faults.blockedIndex = idx;
         s.faults.blockedTube = true;
-        const snap = computeSnapshot();
-        solver.converge(snap.twin.actual, s.params, s.faults, 90);
         rebuildActiveSheet();
       })
     );
@@ -650,8 +646,6 @@ function bindSheetEvents() {
       s.faults.uConfig = false;
       s.faults.dust = false;
       s.faults.blockedTube = false;
-      const snap = computeSnapshot();
-      solver.converge(snap.twin.actual, s.params, s.faults, 90);
       rebuildActiveSheet();
       showToast('تمت استعادة الحالة الصحية القياسية');
     });

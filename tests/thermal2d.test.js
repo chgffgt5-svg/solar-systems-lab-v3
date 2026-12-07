@@ -86,4 +86,40 @@ describe('2D Finite-Difference Thermal Solver & FLIR Mapping', () => {
     expect(plateFallback.zone).toBe('لوح الامتصاص الحراري');
     expect(plateBetween.tempC).toBeGreaterThan(tubeSample.tempC + 4);
   });
+
+  it('keeps bottom inlet manifold and neighboring working tubes cool when one riser is blocked, and heats gradually', () => {
+    const solver = new ThermalSolver2D();
+    const normalPerf = evaluateCollector({
+      gtTotal: 920,
+      kTauAlpha: 0.96,
+      params: DEFAULT_COLLECTOR_PARAMS,
+      faults: DEFAULT_FAULTS
+    });
+    solver.converge(normalPerf, DEFAULT_COLLECTOR_PARAMS, DEFAULT_FAULTS, 180);
+
+    // Block tube #4 (index 3) and advance gradually
+    const faults = { ...DEFAULT_FAULTS, blockedTube: true, blockedIndex: 3 };
+    const faultPerf = evaluateCollector({
+      gtTotal: 920,
+      kTauAlpha: 0.96,
+      params: DEFAULT_COLLECTOR_PARAMS,
+      faults
+    });
+
+    const tBefore = solver.temp[solver.idx(RISER_COLS[3], Math.floor(GRID_NY * 0.7))];
+    solver.step(0.3, faultPerf, DEFAULT_COLLECTOR_PARAMS, faults, 6);
+    const tEarly = solver.temp[solver.idx(RISER_COLS[3], Math.floor(GRID_NY * 0.7))];
+    for (let k = 0; k < 25; k++) solver.step(0.2, faultPerf, DEFAULT_COLLECTOR_PARAMS, faults, 4);
+    const tLater = solver.temp[solver.idx(RISER_COLS[3], Math.floor(GRID_NY * 0.7))];
+
+    // Gradual heating confirmed
+    expect(tEarly).toBeGreaterThan(tBefore);
+    expect(tLater).toBeGreaterThan(tEarly + 10);
+
+    // Bottom inlet row under blocked tube & neighboring flowing risers must stay cool!
+    const bottomInletUnderBlocked = solver.temp[solver.idx(RISER_COLS[3], 0)];
+    const neighborWorkingTube = solver.temp[solver.idx(RISER_COLS[4], Math.floor(GRID_NY * 0.7))];
+    expect(bottomInletUnderBlocked).toBeLessThan(42);
+    expect(neighborWorkingTube).toBeLessThan(42);
+  });
 });

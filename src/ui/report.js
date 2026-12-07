@@ -40,7 +40,7 @@ export function renderLabReport(containerEl, { state, irr, twin, daily, sunEvent
     <div class="report-preview-box">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #0f172a;padding-bottom:8px;margin-bottom:10px">
         <div>
-          <h2>تقرير التوأم الرقمي — أداء المجمّع الحراري السطحي</h2>
+          <h2>تقرير تحليل أداء المجمّع الحراري السطحي</h2>
           <div class="${hasTitle ? '' : 'is-empty-optional'}" style="font-weight:600;color:#b45309">${escapeHtml(meta.title)}</div>
           <div class="${hasResearcher ? '' : 'is-empty-optional'}" style="font-size:0.8rem;color:#334155">إعداد: ${escapeHtml(meta.researcher)}</div>
         </div>
@@ -89,7 +89,7 @@ export function renderLabReport(containerEl, { state, irr, twin, daily, sunEvent
         <tr>
           <th>معامل الفقد الكلي (U<sub>L</sub>) وسرعة الرياح</th>
           <td class="mono">${twin.actual.ul.toFixed(2)} W/m²·K | ${state.params.windSpeed.toFixed(1)} m/s</td>
-          <th>مؤشر صحة التوأم الرقمي</th>
+          <th>مؤشر صحة المجمّع</th>
           <td class="mono">${twin.health}% (${activeFaults.length ? activeFaults.join('، ') : 'وضع قياسي سليم'})</td>
         </tr>
       </table>
@@ -110,7 +110,7 @@ export function renderLabReport(containerEl, { state, irr, twin, daily, sunEvent
           <img src="${yieldImg}" alt="Daily Yield Chart" />
         </div>
         <div>
-          <div style="font-size:0.75rem;font-weight:700;margin-bottom:4px">منحنى الكفاءة القياسي ASHRAE 93 (التوأم المثالي مقابل الحالي)</div>
+          <div style="font-size:0.75rem;font-weight:700;margin-bottom:4px">منحنى الكفاءة القياسي ASHRAE 93 (الأداء المثالي مقابل الحالي)</div>
           <img src="${ashraeImg}" alt="ASHRAE 93 Chart" />
         </div>
       </div>

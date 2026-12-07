@@ -103,9 +103,9 @@ export class ThermalSolver2D {
     const cp = params.cp || 4186;
     const weights = perf.flowWeights;
 
-    // Effective plate thermal capacitance per m^2 (responsive classroom timescale ~2-4s lag)
-    const capPlate = 140.0;
-    const kLat = 95.0; // high-conductivity copper/aluminum fin (F' ~ 0.90, realistic ~12-16C fin-to-tube delta)
+    // Effective plate thermal capacitance per m^2 (smooth visible ~2.5-3.5s transient rise/cool on fault changes)
+    const capPlate = 155.0;
+    const kLat = 64.0; // copper/aluminum fin conductance: realistic fin delta without bleeding across working neighboring tubes
 
     // Exact enthalpy-calibrated advection rate + combined diffusion/advection CFL substepping
     const colsPerStrip = this.nx / RISER_COUNT;
@@ -131,6 +131,11 @@ export class ThermalSolver2D {
 
           // Local solar gain minus top/back heat losses
           let dT = (gtAbs - uL * (T - tAmb) + kLat * lap) / capPlate;
+
+          // Bottom manifold (j=0) stays cooled by incoming supply water whenever pump is running
+          if (j === 0 && !faults.pumpFail) {
+            dT += 3.8 * (tIn - T);
+          }
 
           // Exact fluid advection along each copper riser column
           const riserIdx = this.colToRiser.get(i);
