@@ -15,8 +15,9 @@ export function createInitialState() {
     activeView: 'monitor', // 'monitor' | 'sunpath' | 'faults' | 'ar' | 'params' | 'report'
     drawerOpen: false,
     secretOpen: false,
+    secretPopupVisible: false,
     secretMode: 'run_and_explain', // 'run_and_explain' | 'explain_only'
-    secretActiveKey: 'welcome',
+    secretActiveKey: null,
     liveLabOpen: false,
     panelCompact: false,
 
@@ -54,6 +55,7 @@ export function createInitialState() {
       tiltErrorDeg: 0,
       tiltStatus: 'متوقف',
       camActive: false,
+      camCalibrated: false,
       camState: 'ambient', // 'dark' | 'ambient' | 'flash'
       camStatus: 'متوقف',
       irradiance: 850,

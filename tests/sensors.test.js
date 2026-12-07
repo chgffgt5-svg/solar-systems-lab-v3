@@ -52,6 +52,32 @@ describe('Hardware Sensor Signal Processors', () => {
     }
   });
 
+  it('ignores calibrated bright ceiling lamp hotspot until a clearly stronger flashlight appears', () => {
+    const analyzer = new FlashlightAnalyzer();
+
+    // Ceiling bulb visible in front camera (moderate white bulb radius 4, ~1.6% saturated pixels)
+    const ceilingLampFrame = makeFrame(64, 48, 105, 4, 252);
+    analyzer.processFrame(ceilingLampFrame);
+    // User taps "معايرة ضوء القاعة" while pointed toward ceiling lamp
+    analyzer.calibrateAmbient(analyzer.lastMetrics);
+    expect(analyzer.state).toBe('ambient');
+
+    // Keeping phone pointed at same ceiling lamp MUST stay 'ambient' (NOT false-trigger 'flash')
+    for (let k = 0; k < 10; k++) {
+      const res = analyzer.processFrame(ceilingLampFrame);
+      expect(res.state).toBe('ambient');
+      expect(res.irradiance).toBeLessThan(550);
+    }
+
+    // Bringing a real flashlight close creates a much larger saturated core (radius 11) -> triggers flash!
+    const realTorchFrame = makeFrame(64, 48, 130, 11, 255);
+    for (let k = 0; k < 10; k++) {
+      analyzer.processFrame(realTorchFrame);
+    }
+    expect(analyzer.state).toBe('flash');
+    expect(analyzer.irradiance).toBeGreaterThan(1400);
+  });
+
   it('detects broadband low-frequency blowing wind on mic FFT and elevates wind speed', () => {
     const proc = new WindSignalProcessor();
     const bins = new Uint8Array(256);

@@ -16,7 +16,8 @@ export class CollectorScene {
       powerPreference: 'high-performance',
       alpha: true
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const maxDpr = typeof window !== 'undefined' && window.innerWidth < 768 ? 1.5 : 2;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.14;
     this.renderer.shadowMap.enabled = true;
@@ -117,7 +118,8 @@ export class CollectorScene {
         this.probeActive = true;
         this.probeUV = { u, v };
         this.probeLocalPoint = local;
-        this.onProbeSample?.({ active: true, u, v });
+        this.probeHitName = hit.object?.name || null;
+        this.onProbeSample?.({ active: true, u, v, hitObjectName: this.probeHitName });
       }
     });
   }
@@ -126,6 +128,7 @@ export class CollectorScene {
     this.probeActive = false;
     this.probeUV = null;
     this.probeLocalPoint = null;
+    this.probeHitName = null;
     this.onProbeSample?.({ active: false });
   }
 
@@ -208,7 +211,8 @@ export class CollectorScene {
       flirEnabled,
       flirSplit,
       liveLabActive,
-      liveIrradiance
+      liveIrradiance,
+      thermalDirty = true
     } = state;
 
     this.collectorMesh.setOrientation(tiltDeg, azimuthDeg);
@@ -223,7 +227,8 @@ export class CollectorScene {
       flirSplit,
       viewportWidth: this.width * dpr,
       viewportHeight: this.height * dpr,
-      dt
+      dt,
+      thermalDirty
     });
 
     this.effects.update({
@@ -251,8 +256,12 @@ export class CollectorScene {
 
     // Return projected 2D screen coords relative to viewport container rect
     if (this.probeActive && this.probeLocalPoint) {
+      const layerY =
+        this.probeHitName && this.probeHitName.startsWith('riser_')
+          ? this.collectorMesh.layers.piping.position.y
+          : this.collectorMesh.layers.absorber.position.y;
       const worldPt = this.collectorMesh.tiltPivot.localToWorld(
-        this.probeLocalPoint.clone().add(new THREE.Vector3(0, this.collectorMesh.layers.absorber.position.y, 0))
+        this.probeLocalPoint.clone().add(new THREE.Vector3(0, layerY, 0))
       );
       worldPt.project(this.camera);
       const rect = this.renderer.domElement.getBoundingClientRect();
@@ -260,10 +269,11 @@ export class CollectorScene {
       const sy = rect.top + (-worldPt.y * 0.5 + 0.5) * rect.height;
       return {
         probeScreen: { x: sx, y: sy, visible: worldPt.z < 1 },
-        probeUV: this.probeUV
+        probeUV: this.probeUV,
+        probeHitName: this.probeHitName
       };
     }
-    return { probeScreen: null, probeUV: null };
+    return { probeScreen: null, probeUV: null, probeHitName: null };
   }
 
   dispose() {

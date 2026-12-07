@@ -719,10 +719,13 @@ export class CollectorMesh {
     flirSplit = 0.52,
     viewportWidth = 1280,
     viewportHeight = 800,
-    dt = 0.016
+    dt = 0.016,
+    thermalDirty = true
   }) {
-    this.thermalTexture.image.data.set(solver.gpuData);
-    this.thermalTexture.needsUpdate = true;
+    if (thermalDirty) {
+      this.thermalTexture.image.data.set(solver.gpuData);
+      this.thermalTexture.needsUpdate = true;
+    }
 
     this.sharedUniforms.uFlirEnabled.value = flirEnabled ? 1 : 0;
     this.sharedUniforms.uFlirSplit.value = flirSplit;

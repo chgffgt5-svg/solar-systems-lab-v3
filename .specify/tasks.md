@@ -1,15 +1,13 @@
-# Execution Task List — Solar Collector 3D Digital Twin (v2 Upgrade)
+# Execution Task List — Solar Collector 3D Digital Twin (v3 Precision & Smoothness)
 
-## v1 Baseline (Completed & Verified)
-- [x] Core physics, ENU solar geometry, 2D FDM thermal solver, PBR 3D scene, FLIR split-curtain, Exploded view, Touch probe, Sensors, WebAR, Charts, SCADA, Report, PWA, GitHub Pages deploy.
+## Backup Safety Gate
+- [x] V3.0 Created & pushed safe backup tag `v1-stable-backup` and branch `backup/v1-stable` at commit `ff6a051` before any edits.
 
-## v2 Upgrades (Mobile Feedback & Defense Polish)
-- [x] V2.1 Fix `computeSunEventsAndArc` (strict sunrise-to-sunset solar-hour sweep) & remove stray `rayLine` in `SunDome.js` to eliminate dotted triangle artifact permanently.
-- [x] V2.2 Upgrade 3D PBR realism in `CollectorMesh.js`, `SunDome.js`, and `CollectorScene.js` (procedural brushed metal/copper textures, soldered brass T-fittings, EPDM glazing gasket, corner brackets & bolts, inlet/outlet dial gauges, protractor ticks, dynamic sun-elevation color, soft contact shadow).
-- [x] V2.3 Upgrade Zoom & Camera Framing in `CollectorScene.js` (`maxDistance = 24`, `minDistance = 0.9`, `far = 120`, smooth pinch/wheel zoom, `+` / `−` / `☀ عرض المسار الكامل` buttons).
-- [x] V2.4 Fix `src/sensors/orientation.js` (exclusive `deviceorientationabsolute` vs fallback, true 3D tilt angle `acos(cos β cos γ)` with screen orientation compensation, responsive 360° compass mode).
-- [x] V2.5 Update `src/sensors/cameraFlash.js` (`exact: 'user'` front-camera priority with fallback, `1480–1650 W/m²` bright flash scale) + update `scada.js` & `Effects.js` scale + update `tests/sensors.test.js` & `tests/solar.test.js`.
-- [x] V2.6 Implement Dynamic Split-Viewport + Compact 1-line KPI ticker + Panel Compact/Peek mode in `layout.css`, `components.css`, `panels.js`, `main.js` so 3D collector is never covered.
-- [x] V2.7 Add Reset All (`#btn-reset-all`) restoring entire app state cleanly to initial defaults.
-- [x] V2.8 Upgrade Secret Presenter Mode (`src/ui/secretGuide.js`, `src/main.js`) to interactive Tap-to-Explain on any button/control with «تشغيل + شرح» and «شرح فقط» modes (non-occluding mobile rail clearance).
-- [x] V2.9 Run `npm test`, `npm run build`, live browser QA (Desktop & Mobile), commit & push to GitHub Pages, verify live HTTPS URL, and deliver Evidence Report.
+## v3 Precision Fixes & Mobile Smoothness
+- [x] V3.1 Fixed Room Light Calibration in `src/sensors/cameraFlash.js` (stores ceiling-lamp `satRatio`, `p98Luma`, `contrast`, `meanLuma` baseline, auto-starts front camera if pressed early, visual `مُعايَر ✓` confirmation).
+- [x] V3.2 Upgraded Secret Mode to unobtrusive `#secret-pill` + on-demand compact Pop-up Modal `#secret-sheet` (`src/ui/secretGuide.js`, `src/styles/components.css`, `src/main.js`).
+- [x] V3.3 Tightened Touch Thermal Probe hit-zone using direct 3D raycast object classification (`riser_X` vs `absorber_plate`, tolerance `<= 0.42`) in `src/scene/CollectorScene.js` & `src/physics/thermal2d.js`.
+- [x] V3.4 Replaced blocked-tube slider with 1–8 numbered buttons (`#btn-tube-1`..`#btn-tube-8`) in `src/ui/panels.js` & `src/main.js`.
+- [x] V3.5 Auto-return collector tilt to optimal angle when stopping phone tilt sensor in Live Lab (`restoreOptimalTilt` in `src/main.js`).
+- [x] V3.6 Eliminated mobile micro-stutter via memoized daily/sun-events caching, 20Hz thermal solver stepping + dirty GPU upload guard, hoisted `Effects.js` colors (zero per-frame GC allocations), and mobile-tuned pixel ratio (`1.5`) & shadow map (`512`).
+- [x] V3.7 Bumped PWA Service Worker cache (`solar-twin-v3`), verified 21/21 Vitest tests + full Desktop & Mobile browser QA (0 console errors), pushed & verified live on GitHub Pages HTTPS.

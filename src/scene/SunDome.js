@@ -137,10 +137,11 @@ export class SunDome {
     this.sunMesh.add(new THREE.Mesh(haloGeo, this.haloMat));
     this.arcGroup.add(this.sunMesh);
 
-    // Directional Sun Light casting crisp soft shadows onto collector & floor
+    // Directional Sun Light casting crisp soft shadows (tuned for 60fps on mobile GPUs)
     this.sunLight = new THREE.DirectionalLight(0xfff4de, 3.0);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(1024, 1024);
+    const shadowRes = typeof window !== 'undefined' && window.innerWidth < 768 ? 512 : 1024;
+    this.sunLight.shadow.mapSize.set(shadowRes, shadowRes);
     this.sunLight.shadow.camera.near = 0.5;
     this.sunLight.shadow.camera.far = 14;
     const d = 2.6;

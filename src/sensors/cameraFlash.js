@@ -2,33 +2,56 @@ import { clamp } from '../physics/solar.js';
 
 /**
  * Pure, testable AE-resistant 3-state irradiance analyzer for front-camera frames.
- * Designed for clear classroom demonstration:
- * - Shadow / Covered: ~25-70 W/m²
- * - Calibrated Room Light: ~280-460 W/m²
- * - Bright Flashlight: smoothly climbs to 1480-1650 W/m² (vivid jump above 1000 W/m² STC)
- *   while resisting Android Auto-Exposure darkening via white-core hotspot + contrast latching.
+ * Calibrating room light stores BOTH ambient mean luminance AND ceiling-lamp hotspot
+ * metrics (satRatio, p98Luma, contrast) so bright ceiling bulbs do NOT falsely trigger
+ * 'flash'; only a clear jump above the calibrated baseline activates flash (1480-1650 W/m²).
  */
 export class FlashlightAnalyzer {
   constructor() {
     this.ambientBaseline = 85;
+    this.ambientSatRatio = 0.0;
+    this.ambientP98 = 115;
+    this.ambientContrast = 30;
+    this.isCalibrated = false;
+
     this.state = 'ambient'; // 'dark' | 'ambient' | 'flash'
     this.irradiance = 340;
     this.flashHoldFrames = 0;
     this.lastMetrics = {
       meanLuma: 85,
-      p98Luma: 100,
+      p98Luma: 115,
       satRatio: 0,
-      contrast: 15
+      contrast: 30
     };
   }
 
-  calibrateAmbient(meanLuma = this.lastMetrics.meanLuma) {
-    this.ambientBaseline = clamp(meanLuma, 25, 190);
-    if (this.state !== 'flash') {
-      this.state = 'ambient';
-      this.irradiance = 340;
+  /**
+   * Captures the current room/ceiling lighting (including any bright overhead lamp hotspot)
+   * as the normal 'ambient' baseline and immediately resets state to 'ambient'.
+   */
+  calibrateAmbient(metricsOrMean = this.lastMetrics) {
+    if (typeof metricsOrMean === 'number') {
+      this.ambientBaseline = clamp(metricsOrMean, 20, 220);
+      this.ambientSatRatio = 0;
+      this.ambientP98 = clamp(metricsOrMean + 25, 40, 240);
+      this.ambientContrast = Math.max(0, this.ambientP98 - this.ambientBaseline);
+    } else if (metricsOrMean && typeof metricsOrMean === 'object') {
+      this.ambientBaseline = clamp(metricsOrMean.meanLuma ?? 85, 20, 225);
+      this.ambientSatRatio = clamp(metricsOrMean.satRatio ?? 0, 0, 0.55);
+      this.ambientP98 = clamp(metricsOrMean.p98Luma ?? 115, 30, 255);
+      this.ambientContrast = clamp(metricsOrMean.contrast ?? 30, 0, 220);
     }
-    return this.ambientBaseline;
+
+    this.isCalibrated = true;
+    this.state = 'ambient';
+    this.flashHoldFrames = 0;
+    this.irradiance = 340;
+
+    return {
+      meanLuma: Math.round(this.ambientBaseline),
+      satPct: Math.round(this.ambientSatRatio * 1000) / 10,
+      p98Luma: Math.round(this.ambientP98)
+    };
   }
 
   /**
@@ -74,14 +97,28 @@ export class FlashlightAnalyzer {
     this.lastMetrics = { meanLuma, p98Luma, satRatio, contrast };
 
     const darkThreshold = Math.max(18, this.ambientBaseline * 0.36);
-    const strongFlash =
-      (satRatio >= 0.011 && p98Luma >= 230) ||
-      (p98Luma >= 212 && contrast >= 82) ||
-      meanLuma >= Math.max(200, this.ambientBaseline * 1.95);
 
+    // Relative jump above calibrated room/ceiling light baseline
+    const satJump = satRatio - this.ambientSatRatio;
+    const meanJump = meanLuma - this.ambientBaseline;
+    const contrastJump = contrast - this.ambientContrast;
+
+    // Require clear excess above calibrated ceiling bulb hotspot before entering 'flash'
+    const requiredSatJump = Math.max(0.015, this.ambientSatRatio * 0.65);
+    const hasHotspotFlash = satJump >= requiredSatJump && p98Luma >= 230;
+    const hasBroadFlash = meanLuma >= Math.max(205, this.ambientBaseline + 62, this.ambientBaseline * 1.72);
+    const hasContrastFlash =
+      this.ambientSatRatio < 0.004 && p98Luma >= 220 && contrast >= 85 && contrastJump >= 35;
+
+    const strongFlash = hasHotspotFlash || hasBroadFlash || hasContrastFlash;
+
+    // AE-resistant latching: even if Android darkens the background, a torch maintains
+    // a noticeably larger saturated white core (or stronger contrast) than the calibrated room baseline
     const sustainedFlashCore =
       this.state === 'flash' &&
-      ((satRatio >= 0.003 && p98Luma >= 192) || (p98Luma >= 186 && contrast >= 72));
+      ((satJump >= Math.max(0.005, this.ambientSatRatio * 0.25) && p98Luma >= 195) ||
+        (this.ambientSatRatio < 0.004 && p98Luma >= 190 && contrast >= Math.max(75, this.ambientContrast + 28)) ||
+        meanJump >= 52);
 
     let nextState = 'ambient';
     let targetIrr = 340;
@@ -89,14 +126,18 @@ export class FlashlightAnalyzer {
     if (strongFlash || sustainedFlashCore) {
       nextState = 'flash';
       this.flashHoldFrames = 7;
-      // Vivid demonstration boost: 1480..1650 W/m² proportional to white-core intensity & clarity
-      const boost = clamp(satRatio * 4.2 + (p98Luma - 190) / 110, 0, 1);
+      const boost = clamp(Math.max(0, satJump) * 4.5 + (p98Luma - 190) / 115, 0, 1);
       targetIrr = 1480 + boost * 170;
-    } else if (this.flashHoldFrames > 0 && p98Luma >= 172 && meanLuma > darkThreshold) {
+    } else if (
+      this.flashHoldFrames > 0 &&
+      satJump > 0.002 &&
+      p98Luma >= 178 &&
+      meanLuma > darkThreshold
+    ) {
       this.flashHoldFrames--;
       nextState = 'flash';
       targetIrr = 1460;
-    } else if (meanLuma < darkThreshold && satRatio < 0.01 && p98Luma < 170) {
+    } else if (meanLuma < darkThreshold && satRatio <= this.ambientSatRatio + 0.005 && p98Luma < 175) {
       this.flashHoldFrames = 0;
       nextState = 'dark';
       const darkRatio = clamp(meanLuma / Math.max(darkThreshold, 1), 0, 1);
@@ -121,9 +162,10 @@ export class FlashlightAnalyzer {
 }
 
 export class FrontCameraIrradianceSensor {
-  constructor({ onUpdate, onStatus }) {
+  constructor({ onUpdate, onStatus, onCalibrated }) {
     this.onUpdate = onUpdate;
     this.onStatus = onStatus;
+    this.onCalibrated = onCalibrated;
     this.analyzer = new FlashlightAnalyzer();
     this.active = false;
     this.stream = null;
@@ -131,17 +173,40 @@ export class FrontCameraIrradianceSensor {
     this.canvas = null;
     this.ctx = null;
     this.timer = null;
+    this._pendingCalibrateFrames = 0;
+    this._hasLiveFrame = false;
   }
 
-  calibrateAmbient() {
-    const base = this.analyzer.calibrateAmbient();
+  /**
+   * Works whether pressed BEFORE opening the camera (auto-starts front camera and calibrates
+   * after 4 live frames) OR AFTER opening the camera (calibrates immediately on live frame).
+   */
+  async calibrateAmbient() {
+    if (!this.active) {
+      const ok = await this.start();
+      if (!ok) {
+        const info = this.analyzer.calibrateAmbient();
+        this.onCalibrated?.({ ...info, fromLiveCamera: false });
+        return info;
+      }
+      // Wait ~4 live frames (~260ms) so camera auto-exposure settles before locking room baseline
+      this._pendingCalibrateFrames = 4;
+      return { pending: true };
+    }
+
+    if (!this._hasLiveFrame) {
+      this._pendingCalibrateFrames = 3;
+      return { pending: true };
+    }
+
+    const info = this.analyzer.calibrateAmbient(this.analyzer.lastMetrics);
     this.onUpdate?.({
       state: this.analyzer.state,
       irradiance: Math.round(this.analyzer.irradiance),
-      metrics: this.analyzer.lastMetrics,
-      calibratedAt: Math.round(base)
+      metrics: this.analyzer.lastMetrics
     });
-    return base;
+    this.onCalibrated?.({ ...info, fromLiveCamera: true });
+    return info;
   }
 
   async start() {
@@ -152,7 +217,6 @@ export class FrontCameraIrradianceSensor {
     }
 
     try {
-      // Enforce front selfie camera explicitly first; fall back to soft 'user' on single-camera laptops
       try {
         this.stream = await navigator.mediaDevices.getUserMedia({
           video: {
@@ -178,7 +242,7 @@ export class FrontCameraIrradianceSensor {
         try {
           await track.applyConstraints({ advanced: [{ exposureMode: 'manual' }] });
         } catch {
-          // Handled seamlessly by AE-resistant white-core hotspot tracker
+          // Handled by AE-resistant baseline-relative hotspot tracker
         }
       }
 
@@ -194,13 +258,30 @@ export class FrontCameraIrradianceSensor {
       this.ctx = this.canvas.getContext('2d', { willReadFrequently: true });
 
       this.active = true;
+      this._hasLiveFrame = false;
       this.onStatus?.({ active: true, message: 'الكاميرا الأمامية نشطة' });
 
       this.timer = window.setInterval(() => {
         if (!this.active || !this.video || this.video.readyState < 2) return;
         this.ctx.drawImage(this.video, 0, 0, 64, 48);
         const frame = this.ctx.getImageData(0, 0, 64, 48);
+        this._hasLiveFrame = true;
         const res = this.analyzer.processFrame(frame.data);
+
+        if (this._pendingCalibrateFrames > 0) {
+          this._pendingCalibrateFrames--;
+          if (this._pendingCalibrateFrames === 0) {
+            const info = this.analyzer.calibrateAmbient(res.metrics);
+            this.onUpdate?.({
+              state: this.analyzer.state,
+              irradiance: Math.round(this.analyzer.irradiance),
+              metrics: res.metrics
+            });
+            this.onCalibrated?.({ ...info, fromLiveCamera: true });
+            return;
+          }
+        }
+
         this.onUpdate?.(res);
       }, 66);
 
@@ -214,6 +295,8 @@ export class FrontCameraIrradianceSensor {
 
   stop() {
     this.active = false;
+    this._hasLiveFrame = false;
+    this._pendingCalibrateFrames = 0;
     if (this.timer) {
       clearInterval(this.timer);
       this.timer = null;

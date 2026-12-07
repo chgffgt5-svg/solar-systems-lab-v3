@@ -33,7 +33,11 @@ import { AppStore, getTodayDayOfYear } from './state/store.js';
 import { renderDrawerContent } from './ui/drawer.js';
 import { buildAppShellHTML, renderSectionSheet } from './ui/panels.js';
 import { renderLabReport } from './ui/report.js';
-import { renderSecretGuide, resolveGuideKeyFromElement } from './ui/secretGuide.js';
+import {
+  renderSecretPill,
+  renderSecretPopupModal,
+  resolveGuideKeyFromElement
+} from './ui/secretGuide.js';
 
 // Register Offline PWA Service Worker scoped to Vite BASE_URL
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
@@ -54,6 +58,8 @@ const viewportEl = document.getElementById('viewport-stage');
 const sectionSheetEl = document.getElementById('section-sheet');
 const drawerEl = document.getElementById('nav-drawer');
 const drawerBackdropEl = document.getElementById('drawer-backdrop');
+const secretPillEl = document.getElementById('secret-pill');
+const secretBackdropEl = document.getElementById('secret-backdrop');
 const secretSheetEl = document.getElementById('secret-sheet');
 const toastEl = document.getElementById('toast-banner');
 
@@ -62,7 +68,7 @@ function showToast(msg) {
   toastEl.textContent = msg;
   toastEl.classList.add('show');
   if (toastTimer) clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2600);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2800);
 }
 
 // 3D Scene & Touch Thermal Probe
@@ -71,11 +77,28 @@ const scene3D = new CollectorScene(viewportEl, (probeInfo) => {
   clearBtn.style.display = probeInfo.active ? 'inline-flex' : 'none';
   if (probeInfo.active && store.state.secretOpen) {
     store.state.secretActiveKey = 'probe';
+    store.state.secretPopupVisible = true;
     syncSecretAssistant();
   }
 });
 
 let arFinder = null;
+
+// Restore optimal tilt/azimuth cleanly when stopping phone tilt sensor
+function restoreOptimalTilt(notify = true) {
+  const s = store.state;
+  const opt = dailyOptimalOrientation(s.lat, s.dayOfYear);
+  s.tiltDeg = opt.tilt;
+  if (!s.freeCompass) {
+    s.azimuthDeg = equatorAzimuth(s.lat);
+  }
+  s.liveLab.tiltLocked = false;
+  s.liveLab.tiltErrorDeg = 0;
+  syncLiveLabBadges();
+  if (notify) {
+    showToast(`تم إيقاف الميل والعودة للزاوية المثالية (${opt.tilt.toFixed(1)}°)`);
+  }
+}
 
 // Hardware Sensors
 const orientationSensor = new OrientationSensorController({
@@ -109,6 +132,17 @@ const camFlashSensor = new FrontCameraIrradianceSensor({
     store.state.liveLab.camStatus = st.message;
     if (!st.active && st.message !== 'متوقف') showToast(st.message);
     syncLiveLabBadges();
+  },
+  onCalibrated: (info) => {
+    store.state.liveLab.camCalibrated = true;
+    store.state.liveLab.camState = 'ambient';
+    store.state.liveLab.irradiance = 340;
+    syncLiveLabBadges();
+    showToast(
+      info.fromLiveCamera
+        ? `✓ تمت معايرة ضوء القاعة والسقف (${info.meanLuma} لومن | بؤرة ${info.satPct}%)`
+        : '✓ تمت معايرة الخط الأساسي لضوء القاعة (وضع تجريبي)'
+    );
   }
 });
 
@@ -127,8 +161,69 @@ const micWindSensor = new MicWindSensor({
   }
 });
 
-// Computation Snapshot
-function computeSnapshot() {
+// High-Performance Memoized Solar Events & Daily Yield Caches
+// Eliminates redundant 49-step trig/thermal recalculations 60x/sec on mobile!
+let cachedEventsKey = '';
+let cachedSunEvents = null;
+let cachedDailyKey = '';
+let cachedDaily = null;
+
+function getSunEventsCached(s) {
+  const key = `${s.lat.toFixed(3)}_${s.lon.toFixed(3)}_${s.tzOffset}_${s.dayOfYear}`;
+  if (key !== cachedEventsKey || !cachedSunEvents) {
+    cachedEventsKey = key;
+    cachedSunEvents = computeSunEventsAndArc({
+      lat: s.lat,
+      lon: s.lon,
+      tzOffset: s.tzOffset,
+      dayOfYear: s.dayOfYear
+    });
+  }
+  return cachedSunEvents;
+}
+
+function getDailyCached(s) {
+  const p = s.params;
+  const f = s.faults;
+  const key = [
+    s.lat.toFixed(2),
+    s.lon.toFixed(2),
+    s.tzOffset,
+    s.dayOfYear,
+    s.tiltDeg.toFixed(1),
+    Math.round(s.azimuthDeg),
+    p.area.toFixed(2),
+    p.massFlow.toFixed(4),
+    p.tInlet.toFixed(1),
+    p.tAmbient.toFixed(1),
+    p.ulBase.toFixed(2),
+    p.windSpeed.toFixed(1),
+    f.pumpFail,
+    f.uConfig,
+    f.dust,
+    f.dustLevel.toFixed(2),
+    f.blockedTube,
+    f.blockedIndex
+  ].join('|');
+
+  if (key !== cachedDailyKey || !cachedDaily) {
+    cachedDailyKey = key;
+    cachedDaily = computeDailyPerformance({
+      lat: s.lat,
+      lon: s.lon,
+      tzOffset: s.tzOffset,
+      dayOfYear: s.dayOfYear,
+      tiltDeg: s.tiltDeg,
+      azimuthDeg: s.azimuthDeg,
+      params: s.params,
+      faults: s.faults
+    });
+  }
+  return cachedDaily;
+}
+
+// Fast instantaneous snapshot (only computes daily/events when requested or cached)
+function computeSnapshot(includeDaily = false) {
   const s = store.state;
   const irr = computeTiltedIrradiance({
     lat: s.lat,
@@ -150,30 +245,15 @@ function computeSnapshot() {
     faults: s.faults
   });
 
-  const sunEvents = computeSunEventsAndArc({
-    lat: s.lat,
-    lon: s.lon,
-    tzOffset: s.tzOffset,
-    dayOfYear: s.dayOfYear
-  });
-
-  const daily = computeDailyPerformance({
-    lat: s.lat,
-    lon: s.lon,
-    tzOffset: s.tzOffset,
-    dayOfYear: s.dayOfYear,
-    tiltDeg: s.tiltDeg,
-    azimuthDeg: s.azimuthDeg,
-    params: s.params,
-    faults: s.faults
-  });
+  const sunEvents = includeDaily ? getSunEventsCached(s) : cachedSunEvents || getSunEventsCached(s);
+  const daily = includeDaily ? getDailyCached(s) : cachedDaily;
 
   return { irr, twin, sunEvents, daily, effectiveGT };
 }
 
 // Initial solver warm-start
 {
-  const init = computeSnapshot();
+  const init = computeSnapshot(true);
   solver.converge(init.twin.actual, store.state.params, store.state.faults, 180);
 }
 
@@ -195,7 +275,6 @@ function syncSplitViewport(reframe = false) {
   const key = `${mobileSplit}_${hasDesktopSheet}_${isWideSheet}_${s.liveLabOpen}_${s.panelCompact}`;
   if (reframe || key !== lastSplitKey) {
     lastSplitKey = key;
-    // Wait for viewport CSS transition start then smoothly re-center collector in visible open space
     window.setTimeout(() => {
       scene3D.resetCameraToFront(store.state.azimuthDeg);
     }, 280);
@@ -259,7 +338,11 @@ function syncLiveLabBadges() {
 
   const camStateMap = {
     dark: 'ظل / مغطى',
-    ambient: s.liveLab.camActive ? 'أمامية: ضوء القاعة' : 'ضوء القاعة',
+    ambient: s.liveLab.camCalibrated
+      ? 'ضوء القاعة (مُعايَر ✓)'
+      : s.liveLab.camActive
+      ? 'أمامية: ضوء القاعة'
+      : 'ضوء القاعة',
     flash: 'فلاش ساطع ⚡'
   };
   const camBadge = document.getElementById('badge-cam-state');
@@ -267,9 +350,16 @@ function syncLiveLabBadges() {
   camBadge.className =
     s.liveLab.camState === 'flash'
       ? 'sensor-badge locked'
-      : s.liveLab.camActive
+      : s.liveLab.camActive || s.liveLab.camCalibrated
       ? 'sensor-badge on'
       : 'sensor-badge';
+
+  const calBtn = document.getElementById('btn-cam-calibrate');
+  if (calBtn) {
+    calBtn.textContent = s.liveLab.camCalibrated ? 'مُعايَر ✓ (إعادة)' : 'معايرة ضوء القاعة';
+    calBtn.classList.toggle('active', s.liveLab.camCalibrated);
+  }
+
   document.getElementById('btn-sensor-cam').textContent = s.liveLab.camActive ? 'إيقاف الأمامية' : 'فتح الأمامية';
   document.getElementById('val-livelab-irr').textContent = `${Math.round(s.liveLab.irradiance)} W/m²`;
 
@@ -283,9 +373,8 @@ function syncLiveLabBadges() {
 
 function updateActiveViewDynamics(computed) {
   const s = store.state;
-  const { irr, twin, daily, sunEvents } = computed;
+  const { irr, twin, sunEvents } = computed;
 
-  // 4 Core KPI cards
   const dispTemp = s.liveLabOpen ? solver.liveOutletTemp : twin.actual.tOutlet;
   document.getElementById('kpi-temp').textContent = dispTemp.toFixed(1);
   document.getElementById('kpi-power').textContent = Math.round(twin.actual.qUseful);
@@ -298,6 +387,7 @@ function updateActiveViewDynamics(computed) {
   }
 
   if (s.activeView === 'sunpath' && !s.panelCompact) {
+    const daily = getDailyCached(s);
     const clk = document.getElementById('sunpath-clock');
     if (clk) clk.textContent = `${formatHoursToClock(s.civilHour)} (شمسي: ${formatHoursToClock(irr.sun.solarHour)})`;
     const sliderHr = document.getElementById('slider-hour');
@@ -366,7 +456,7 @@ function updateActiveViewDynamics(computed) {
 }
 
 function rebuildActiveSheet() {
-  const computed = computeSnapshot();
+  const computed = computeSnapshot(true);
   renderSectionSheet(sectionSheetEl, store.state, computed);
   bindSheetEvents();
   if (store.state.activeView === 'report') {
@@ -399,23 +489,45 @@ function startARSession() {
 }
 
 function syncSecretAssistant() {
-  secretSheetEl.classList.toggle('open', store.state.secretOpen);
-  if (!store.state.secretOpen) return;
+  const s = store.state;
+  secretPillEl.classList.toggle('open', s.secretOpen);
 
-  renderSecretGuide(secretSheetEl, store.state);
-  secretSheetEl.querySelector('#btn-close-secret')?.addEventListener('click', () => {
-    store.state.secretOpen = false;
-    syncSecretAssistant();
-  });
-  secretSheetEl.querySelector('#btn-secret-mode-run')?.addEventListener('click', () => {
-    store.state.secretMode = 'run_and_explain';
-    syncSecretAssistant();
-  });
-  secretSheetEl.querySelector('#btn-secret-mode-only')?.addEventListener('click', () => {
-    store.state.secretMode = 'explain_only';
-    syncSecretAssistant();
-  });
+  if (s.secretOpen) {
+    renderSecretPill(secretPillEl, s);
+    secretPillEl.querySelector('#btn-secret-mode-run')?.addEventListener('click', () => {
+      s.secretMode = 'run_and_explain';
+      syncSecretAssistant();
+    });
+    secretPillEl.querySelector('#btn-secret-mode-only')?.addEventListener('click', () => {
+      s.secretMode = 'explain_only';
+      syncSecretAssistant();
+    });
+    secretPillEl.querySelector('#btn-secret-off')?.addEventListener('click', () => {
+      s.secretOpen = false;
+      s.secretPopupVisible = false;
+      syncSecretAssistant();
+    });
+  }
+
+  const showPopup = s.secretOpen && s.secretPopupVisible && Boolean(s.secretActiveKey);
+  secretBackdropEl.classList.toggle('open', showPopup);
+  secretSheetEl.classList.toggle('open', showPopup);
+
+  if (showPopup) {
+    renderSecretPopupModal(secretSheetEl, s);
+    const dismiss = () => {
+      s.secretPopupVisible = false;
+      syncSecretAssistant();
+    };
+    secretSheetEl.querySelector('#btn-close-secret-popup')?.addEventListener('click', dismiss);
+    secretSheetEl.querySelector('#btn-ok-secret-popup')?.addEventListener('click', dismiss);
+  }
 }
+
+secretBackdropEl.addEventListener('click', () => {
+  store.state.secretPopupVisible = false;
+  syncSecretAssistant();
+});
 
 function syncDrawer() {
   renderDrawerContent(drawerEl, store.state.activeView);
@@ -447,9 +559,11 @@ function performResetAll() {
   scene3D.clearProbe();
   document.getElementById('thermal-probe-pin').classList.remove('visible');
   scada.samples = [];
+  cachedEventsKey = '';
+  cachedDailyKey = '';
 
   store.resetAll();
-  const snap = computeSnapshot();
+  const snap = computeSnapshot(true);
   solver.reset(store.state.params.tInlet);
   solver.converge(snap.twin.actual, store.state.params, store.state.faults, 180);
 
@@ -521,11 +635,16 @@ function bindSheetEvents() {
       document.getElementById('val-dust-level').textContent = `${e.target.value}%`;
       updateActiveViewDynamics(computeSnapshot());
     });
-    sectionSheetEl.querySelector('#slider-blocked-tube')?.addEventListener('input', (e) => {
-      s.faults.blockedIndex = Number(e.target.value);
-      s.faults.blockedTube = true;
-      rebuildActiveSheet();
-    });
+    sectionSheetEl.querySelectorAll('[data-block-idx]').forEach((btn) =>
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.blockIdx);
+        s.faults.blockedIndex = idx;
+        s.faults.blockedTube = true;
+        const snap = computeSnapshot();
+        solver.converge(snap.twin.actual, s.params, s.faults, 90);
+        rebuildActiveSheet();
+      })
+    );
     sectionSheetEl.querySelector('#btn-fault-clear')?.addEventListener('click', () => {
       s.faults.pumpFail = false;
       s.faults.uConfig = false;
@@ -614,7 +733,7 @@ function bindSheetEvents() {
         s.reportMeta[key] = e.target.value;
         renderLabReport(document.getElementById('report-preview-mount'), {
           state: s,
-          ...computeSnapshot()
+          ...computeSnapshot(true)
         });
       });
     };
@@ -656,17 +775,24 @@ async function triggerGPS() {
   }
 }
 
-// Interactive Tap-to-Explain Global Capture Interceptor for Secret Mode
+// On-Demand Pop-up Modal Interceptor for Secret Mode
 document.addEventListener(
   'click',
   (e) => {
     if (!store.state.secretOpen) return;
-    if (secretSheetEl.contains(e.target)) return;
-    if (e.target.closest('#brand-secret-trigger')) return;
+    if (
+      secretPillEl.contains(e.target) ||
+      secretSheetEl.contains(e.target) ||
+      e.target === secretBackdropEl ||
+      e.target.closest('#brand-secret-trigger')
+    ) {
+      return;
+    }
 
     const guideKey = resolveGuideKeyFromElement(e.target);
     if (guideKey) {
       store.state.secretActiveKey = guideKey;
+      store.state.secretPopupVisible = true;
       syncSecretAssistant();
       if (store.state.secretMode === 'explain_only') {
         e.preventDefault();
@@ -754,7 +880,7 @@ document.getElementById('slider-glass-opacity').addEventListener('input', (e) =>
     const rect = viewportEl.getBoundingClientRect();
     const ratio = clamp((e.clientX - rect.left) / Math.max(1, rect.width), 0.08, 0.92);
     store.state.flirSplit = ratio;
-    divider.style.left = `${(e.clientX / Math.max(1, window.innerWidth) * 100).toFixed(1)}%`;
+    divider.style.left = `${((e.clientX / Math.max(1, window.innerWidth)) * 100).toFixed(1)}%`;
   });
   window.addEventListener('pointerup', () => {
     draggingFlir = false;
@@ -764,6 +890,7 @@ document.getElementById('slider-glass-opacity').addEventListener('input', (e) =>
 // Live Lab Toggle & Sensor Buttons
 function toggleLiveLab(open) {
   const s = store.state;
+  const wasTiltActive = s.liveLab.tiltActive;
   s.liveLabOpen = open;
   s.panelCompact = false;
   if (open && s.activeView !== 'monitor') {
@@ -774,6 +901,9 @@ function toggleLiveLab(open) {
     orientationSensor.stop();
     camFlashSensor.stop();
     micWindSensor.stop();
+    if (wasTiltActive) {
+      restoreOptimalTilt(false);
+    }
   }
   syncHeaderAndLanding();
   syncLiveLabBadges();
@@ -789,8 +919,12 @@ document.getElementById('btn-livelab-compact').addEventListener('click', () => {
 });
 
 document.getElementById('btn-sensor-tilt').addEventListener('click', () => {
-  if (store.state.liveLab.tiltActive) orientationSensor.stop();
-  else orientationSensor.start();
+  if (store.state.liveLab.tiltActive) {
+    orientationSensor.stop();
+    restoreOptimalTilt(true);
+  } else {
+    orientationSensor.start();
+  }
 });
 document.getElementById('btn-toggle-compass').addEventListener('click', () => {
   store.state.freeCompass = !store.state.freeCompass;
@@ -806,9 +940,9 @@ document.getElementById('btn-sensor-cam').addEventListener('click', () => {
   if (store.state.liveLab.camActive) camFlashSensor.stop();
   else camFlashSensor.start();
 });
-document.getElementById('btn-cam-calibrate').addEventListener('click', () => {
-  const b = camFlashSensor.calibrateAmbient();
-  showToast(`تمت معايرة ضوء القاعة (${Math.round(b)} لومن مرجعي)`);
+document.getElementById('btn-cam-calibrate').addEventListener('click', async () => {
+  showToast('جارٍ معايرة ضوء القاعة والسقف...');
+  await camFlashSensor.calibrateAmbient();
 });
 document.getElementById('btn-flash-dark').addEventListener('click', () => {
   store.state.liveLab.camState = 'dark';
@@ -855,6 +989,19 @@ document.getElementById('btn-livelab-sim-preset').addEventListener('click', () =
 });
 
 // Secret Presenter Mode Triggers: Keyboard '333' OR 3 taps on header title
+function toggleSecretMode() {
+  const s = store.state;
+  s.secretOpen = !s.secretOpen;
+  s.secretPopupVisible = false;
+  s.secretActiveKey = null;
+  syncSecretAssistant();
+  showToast(
+    s.secretOpen
+      ? 'الوضع السري نشط — اضغط أي زر ليظهر شرحه المنبثق فوراً'
+      : 'تم إيقاف الوضع السري'
+  );
+}
+
 {
   let seqBuffer = '';
   let seqTimer = null;
@@ -869,12 +1016,10 @@ document.getElementById('btn-livelab-sim-preset').addEventListener('click', () =
       }, 2600);
       if (seqBuffer.endsWith('333')) {
         seqBuffer = '';
-        store.state.secretOpen = !store.state.secretOpen;
-        if (store.state.secretOpen) store.state.secretActiveKey = 'welcome';
-        syncSecretAssistant();
+        toggleSecretMode();
       }
-    } else if (e.key === 'Escape' && store.state.secretOpen) {
-      store.state.secretOpen = false;
+    } else if (e.key === 'Escape' && store.state.secretPopupVisible) {
+      store.state.secretPopupVisible = false;
       syncSecretAssistant();
     } else {
       seqBuffer = '';
@@ -891,9 +1036,7 @@ document.getElementById('btn-livelab-sim-preset').addEventListener('click', () =
     }, 2600);
     if (tapCount >= 3) {
       tapCount = 0;
-      store.state.secretOpen = !store.state.secretOpen;
-      if (store.state.secretOpen) store.state.secretActiveKey = 'welcome';
-      syncSecretAssistant();
+      toggleSecretMode();
     }
   });
 }
@@ -912,8 +1055,9 @@ syncLiveLabBadges();
 syncDrawer();
 syncSecretAssistant();
 
-// Main 60fps Animation, 2D FDM Thermal Solver & SCADA Loop
+// Main Silky-Smooth 60fps Render Loop with 20Hz Thermal Solver & Memoized Physics
 let lastTime = performance.now();
+let thermalAccum = 0;
 let uiSyncAccum = 0;
 
 function tick(now) {
@@ -927,10 +1071,17 @@ function tick(now) {
     s.civilHour = (s.civilHour + dt * 0.45 * s.playSpeed) % 24;
   }
 
-  const computed = computeSnapshot();
+  const computed = computeSnapshot(false);
   const perf = computed.twin.actual;
 
-  solver.step(dt, perf, s.params, s.faults, 4);
+  // Step 2D FDM thermal solver & upload GPU texture at smooth 20 Hz (cuts mobile CPU/GPU load 3x!)
+  thermalAccum += dt;
+  let thermalDirty = false;
+  if (thermalAccum >= 0.05) {
+    solver.step(thermalAccum, perf, s.params, s.faults, 4);
+    thermalAccum = 0;
+    thermalDirty = true;
+  }
 
   const frameOut = scene3D.renderFrame({
     dt,
@@ -951,13 +1102,18 @@ function tick(now) {
     flirEnabled: s.flirEnabled,
     flirSplit: s.flirSplit,
     liveLabActive: s.liveLabOpen,
-    liveIrradiance: s.liveLab.irradiance
+    liveIrradiance: s.liveLab.irradiance,
+    thermalDirty
   });
 
-  // Update floating 3D Touch Thermal Probe pin
+  // Update floating 3D Touch Thermal Probe pin using exact hitObjectName
   const probePin = document.getElementById('thermal-probe-pin');
   if (frameOut.probeScreen && frameOut.probeScreen.visible && frameOut.probeUV) {
-    const sample = solver.sampleAt(frameOut.probeUV.u, frameOut.probeUV.v);
+    const sample = solver.sampleAt(
+      frameOut.probeUV.u,
+      frameOut.probeUV.v,
+      frameOut.probeHitName
+    );
     probePin.style.left = `${frameOut.probeScreen.x}px`;
     probePin.style.top = `${frameOut.probeScreen.y}px`;
     probePin.classList.add('visible');
@@ -981,7 +1137,7 @@ function tick(now) {
   }
 
   uiSyncAccum += dt;
-  if (uiSyncAccum >= 0.1) {
+  if (uiSyncAccum >= 0.12) {
     uiSyncAccum = 0;
     updateActiveViewDynamics(computed);
   }

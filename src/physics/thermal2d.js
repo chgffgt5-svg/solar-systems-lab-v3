@@ -207,10 +207,26 @@ export class ThermalSolver2D {
 
   /**
    * Bilinearly samples exact temperature & identifies component at normalized UV (u: 0..1 left-right, v: 0..1 bottom-top).
+   * When hitObjectName from the 3D Raycaster is provided ('riser_0'..'riser_7' or 'absorber_plate'),
+   * tube vs absorber classification is exact down to the millimeter!
    */
-  sampleAt(u, v) {
+  sampleAt(u, v, hitObjectName = null) {
     const cu = clamp(u, 0, 1);
     const cv = clamp(v, 0, 1);
+
+    // If user directly tapped a 3D copper riser cylinder, lock x sample onto that riser's centerline
+    if (hitObjectName && hitObjectName.startsWith('riser_')) {
+      const rIdx = clamp(Number(hitObjectName.replace('riser_', '')), 0, RISER_COUNT - 1);
+      const col = RISER_COLS[rIdx];
+      const fy = cv * (this.ny - 1);
+      const y0 = Math.floor(fy);
+      const y1 = Math.min(this.ny - 1, y0 + 1);
+      const ty = fy - y0;
+      const tempC =
+        this.temp[this.idx(col, y0)] * (1 - ty) + this.temp[this.idx(col, y1)] * ty;
+      return { tempC, zone: `أنبوب نحاسي #${rIdx + 1}`, nearestRiser: rIdx };
+    }
+
     const fx = cu * (this.nx - 1);
     const fy = cv * (this.ny - 1);
     const x0 = Math.floor(fx);
@@ -228,7 +244,6 @@ export class ThermalSolver2D {
     const tempC =
       (t00 * (1 - tx) + t10 * tx) * (1 - ty) + (t01 * (1 - tx) + t11 * tx) * ty;
 
-    // Identify nearest riser or absorber zone
     let nearestRiser = -1;
     let minDist = Infinity;
     for (let r = 0; r < RISER_COUNT; r++) {
@@ -239,10 +254,15 @@ export class ThermalSolver2D {
       }
     }
 
+    // If raycaster explicitly hit the absorber sheet between tubes, classify strictly as absorber plate
     let zone = 'لوح الامتصاص الحراري';
-    if (cv < 0.08) zone = 'مجمّع الدخول السفلي';
-    else if (cv > 0.92) zone = 'مجمّع الخروج العلوي';
-    else if (minDist <= 1.05) zone = `أنبوب نحاسي #${nearestRiser + 1}`;
+    if (cv < 0.055) {
+      zone = 'مجمّع الدخول السفلي';
+    } else if (cv > 0.945) {
+      zone = 'مجمّع الخروج العلوي';
+    } else if (hitObjectName !== 'absorber_plate' && minDist <= 0.42) {
+      zone = `أنبوب نحاسي #${nearestRiser + 1}`;
+    }
 
     return { tempC, zone, nearestRiser };
   }

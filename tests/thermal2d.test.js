@@ -65,4 +65,25 @@ describe('2D Finite-Difference Thermal Solver & FLIR Mapping', () => {
     expect(solver.maxPlateTemp).toBeGreaterThan(115);
     expect(solver.meanPlateTemp).toBeGreaterThan(110);
   });
+
+  it('distinguishes copper riser tubes accurately from absorber sheet between tubes', () => {
+    const solver = new ThermalSolver2D();
+    const perf = evaluateCollector({
+      gtTotal: 920,
+      kTauAlpha: 0.96,
+      params: DEFAULT_COLLECTOR_PARAMS,
+      faults: DEFAULT_FAULTS
+    });
+    solver.converge(perf, DEFAULT_COLLECTOR_PARAMS, DEFAULT_FAULTS, 180);
+
+    // Direct raycast hit on copper tube #2 vs absorber plate right next to it
+    const tubeSample = solver.sampleAt(6 / 31, 0.5, 'riser_1');
+    const plateBetween = solver.sampleAt(8 / 31, 0.5, 'absorber_plate');
+    const plateFallback = solver.sampleAt(7.2 / 31, 0.5);
+
+    expect(tubeSample.zone).toBe('أنبوب نحاسي #2');
+    expect(plateBetween.zone).toBe('لوح الامتصاص الحراري');
+    expect(plateFallback.zone).toBe('لوح الامتصاص الحراري');
+    expect(plateBetween.tempC).toBeGreaterThan(tubeSample.tempC + 4);
+  });
 });

@@ -22,6 +22,9 @@ export class CollectorEffects {
 
     this.dummy = new THREE.Object3D();
     this.tempColor = new THREE.Color();
+    this._cCold = new THREE.Color(0x38bdf8);
+    this._cWarm = new THREE.Color(0xf59e0b);
+    this._cHot = new THREE.Color(0xef4444);
   }
 
   _initFlowParticles() {
@@ -157,20 +160,12 @@ export class CollectorEffects {
       this.dummy.updateMatrix();
       this.flowMesh.setMatrixAt(i, this.dummy.matrix);
 
-      // Color gradient: cold blue -> amber -> hot red
+      // Color gradient: cold blue -> amber -> hot red (zero per-frame allocations)
       const tempFactor = isPumpFail ? 1.0 : clamp(p.progress * (0.4 + perf.tOutlet / 110), 0, 1);
       if (tempFactor < 0.5) {
-        this.tempColor.lerpColors(
-          new THREE.Color(0x38bdf8),
-          new THREE.Color(0xf59e0b),
-          tempFactor * 2
-        );
+        this.tempColor.lerpColors(this._cCold, this._cWarm, tempFactor * 2);
       } else {
-        this.tempColor.lerpColors(
-          new THREE.Color(0xf59e0b),
-          new THREE.Color(0xef4444),
-          (tempFactor - 0.5) * 2
-        );
+        this.tempColor.lerpColors(this._cWarm, this._cHot, (tempFactor - 0.5) * 2);
       }
       this.flowMesh.setColorAt(i, this.tempColor);
     }

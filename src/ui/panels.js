@@ -213,8 +213,10 @@ export function buildAppShellHTML() {
     <div id="drawer-backdrop" class="drawer-backdrop"></div>
     <aside id="nav-drawer" class="nav-drawer" aria-label="قائمة الأقسام"></aside>
 
-    <!-- Interactive Secret Presenter Assistant -->
-    <aside id="secret-sheet" class="secret-sheet" aria-label="دليل الشرح التفاعلي السري"></aside>
+    <!-- Secret Mode: Tiny Active Pill + On-Demand Pop-up Modal -->
+    <div id="secret-pill" class="secret-pill" aria-label="شريط الوضع السري"></div>
+    <div id="secret-backdrop" class="secret-backdrop"></div>
+    <aside id="secret-sheet" class="secret-sheet" aria-label="شرح الأداة المنبثق"></aside>
 
     <!-- Toast Notification -->
     <div id="toast-banner" class="toast-banner" role="status"></div>
@@ -367,11 +369,23 @@ export function renderSectionSheet(sheetEl, state, computed) {
             <input id="slider-dust-level" type="range" min="15" max="85" step="5" value="${Math.round(f.dustLevel * 100)}" />
           </div>
           <div class="field-group">
-            <label class="field-label" for="slider-blocked-tube">
-              <span>الأنبوب المسدود عند تفعيل العطل</span>
-              <span class="num">#${f.blockedIndex + 1}</span>
-            </label>
-            <input id="slider-blocked-tube" type="range" min="0" max="7" step="1" value="${f.blockedIndex}" />
+            <div class="field-label">
+              <span>اختر رقم الأنبوب المسدود مباشرةً</span>
+              <span class="num">${f.blockedTube ? `أنبوب #${f.blockedIndex + 1} مسدود` : 'غير مفعّل'}</span>
+            </div>
+            <div class="tube-btn-grid" role="group" aria-label="اختيار رقم الأنبوب المسدود من 1 إلى 8">
+              ${[0, 1, 2, 3, 4, 5, 6, 7]
+                .map(
+                  (idx) => `
+                <button
+                  id="btn-tube-${idx + 1}"
+                  class="tube-num-btn ${f.blockedTube && f.blockedIndex === idx ? 'active' : ''}"
+                  data-block-idx="${idx}"
+                  type="button"
+                >${idx + 1}</button>`
+                )
+                .join('')}
+            </div>
           </div>
           <button id="btn-fault-clear" class="btn sm" type="button">إعادة الوضع السليم (إلغاء جميع الأعطال)</button>
         </div>
