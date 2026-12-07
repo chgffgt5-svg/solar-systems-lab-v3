@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite';
 
 export default defineConfig({
-  base: './',
+  base: '/solar-collector-3d-twin/',
   server: {
     host: true,
     port: 5173

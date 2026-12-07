@@ -1,5 +1,11 @@
-const CACHE_NAME = 'solar-twin-v1';
-const CORE_ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
+const CACHE_NAME = 'solar-twin-v2';
+const BASE = '/solar-collector-3d-twin/';
+const CORE_ASSETS = [
+  BASE,
+  `${BASE}index.html`,
+  `${BASE}manifest.webmanifest`,
+  `${BASE}icon.svg`
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -20,7 +26,7 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
-  if (url.origin !== self.location.origin) return;
+  if (url.origin !== self.location.origin || !url.pathname.startsWith(BASE)) return;
 
   if (event.request.mode === 'navigate') {
     event.respondWith(
@@ -30,7 +36,7 @@ self.addEventListener('fetch', (event) => {
           caches.open(CACHE_NAME).then((c) => c.put(event.request, clone));
           return resp;
         })
-        .catch(() => caches.match('./index.html'))
+        .catch(() => caches.match(`${BASE}index.html`))
     );
     return;
   }

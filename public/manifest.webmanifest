@@ -2,8 +2,8 @@
   "name": "التوأم الرقمي — مجمّع حراري سطحي",
   "short_name": "التوأم الشمسي",
   "description": "لوحة توأم رقمي ثلاثية الأبعاد لمجمّع حراري سطحي مع مختبر حي وكاميرا حرارية وواقع معزّز",
-  "start_url": "./",
-  "scope": "./",
+  "start_url": "/solar-collector-3d-twin/",
+  "scope": "/solar-collector-3d-twin/",
   "display": "standalone",
   "orientation": "any",
   "dir": "rtl",
@@ -12,7 +12,7 @@
   "theme_color": "#0B0F14",
   "icons": [
     {
-      "src": "./icon.svg",
+      "src": "/solar-collector-3d-twin/icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"

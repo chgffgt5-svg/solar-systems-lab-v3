@@ -39,7 +39,8 @@ import { renderSecretGuide } from './ui/secretGuide.js';
 // Register Offline PWA Service Worker when supported
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    const base = import.meta.env.BASE_URL || '/solar-collector-3d-twin/';
+    navigator.serviceWorker.register(`${base}sw.js`, { scope: base }).catch(() => {});
   });
 }
 
