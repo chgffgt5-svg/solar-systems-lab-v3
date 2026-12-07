@@ -1,0 +1,60 @@
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 14mm;
+  }
+
+  html,
+  body,
+  #app {
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+
+  .viewport-stage,
+  .top-header,
+  .scene-tool-rail,
+  .scene-control-popover,
+  .bottom-dock,
+  .drawer-backdrop,
+  .nav-drawer,
+  .flir-curtain-overlay,
+  .flir-legend,
+  .thermal-probe-pin,
+  .secret-sheet,
+  .toast-banner,
+  .no-print {
+    display: none !important;
+  }
+
+  .section-sheet {
+    position: static !important;
+    display: block !important;
+    width: 100% !important;
+    max-height: none !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+  }
+
+  .sheet-head {
+    display: none !important;
+  }
+
+  .sheet-body {
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+
+  .report-preview-box {
+    padding: 0 !important;
+    border: none !important;
+  }
+
+  .is-empty-optional {
+    display: none !important;
+  }
+}
