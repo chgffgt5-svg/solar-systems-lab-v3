@@ -712,9 +712,15 @@ function syncHeaderAndLanding() {
   document.getElementById('btn-sys-shading')?.classList.toggle('active', isShading);
   document.getElementById('btn-open-charts-modal')?.classList.toggle('active', s.chartsModalOpen);
 
+  const shadingKpis = [
+    { lbl: 'الوصول السنوي', sym: 'SAF', unit: '%' },
+    { lbl: 'الفقد الكهربائي', sym: 'Loss', unit: '%' },
+    { lbl: 'التغطية الأرضية', sym: 'GCR', unit: '%' },
+    { lbl: 'العائد المزدوج', sym: 'Dual', unit: '$/yr' }
+  ];
   const ids = ['temp', 'power', 'eff', 'irr'];
   ids.forEach((id, idx) => {
-    const k = meta.kpis[idx];
+    const k = isShading ? shadingKpis[idx] : meta.kpis[idx];
     document.getElementById(`kpi-lbl-${id}`).textContent = k.lbl;
     document.getElementById(`kpi-sym-${id}`).innerHTML = k.sym;
     document.getElementById(`kpi-unit-${id}`).textContent = k.unit;
@@ -810,7 +816,15 @@ function updateActiveViewDynamics(computed) {
   const { irr, twin, ptcEval, pvEval, compareMetrics, sizingRes, sunEvents } = computed;
 
   // 1. Update 4 Hero KPI Cards
-  if (sys === 'concentrator') {
+  if (s.activeView === 'shading' && computed.shadingData) {
+    const sd = computed.shadingData;
+    const elecPct = Math.round(sd.instant.arrayElecLoss * 100);
+    document.getElementById('kpi-temp').textContent = sd.heatmap.safPct.toFixed(1);
+    document.getElementById('kpi-power').textContent = elecPct > 0 ? `-${elecPct}` : '0';
+    document.getElementById('kpi-eff').textContent = Math.round(sd.instant.gcrPct);
+    document.getElementById('kpi-irr').textContent = Math.round(sd.benefit.totalValueUsd).toLocaleString();
+    document.getElementById('kpi-card-temp').classList.toggle('alert', sd.heatmap.safPct < 80 || elecPct >= 20);
+  } else if (sys === 'concentrator') {
     const a = ptcEval.actual;
     const liveRecTemp = ptcSolver.temp[4 * ptcSolver.nx + (ptcSolver.nx - 1)];
     const dispT = s.ptcFaults.htfPumpFail || s.liveLabOpen ? liveRecTemp : a.tOut;

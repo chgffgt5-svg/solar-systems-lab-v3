@@ -544,7 +544,7 @@ export function renderSectionSheet(sheetEl, state, computed) {
 
     sheetEl.innerHTML = `
       <div class="sheet-head">
-        <span class="sheet-title" style="color:#38bdf8">استوديو التظليل والتخطيط (Shading Studio)</span>
+        <span class="sheet-title" style="color:#38bdf8">استوديو التظليل 3D</span>
         <div class="btn-row">
           <button class="btn sm primary" data-action="open-charts" type="button">📊 12×24</button>
           <button class="btn sm" data-action="toggle-compact" type="button">${compactLabel}</button>

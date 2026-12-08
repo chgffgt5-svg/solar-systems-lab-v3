@@ -44,7 +44,7 @@ export class ShadingStudioMesh {
     this.scaleM = 0.52; // 1 meter in real world = 0.52 Three.js scene units (fits nicely inside SunDome!)
 
     // Architectural Rooftop / Site Ground Plane
-    const roofGeo = new THREE.BoxGeometry(6.8, 0.08, 6.8);
+    const roofGeo = new THREE.BoxGeometry(8.2, 0.08, 8.2);
     const roofMat = new THREE.MeshStandardMaterial({
       color: 0x1e293b,
       roughness: 0.88,
@@ -232,13 +232,29 @@ export class ShadingStudioMesh {
     } else {
       this.obstacleMesh.visible = true;
       const azRad = degToRad(obs.azDeg);
-      const distScene = Math.min(3.05, obs.dist * s * 0.55);
       const hScene = obs.height * s * 0.62;
-      const wScene = Math.min(3.6, obs.width * s * 0.55);
-      const dScene = Math.max(0.22, obs.depth * s * 0.55);
+      const wScene = Math.min(3.4, obs.width * s * 0.52);
+      const dScene = Math.max(0.24, obs.depth * s * 0.52);
+
+      // Compute exact minimum clearance outside the 3-row array footprint along the obstacle's azimuth ray
+      const wx = Math.sin(azRad);
+      const wz = -Math.cos(azRad);
+      const rotY = this.arrayPivot.rotation.y;
+      const cosR = Math.cos(rotY);
+      const sinR = Math.sin(rotY);
+      const lx = wx * cosR - wz * sinR;
+      const lz = wx * sinR + wz * cosR;
+      const halfW = 1.52;
+      const halfD = pitchScene + L * 0.54;
+      const edgeDist = Math.min(
+        Math.abs(lx) > 0.02 ? halfW / Math.abs(lx) : 9,
+        Math.abs(lz) > 0.02 ? halfD / Math.abs(lz) : 9
+      );
+      const minClearance = edgeDist + dScene * 0.52 + 0.28;
+      const distScene = clamp(minClearance + Math.max(0, obs.dist - 2.0) * 0.065, minClearance, 3.65);
 
       // ENU -> Three.js World: x = E = dist*sin(az), z = -N = -dist*cos(az)
-      this.obstacleMesh.position.set(Math.sin(azRad) * distScene, hScene * 0.5, -Math.cos(azRad) * distScene);
+      this.obstacleMesh.position.set(wx * distScene, hScene * 0.5, wz * distScene);
       this.obstacleMesh.rotation.y = -azRad;
       this.obstacleMesh.scale.set(wScene, hScene, dScene);
     }
