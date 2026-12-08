@@ -232,3 +232,280 @@ export function drawAshraeChart(canvas, twinResult) {
   ctx.fillStyle = hasDrop ? '#fca5a5' : '#ebb072';
   ctx.fillText('● نقطة التشغيل الحالية', pad.left + 132, 14);
 }
+
+/**
+ * Draws 24-hour power yield curve for Concentrator (PTC) or PV System.
+ */
+export function drawSystemDailyChart(canvas, data, currentHour, opts = {}) {
+  const { ctx, w, h } = prepCanvas(canvas);
+  ctx.clearRect(0, 0, w, h);
+  const pad = { top: 24, right: 38, bottom: 26, left: 42 };
+  const plotW = w - pad.left - pad.right;
+  const plotH = h - pad.top - pad.bottom;
+
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const y = pad.top + (plotH * i) / 4;
+    ctx.beginPath();
+    ctx.moveTo(pad.left, y);
+    ctx.lineTo(w - pad.right, y);
+    ctx.stroke();
+  }
+
+  const hours = data.hours || [];
+  const actualArr = data.actualW || [];
+  const idealArr = data.idealW || [];
+  const irrArr = data.irrArr || [];
+  const maxP = Math.max(opts.minScale || 600, ...actualArr, ...idealArr, ...irrArr);
+
+  const xOf = (hr) => pad.left + (clamp(hr, 0, 24) / 24) * plotW;
+  const yOf = (val) => pad.top + plotH * (1 - clamp(val / maxP, 0, 1));
+
+  // Irradiance dashed line (DNI for PTC or G_t for PV)
+  ctx.strokeStyle = 'rgba(235, 176, 114, 0.65)';
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([4, 3]);
+  ctx.beginPath();
+  hours.forEach((hr, idx) => {
+    const x = xOf(hr);
+    const y = yOf(irrArr[idx] || 0);
+    if (idx === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Ideal reference curve
+  ctx.strokeStyle = 'rgba(34, 197, 94, 0.52)';
+  ctx.lineWidth = 1.4;
+  ctx.setLineDash([3, 3]);
+  ctx.beginPath();
+  hours.forEach((hr, idx) => {
+    const x = xOf(hr);
+    const y = yOf(idealArr[idx] || 0);
+    if (idx === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Actual filled area
+  const accent = opts.accent || '#d98245';
+  ctx.beginPath();
+  hours.forEach((hr, idx) => {
+    const x = xOf(hr);
+    const y = yOf(actualArr[idx] || 0);
+    if (idx === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.lineTo(xOf(24), pad.top + plotH);
+  ctx.lineTo(xOf(0), pad.top + plotH);
+  ctx.closePath();
+  ctx.fillStyle = opts.fill || 'rgba(217, 130, 69, 0.28)';
+  ctx.fill();
+
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  hours.forEach((hr, idx) => {
+    const x = xOf(hr);
+    const y = yOf(actualArr[idx] || 0);
+    if (idx === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+
+  // Current hour cursor
+  const cx = xOf(currentHour);
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(cx, pad.top);
+  ctx.lineTo(cx, pad.top + plotH);
+  ctx.stroke();
+
+  ctx.font = '500 10px "JetBrains Mono", monospace';
+  ctx.fillStyle = '#94a3b8';
+  ctx.textAlign = 'center';
+  [0, 6, 12, 18, 24].forEach((hl) => ctx.fillText(`${String(hl).padStart(2, '0')}:00`, xOf(hl), h - 8));
+
+  ctx.textAlign = 'right';
+  ctx.fillText(`${Math.round(maxP)}W`, pad.left - 5, pad.top + 8);
+  ctx.fillText(`${Math.round(maxP * 0.5)}W`, pad.left - 5, pad.top + plotH * 0.5);
+  ctx.fillText('0', pad.left - 5, pad.top + plotH);
+
+  ctx.textAlign = 'left';
+  ctx.font = '600 10px "IBM Plex Sans Arabic", sans-serif';
+  ctx.fillStyle = accent;
+  ctx.fillText(`● ${opts.labelActual || 'القدرة المنتجة'}`, pad.left + 6, 14);
+  ctx.fillStyle = '#ebb072';
+  ctx.fillText(`--- ${opts.labelIrr || 'الإشعاع'}`, pad.left + 135, 14);
+}
+
+/**
+ * Draws PTC Concentrator Efficiency Curve: η vs (T_in - T_a) / DNI
+ * overlaid with Flat Plate reference slope so professor immediately sees why PTC dominates at high ΔT!
+ */
+export function drawPtcEfficiencyChart(canvas, ptcActual, ptcIdeal) {
+  const { ctx, w, h } = prepCanvas(canvas);
+  ctx.clearRect(0, 0, w, h);
+
+  const pad = { top: 24, right: 20, bottom: 28, left: 42 };
+  const plotW = w - pad.left - pad.right;
+  const plotH = h - pad.top - pad.bottom;
+  const maxX = 0.25; // (Ti - Ta) / DNI up to 0.25 m²K/W (high temp!)
+  const maxY = 0.90;
+
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const y = pad.top + (plotH * i) / 4;
+    ctx.beginPath();
+    ctx.moveTo(pad.left, y);
+    ctx.lineTo(w - pad.right, y);
+    ctx.stroke();
+  }
+
+  const xOf = (x) => pad.left + (clamp(x, 0, maxX) / maxX) * plotW;
+  const yOf = (y) => pad.top + plotH * (1 - clamp(y / maxY, 0, 1));
+
+  // Reference Flat Plate line (drops steeply to 0 by x = 0.13!)
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+  ctx.lineWidth = 1.4;
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath();
+  ctx.moveTo(xOf(0), yOf(0.75));
+  ctx.lineTo(xOf(0.135), yOf(0));
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Ideal PTC line (very gentle slope because U_L / C is tiny!)
+  const slopeIdeal = (ptcIdeal.fr * ptcIdeal.ulReceiver) / ptcIdeal.concentrationRatio;
+  const y0Ideal = ptcIdeal.fr * ptcIdeal.etaOptical;
+  ctx.strokeStyle = '#22c55e';
+  ctx.lineWidth = 2.0;
+  ctx.beginPath();
+  ctx.moveTo(xOf(0), yOf(y0Ideal));
+  ctx.lineTo(xOf(maxX), yOf(Math.max(0, y0Ideal - slopeIdeal * maxX)));
+  ctx.stroke();
+
+  // Actual operating point
+  const ax = xOf(ptcActual.reducedTemp);
+  const ay = yOf(ptcActual.eta);
+  const ix = xOf(ptcIdeal.reducedTemp);
+  const iy = yOf(ptcIdeal.eta);
+
+  ctx.fillStyle = '#22c55e';
+  ctx.beginPath();
+  ctx.arc(ix, iy, 5, 0, Math.PI * 2);
+  ctx.fill();
+
+  const hasDrop = ptcIdeal.eta - ptcActual.eta > 0.04;
+  ctx.fillStyle = hasDrop ? '#ef4444' : '#ebb072';
+  ctx.beginPath();
+  ctx.arc(ax, ay, 5.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+
+  ctx.font = '500 10px "JetBrains Mono", monospace';
+  ctx.fillStyle = '#94a3b8';
+  ctx.textAlign = 'right';
+  ctx.fillText('90%', pad.left - 5, pad.top + 8);
+  ctx.fillText('45%', pad.left - 5, pad.top + plotH * 0.5);
+  ctx.fillText('0%', pad.left - 5, pad.top + plotH);
+
+  ctx.textAlign = 'center';
+  ctx.fillText('0.00', xOf(0), h - 8);
+  ctx.fillText('0.12', xOf(0.12), h - 8);
+  ctx.fillText('0.25 (Ti-Ta)/DNI', xOf(0.22), h - 8);
+
+  ctx.textAlign = 'left';
+  ctx.font = '600 10px "IBM Plex Sans Arabic", sans-serif';
+  ctx.fillStyle = '#22c55e';
+  ctx.fillText('— المركّز PTC (ميل خفيف)', pad.left + 6, 14);
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillText('--- المسطّح (مرجع)', pad.left + 148, 14);
+}
+
+/**
+ * Draws the 3-System Side-by-Side Comparison Grouped Bar Chart:
+ * Useful Power per m² (W/m²) & Live Conversion Efficiency (%) for Flat Plate vs Concentrator vs PV.
+ */
+export function drawThreeSystemComparisonChart(canvas, metrics) {
+  if (!canvas || !metrics) return;
+  const { ctx, w, h } = prepCanvas(canvas);
+  ctx.clearRect(0, 0, w, h);
+
+  const pad = { top: 28, right: 18, bottom: 32, left: 42 };
+  const plotW = w - pad.left - pad.right;
+  const plotH = h - pad.top - pad.bottom;
+
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const y = pad.top + (plotH * i) / 4;
+    ctx.beginPath();
+    ctx.moveTo(pad.left, y);
+    ctx.lineTo(w - pad.right, y);
+    ctx.stroke();
+  }
+
+  const items = [
+    { name: 'المسطّح (FPC)', etaPct: metrics.fpc.etaPct, flux: metrics.fpc.powerPerM2, color: '#d98245' },
+    { name: 'المركّز (PTC)', etaPct: metrics.ptc.etaPct, flux: metrics.ptc.powerPerM2, color: '#f59e0b' },
+    { name: 'الكهروضوئي (PV)', etaPct: metrics.pv.etaPct, flux: metrics.pv.powerPerM2, color: '#22c55e' }
+  ];
+
+  const maxFlux = Math.max(850, ...items.map((it) => it.flux * 1.15));
+  const groupW = plotW / items.length;
+  const barW = Math.min(34, groupW * 0.28);
+
+  items.forEach((it, idx) => {
+    const cx = pad.left + groupW * (idx + 0.5);
+
+    // Bar 1: Efficiency % (0..100%)
+    const hEta = clamp(it.etaPct / 100, 0, 1) * plotH;
+    const xEta = cx - barW - 4;
+    ctx.fillStyle = it.color;
+    ctx.fillRect(xEta, pad.top + plotH - hEta, barW, hEta);
+
+    // Bar 2: Specific Yield W/m² (scaled to maxFlux)
+    const hFlux = clamp(it.flux / maxFlux, 0, 1) * plotH;
+    const xFlux = cx + 4;
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.82)';
+    ctx.fillRect(xFlux, pad.top + plotH - hFlux, barW, hFlux);
+
+    // Values above bars
+    ctx.font = '600 10px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillText(`${it.etaPct.toFixed(0)}%`, xEta + barW * 0.5, pad.top + plotH - hEta - 5);
+    ctx.fillStyle = '#7dd3fc';
+    ctx.fillText(`${Math.round(it.flux)}`, xFlux + barW * 0.5, pad.top + plotH - hFlux - 5);
+
+    // X label
+    ctx.font = '600 10px "IBM Plex Sans Arabic", sans-serif';
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillText(it.name, cx, h - 10);
+  });
+
+  // Y ticks
+  ctx.font = '500 10px "JetBrains Mono", monospace';
+  ctx.fillStyle = '#94a3b8';
+  ctx.textAlign = 'right';
+  ctx.fillText('100%', pad.left - 5, pad.top + 8);
+  ctx.fillText('50%', pad.left - 5, pad.top + plotH * 0.5);
+  ctx.fillText('0', pad.left - 5, pad.top + plotH);
+
+  // Legend
+  ctx.textAlign = 'left';
+  ctx.font = '600 10px "IBM Plex Sans Arabic", sans-serif';
+  ctx.fillStyle = '#ebb072';
+  ctx.fillText('■ الكفاءة η (%)', pad.left + 4, 15);
+  ctx.fillStyle = '#38bdf8';
+  ctx.fillText('■ الإنتاج النوعي (W/m²)', pad.left + 115, 15);
+}
+

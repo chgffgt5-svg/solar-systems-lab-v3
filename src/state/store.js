@@ -1,4 +1,6 @@
 import { DEFAULT_COLLECTOR_PARAMS, DEFAULT_FAULTS } from '../physics/collector.js';
+import { DEFAULT_PTC_PARAMS, DEFAULT_PTC_FAULTS } from '../physics/concentrator.js';
+import { DEFAULT_PV_PARAMS, DEFAULT_PV_FAULTS } from '../physics/pv.js';
 import { annualOptimalTilt, equatorAzimuth, clamp } from '../physics/solar.js';
 
 export function getTodayDayOfYear() {
@@ -12,7 +14,8 @@ export function createInitialState() {
   const defaultLat = 30.0;
   const defaultLon = 30.0;
   return {
-    activeView: 'monitor', // 'monitor' | 'sunpath' | 'faults' | 'ar' | 'params' | 'report'
+    activeSystem: 'flatplate', // 'flatplate' | 'concentrator' | 'pv'
+    activeView: 'monitor', // 'monitor' | 'sunpath' | 'faults' | 'compare' | 'ar' | 'params' | 'report'
     drawerOpen: false,
     secretOpen: false,
     secretPopupVisible: false,
@@ -21,7 +24,7 @@ export function createInitialState() {
     liveLabOpen: false,
     panelCompact: false,
 
-    // Location & Time (location-agnostic defaults)
+    // Shared Location & Time (location-agnostic defaults)
     lat: defaultLat,
     lon: defaultLon,
     tzOffset: 2,
@@ -32,23 +35,31 @@ export function createInitialState() {
     playing24h: false,
     playSpeed: 4,
 
-    // Orientation
+    // Orientation (Flat Plate & PV tilt/azimuth; PTC uses automatic single-axis tracking + trackingErrorDeg)
     tiltDeg: annualOptimalTilt(defaultLat),
     azimuthDeg: equatorAzimuth(defaultLat),
     freeCompass: false,
 
-    // 3D Inspection Tools
+    // Shared 3D Inspection Tools
     explode: 0,
     glassOpacity: 0.22,
     flirEnabled: false,
     flirSplit: 0.52,
     activePopover: null, // 'explode' | null
 
-    // Thermal & Hydraulic Parameters + Faults
+    // System 1: Flat Plate Thermal & Hydraulic Parameters + Faults
     params: { ...DEFAULT_COLLECTOR_PARAMS },
     faults: { ...DEFAULT_FAULTS },
 
-    // Live Lab Phone-as-Collector State
+    // System 2: Parabolic Trough Concentrator (PTC) Parameters + Faults
+    ptcParams: { ...DEFAULT_PTC_PARAMS },
+    ptcFaults: { ...DEFAULT_PTC_FAULTS },
+
+    // System 3: 60-Cell Photovoltaic (PV) Parameters + Faults
+    pvParams: { ...DEFAULT_PV_PARAMS },
+    pvFaults: { ...DEFAULT_PV_FAULTS, shadedCells: [] },
+
+    // Shared Live Lab Phone-as-Sensor State
     liveLab: {
       tiltActive: false,
       tiltLocked: false,
@@ -93,6 +104,14 @@ export class AppStore {
     }
   }
 
+  setSystem(systemId) {
+    if (!['flatplate', 'concentrator', 'pv'].includes(systemId)) return;
+    if (this.state.activeSystem === systemId) return;
+    this.state.activeSystem = systemId;
+    this.state.activePopover = null;
+    this.notify('system');
+  }
+
   setView(view) {
     this.state.activeView = view;
     this.state.drawerOpen = false;
@@ -105,7 +124,6 @@ export class AppStore {
 
   resetAll() {
     const fresh = createInitialState();
-    // Preserve secret assistant open state only if user did not want it closed; reset everything else
     Object.assign(this.state, fresh);
     this.notify('reset');
   }

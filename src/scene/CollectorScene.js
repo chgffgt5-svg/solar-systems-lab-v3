@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { CollectorMesh, ABSORBER_W, ABSORBER_L, PIVOT_Y } from './CollectorMesh.js';
+import { ConcentratorMesh } from './ConcentratorMesh.js';
+import { PvMesh } from './PvMesh.js';
 import { CollectorEffects } from './Effects.js';
 import { SunDome } from './SunDome.js';
 import { degToRad, clamp } from '../physics/solar.js';
@@ -10,6 +12,7 @@ export class CollectorScene {
   constructor(containerEl, onProbeSample) {
     this.container = containerEl;
     this.onProbeSample = onProbeSample;
+    this.activeSystem = 'flatplate'; // 'flatplate' | 'concentrator' | 'pv'
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
@@ -26,7 +29,7 @@ export class CollectorScene {
 
     this.scene = new THREE.Scene();
 
-    // High-craft procedural studio reflections for copper, anodized aluminum, and tempered glass
+    // High-craft procedural studio reflections for copper, silvered parabolic mirror, anodized aluminum, and tempered glass
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.envRT = pmrem.fromScene(new RoomEnvironment(), 0.035);
     this.scene.environment = this.envRT.texture;
@@ -56,21 +59,40 @@ export class CollectorScene {
     this.controls.maxPolarAngle = Math.PI * 0.49;
     this.controls.target.set(0, PIVOT_Y, 0);
 
+    // Pre-mount all 3 physical 3D rigs for instantaneous 0ms switching
     this.collectorMesh = new CollectorMesh();
     this.scene.add(this.collectorMesh.root);
+
+    this.concentratorMesh = new ConcentratorMesh();
+    this.concentratorMesh.root.visible = false;
+    this.scene.add(this.concentratorMesh.root);
+
+    this.pvMesh = new PvMesh();
+    this.pvMesh.root.visible = false;
+    this.scene.add(this.pvMesh.root);
 
     this.effects = new CollectorEffects(this.collectorMesh);
     this.sunDome = new SunDome(this.scene);
 
-    // Raycaster for Touch Thermal Probe
+    // Raycaster for Touch Thermal Probe & interactive PV cell tap
     this.raycaster = new THREE.Raycaster();
     this.probeActive = false;
     this.probeLocalPoint = null;
     this.probeUV = null;
+    this.probeHitName = null;
 
     this._setupResize();
     this._setupProbePointer();
     this.resetCameraToFront(180);
+  }
+
+  setActiveSystem(systemId) {
+    if (this.activeSystem === systemId) return;
+    this.activeSystem = systemId;
+    this.collectorMesh.root.visible = systemId === 'flatplate';
+    this.concentratorMesh.root.visible = systemId === 'concentrator';
+    this.pvMesh.root.visible = systemId === 'pv';
+    this.clearProbe();
   }
 
   _setupResize() {
@@ -109,17 +131,52 @@ export class CollectorScene {
       );
 
       this.raycaster.setFromCamera(ndc, this.camera);
-      const hits = this.raycaster.intersectObjects(this.collectorMesh.getLocalPickTargets(), false);
-      if (hits.length > 0) {
-        const hit = hits[0];
-        const local = this.collectorMesh.tiltPivot.worldToLocal(hit.point.clone());
-        const u = clamp(local.x / ABSORBER_W + 0.5, 0, 1);
-        const v = clamp(0.5 - local.z / ABSORBER_L, 0, 1);
-        this.probeActive = true;
-        this.probeUV = { u, v };
-        this.probeLocalPoint = local;
-        this.probeHitName = hit.object?.name || null;
-        this.onProbeSample?.({ active: true, u, v, hitObjectName: this.probeHitName });
+
+      if (this.activeSystem === 'flatplate') {
+        const hits = this.raycaster.intersectObjects(this.collectorMesh.getLocalPickTargets(), false);
+        if (hits.length > 0) {
+          const hit = hits[0];
+          const local = this.collectorMesh.tiltPivot.worldToLocal(hit.point.clone());
+          const u = clamp(local.x / ABSORBER_W + 0.5, 0, 1);
+          const v = clamp(0.5 - local.z / ABSORBER_L, 0, 1);
+          this.probeActive = true;
+          this.probeUV = { u, v };
+          this.probeLocalPoint = local;
+          this.probeHitName = hit.object?.name || null;
+          this.onProbeSample?.({ active: true, system: 'flatplate', u, v, hitObjectName: this.probeHitName });
+        }
+      } else if (this.activeSystem === 'concentrator') {
+        const hits = this.raycaster.intersectObjects(this.concentratorMesh.getPickTargets(), false);
+        if (hits.length > 0) {
+          const mapped = this.concentratorMesh.mapHitToProbe(hits[0]);
+          this.probeActive = true;
+          this.probeUV = { u: mapped.u, v: mapped.v };
+          this.probeLocalPoint = mapped.localPoint;
+          this.probeHitName = mapped.hitObjectName;
+          this.onProbeSample?.({
+            active: true,
+            system: 'concentrator',
+            u: mapped.u,
+            v: mapped.v,
+            hitObjectName: mapped.hitObjectName
+          });
+        }
+      } else if (this.activeSystem === 'pv') {
+        const hits = this.raycaster.intersectObjects(this.pvMesh.getPickTargets(), false);
+        if (hits.length > 0) {
+          const mapped = this.pvMesh.mapHitToProbe(hits[0]);
+          this.probeActive = true;
+          this.probeUV = { u: mapped.u, v: mapped.v };
+          this.probeLocalPoint = mapped.localPoint;
+          this.probeHitName = mapped.hitObjectName;
+          this.onProbeSample?.({
+            active: true,
+            system: 'pv',
+            u: mapped.u,
+            v: mapped.v,
+            hitObjectName: mapped.hitObjectName
+          });
+        }
       }
     });
   }
@@ -132,9 +189,6 @@ export class CollectorScene {
     this.onProbeSample?.({ active: false });
   }
 
-  /**
-   * Smoothly zooms camera in (< 1) or out (> 1) while preserving look direction & bounds.
-   */
   zoomBy(scaleFactor) {
     const offset = new THREE.Vector3().subVectors(this.camera.position, this.controls.target);
     const curLen = offset.length();
@@ -144,26 +198,33 @@ export class CollectorScene {
     this.controls.update();
   }
 
-  /**
-   * Moves camera smoothly to face the sunlit front side of the collector,
-   * automatically adapting to split-viewport height or portrait mobile width.
-   */
   resetCameraToFront(azimuthDeg = 180) {
+    const aspect = this.width / Math.max(1, this.height);
+
+    if (this.activeSystem === 'concentrator') {
+      // Classic 3/4 view showcasing parabolic mirror curvature, focal tube, and reflected golden rays
+      const dist = aspect < 0.72 ? 4.85 : this.height < 480 ? 3.7 : 3.55;
+      const y = aspect < 0.72 ? 2.65 : 2.2;
+      const targetY = aspect < 0.72 ? 0.78 : 0.96;
+      const viewAz = degToRad(142);
+      this.camera.position.set(Math.sin(viewAz) * dist, y, -Math.cos(viewAz) * dist);
+      this.controls.target.set(0, targetY, 0);
+      this.controls.update();
+      return;
+    }
+
     const azRad = degToRad(azimuthDeg);
     const viewAz = azRad + degToRad(26);
-    const aspect = this.width / Math.max(1, this.height);
 
     let dist = 3.05;
     let y = 2.15;
     let targetY = 0.8;
 
     if (aspect < 0.72) {
-      // Portrait full-screen mobile
       dist = 4.35;
       y = 2.45;
       targetY = 0.58;
     } else if (this.height < 480) {
-      // Compact mobile split-stage upper half — keep collector dead-center in upper strip!
       dist = 3.25;
       y = 2.05;
       targetY = 0.84;
@@ -176,9 +237,6 @@ export class CollectorScene {
     this.controls.update();
   }
 
-  /**
-   * Zooms out smoothly to frame the entire 3D collector + complete sunrise-to-sunset golden Sun Arc.
-   */
   fitFullSunArc(azimuthDeg = 180) {
     const azRad = degToRad(azimuthDeg);
     const viewAz = azRad + degToRad(24);
@@ -193,6 +251,7 @@ export class CollectorScene {
 
   renderFrame(state) {
     const {
+      activeSystem = 'flatplate',
       dt,
       elapsed,
       lat,
@@ -206,6 +265,12 @@ export class CollectorScene {
       perf,
       faults,
       params,
+      ptcSolver,
+      ptcPerf,
+      ptcFaults,
+      pvSolver,
+      pvPerf,
+      pvFaults,
       glassOpacity,
       explode,
       flirEnabled,
@@ -215,32 +280,62 @@ export class CollectorScene {
       thermalDirty = true
     } = state;
 
-    this.collectorMesh.setOrientation(tiltDeg, azimuthDeg);
+    if (this.activeSystem !== activeSystem) {
+      this.setActiveSystem(activeSystem);
+    }
 
     const dpr = this.renderer.getPixelRatio();
-    this.collectorMesh.updateFromSimulation({
-      solver,
-      faults,
-      glassOpacity,
-      explode,
-      flirEnabled,
-      flirSplit,
-      viewportWidth: this.width * dpr,
-      viewportHeight: this.height * dpr,
-      dt,
-      thermalDirty
-    });
+    const vpW = this.width * dpr;
+    const vpH = this.height * dpr;
 
-    this.effects.update({
-      dt,
-      elapsed,
-      perf,
-      faults,
-      windSpeed: params.windSpeed,
-      liveLabActive,
-      liveIrradiance,
-      explode
-    });
+    if (activeSystem === 'flatplate') {
+      this.collectorMesh.setOrientation(tiltDeg, azimuthDeg);
+      this.collectorMesh.updateFromSimulation({
+        solver,
+        faults,
+        glassOpacity,
+        explode,
+        flirEnabled,
+        flirSplit,
+        viewportWidth: vpW,
+        viewportHeight: vpH,
+        dt,
+        thermalDirty
+      });
+      this.effects.update({
+        dt,
+        elapsed,
+        perf,
+        faults,
+        windSpeed: params.windSpeed,
+        liveLabActive,
+        liveIrradiance,
+        explode
+      });
+    } else if (activeSystem === 'concentrator' && ptcPerf && ptcSolver) {
+      this.concentratorMesh.setTracking(
+        ptcPerf.appliedTrackingDeg,
+        ptcPerf.trackingErrorDeg,
+        ptcPerf.dniEff,
+        !!ptcFaults?.mirrorDust
+      );
+      this.concentratorMesh.setExplode(explode);
+      this.concentratorMesh.setGlassOpacity(glassOpacity);
+      this.concentratorMesh.setFlir(flirEnabled, flirSplit, vpW, vpH);
+      if (thermalDirty) {
+        this.concentratorMesh.updateThermalTexture(ptcSolver.gpuData);
+      }
+      this.concentratorMesh.updateEffects(dt, ptcPerf);
+    } else if (activeSystem === 'pv' && pvPerf && pvSolver) {
+      this.pvMesh.setOrientation(tiltDeg, azimuthDeg);
+      this.pvMesh.setExplode(explode);
+      this.pvMesh.setGlassOpacity(glassOpacity);
+      this.pvMesh.setFlir(flirEnabled, flirSplit, vpW, vpH);
+      if (thermalDirty) {
+        this.pvMesh.updateThermalTexture(pvSolver.gpuData);
+      }
+      this.pvMesh.updateStateVisuals(dt, pvPerf, pvFaults);
+    }
 
     this.sunDome.update({
       lat,
@@ -254,15 +349,28 @@ export class CollectorScene {
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
 
-    // Return projected 2D screen coords relative to viewport container rect
+    // Project active 3D probe anchor to screen coordinates
     if (this.probeActive && this.probeLocalPoint) {
-      const layerY =
-        this.probeHitName && this.probeHitName.startsWith('riser_')
-          ? this.collectorMesh.layers.piping.position.y
-          : this.collectorMesh.layers.absorber.position.y;
-      const worldPt = this.collectorMesh.tiltPivot.localToWorld(
-        this.probeLocalPoint.clone().add(new THREE.Vector3(0, layerY, 0))
-      );
+      let worldPt;
+      if (activeSystem === 'flatplate') {
+        const layerY =
+          this.probeHitName && this.probeHitName.startsWith('riser_')
+            ? this.collectorMesh.layers.piping.position.y
+            : this.collectorMesh.layers.absorber.position.y;
+        worldPt = this.collectorMesh.tiltPivot.localToWorld(
+          this.probeLocalPoint.clone().add(new THREE.Vector3(0, layerY, 0))
+        );
+      } else if (activeSystem === 'concentrator') {
+        let extraY = 0;
+        if (this.probeHitName === 'ptc_absorber') extraY = this.concentratorMesh.absorberGroup.position.y;
+        else if (this.probeHitName === 'ptc_glass_envelope') extraY = this.concentratorMesh.glassGroup.position.y;
+        worldPt = this.concentratorMesh.trackPivot.localToWorld(
+          this.probeLocalPoint.clone().add(new THREE.Vector3(0, extraY, 0))
+        );
+      } else {
+        worldPt = this.pvMesh.tiltPivot.localToWorld(this.probeLocalPoint.clone());
+      }
+
       worldPt.project(this.camera);
       const rect = this.renderer.domElement.getBoundingClientRect();
       const sx = rect.left + (worldPt.x * 0.5 + 0.5) * rect.width;
@@ -273,6 +381,7 @@ export class CollectorScene {
         probeHitName: this.probeHitName
       };
     }
+
     return { probeScreen: null, probeUV: null, probeHitName: null };
   }
 

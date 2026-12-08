@@ -177,10 +177,76 @@
   box-shadow: 0 0 8px rgba(34, 197, 94, 0.65);
 }
 
+/* Floating 3-System Segmented Switcher Bar */
+.system-switcher-bar {
+  position: fixed;
+  top: calc(var(--header-h) + var(--safe-top) + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 28;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-pill);
+  background: rgba(15, 22, 31, 0.88);
+  border: 1px solid var(--border-subtle);
+  backdrop-filter: blur(16px);
+  box-shadow: var(--shadow-card);
+  max-width: calc(100vw - 20px);
+}
+
+.sys-tab {
+  min-height: 32px;
+  padding: 4px 12px;
+  border-radius: var(--radius-pill);
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--ink-secondary);
+  background: transparent;
+  border: 1px solid transparent;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: all var(--transition-fast);
+}
+
+.sys-tab:hover {
+  color: var(--ink-primary);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.sys-tab.active {
+  color: #fff;
+  background: linear-gradient(135deg, rgba(217, 130, 69, 0.92), rgba(180, 92, 36, 0.92));
+  border-color: rgba(235, 176, 114, 0.55);
+  box-shadow: 0 2px 10px rgba(217, 130, 69, 0.35);
+}
+
+.sys-tab[data-sys="pv"].active {
+  background: linear-gradient(135deg, rgba(22, 163, 74, 0.92), rgba(15, 118, 110, 0.92));
+  border-color: rgba(74, 222, 128, 0.55);
+  box-shadow: 0 2px 10px rgba(34, 197, 94, 0.32);
+}
+
+.sys-tab[data-sys="concentrator"].active {
+  background: linear-gradient(135deg, rgba(217, 119, 6, 0.94), rgba(180, 83, 9, 0.94));
+  border-color: rgba(251, 191, 36, 0.55);
+  box-shadow: 0 2px 10px rgba(245, 158, 11, 0.32);
+}
+
+@media (max-width: 520px) {
+  .sys-tab {
+    padding: 4px 9px;
+    font-size: 0.7rem;
+  }
+}
+
 /* Floating Edge 3D Quick-Tools */
 .scene-tool-rail {
   position: fixed;
-  top: calc(var(--header-h) + var(--safe-top) + 10px);
+  top: calc(var(--header-h) + var(--safe-top) + 52px);
   left: 12px;
   z-index: 22;
   display: flex;
@@ -435,7 +501,7 @@
 
 @media (min-width: 960px) {
   .section-sheet {
-    top: calc(var(--header-h) + 12px);
+    top: calc(var(--header-h) + 52px);
     right: 16px;
     bottom: 104px;
     width: 430px;
@@ -475,7 +541,7 @@
   }
 
   .section-sheet.full-overlay {
-    top: calc(var(--header-h) + var(--safe-top) + 6px);
+    top: calc(var(--header-h) + var(--safe-top) + 48px);
     bottom: calc(10px + var(--safe-bottom));
     max-height: none;
   }

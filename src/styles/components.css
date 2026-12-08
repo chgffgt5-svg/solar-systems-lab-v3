@@ -399,7 +399,7 @@ input[type='range']::-moz-range-thumb {
 
 .flir-legend {
   position: fixed;
-  top: calc(var(--header-h) + var(--safe-top) + 12px);
+  top: calc(var(--header-h) + var(--safe-top) + 52px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 21;
@@ -804,7 +804,7 @@ input[type='range']::-moz-range-thumb {
 /* Toast Notification */
 .toast-banner {
   position: fixed;
-  top: calc(var(--header-h) + var(--safe-top) + 12px);
+  top: calc(var(--header-h) + var(--safe-top) + 54px);
   right: 50%;
   transform: translate(50%, -14px);
   z-index: 80;

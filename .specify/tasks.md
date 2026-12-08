@@ -1,13 +1,14 @@
-# Execution Task List — Solar Collector 3D Digital Twin (v3 Precision & Smoothness)
+# Implementation Tasks — 3-in-1 Solar Energy Systems Dashboard (v3)
 
-## Backup Safety Gate
-- [x] V3.0 Created & pushed safe backup tag `v1-stable-backup` and branch `backup/v1-stable` at commit `ff6a051` before any edits.
-
-## v3 Precision Fixes & Mobile Smoothness
-- [x] V3.1 Fixed Room Light Calibration in `src/sensors/cameraFlash.js` (stores ceiling-lamp `satRatio`, `p98Luma`, `contrast`, `meanLuma` baseline, auto-starts front camera if pressed early, visual `مُعايَر ✓` confirmation).
-- [x] V3.2 Upgraded Secret Mode to unobtrusive `#secret-pill` + on-demand compact Pop-up Modal `#secret-sheet` (`src/ui/secretGuide.js`, `src/styles/components.css`, `src/main.js`).
-- [x] V3.3 Tightened Touch Thermal Probe hit-zone using direct 3D raycast object classification (`riser_X` vs `absorber_plate`, tolerance `<= 0.42`) in `src/scene/CollectorScene.js` & `src/physics/thermal2d.js`.
-- [x] V3.4 Replaced blocked-tube slider with 1–8 numbered buttons (`#btn-tube-1`..`#btn-tube-8`) in `src/ui/panels.js` & `src/main.js`.
-- [x] V3.5 Auto-return collector tilt to optimal angle when stopping phone tilt sensor in Live Lab (`restoreOptimalTilt` in `src/main.js`).
-- [x] V3.6 Eliminated mobile micro-stutter via memoized daily/sun-events caching, 20Hz thermal solver stepping + dirty GPU upload guard, hoisted `Effects.js` colors (zero per-frame GC allocations), and mobile-tuned pixel ratio (`1.5`) & shadow map (`512`).
-- [x] V3.7 Bumped PWA Service Worker cache (`solar-twin-v3`), verified 21/21 Vitest tests + full Desktop & Mobile browser QA (0 console errors), pushed & verified live on GitHub Pages HTTPS.
+- [x] **T0:** Create safe git backup branch `backup/v2-flatplate-defense` and tag `v2-flatplate-defense-backup` pushed to private `origin`.
+- [x] **T1:** Update Spec Kit documents (`.specify/constitution.md`, `spec.md`, `plan.md`, `tasks.md`).
+- [x] **T2:** Implement Concentrator (PTC) physics & transient 2D thermal solver (`src/physics/concentrator.js`, `src/physics/concentratorThermal.js`) + export shared Ironbow LUT from `src/physics/thermal2d.js`.
+- [x] **T3:** Implement Photovoltaic (PV) 60-cell 3-substring Single-Diode I–V/P–V engine & 2D Hot-Spot thermal solver (`src/physics/pv.js`, `src/physics/pvThermal.js`).
+- [x] **T4:** Build 3D Museum-Grade `ConcentratorMesh.js` (parabolic trough, evacuated glass + absorber receiver, dynamic 3D ray-tracing reflection beams, HTF particles, FLIR split shader, exploded view, touch probe).
+- [x] **T5:** Build 3D Museum-Grade `PvMesh.js` (60-cell silicon matrix with busbars, 3 substrings, rear junction box with 3 bypass diodes, side MPPT inverter, 3D shadow overlay, FLIR split shader, exploded view, cell-level touch probe).
+- [x] **T6:** Upgrade `CollectorScene.js` to host all 3 rigs with instant zero-stutter switching, active-rig raycast probe, and shared live wind/irradiance feedback.
+- [x] **T7:** Implement Live Dual-Axis I–V & P–V Curves (`src/charts/pvCurves.js`) + 3-System Comparison Bar Chart & PTC Efficiency curve (`src/charts/charts.js`) + system-aware `sankey.js`.
+- [x] **T8:** Upgrade `store.js`, `index.html`, CSS (`layout.css`, `components.css`), `drawer.js`, `panels.js`, `report.js`, `secretGuide.js`, and `main.js` to wire the 3-system switcher, Compare view, Live Lab cross-system sensors, and zero `التوأم` terminology.
+- [x] **T9:** Add comprehensive Vitest suites (`tests/concentrator.test.js`, `tests/pv.test.js`) and run full `npm test` (33/33) + `npm run build` + PWA cache bump (`solar-twin-v6`).
+- [x] **T10:** Run full headless browser interactive QA across Desktop (`1280×800`) and Mobile (`390×844`) for all 3 systems, faults, FLIR, I–V/P–V curves, Compare view, and polish clearance fixes.
+- [x] **T11:** Commit & push to private `origin/main` (keeping repo private & old link 404 as requested) and deliver full Evidence Report.
