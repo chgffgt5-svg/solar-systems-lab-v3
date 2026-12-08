@@ -509,3 +509,114 @@ export function drawThreeSystemComparisonChart(canvas, metrics) {
   ctx.fillText('■ الإنتاج النوعي (W/m²)', pad.left + 115, 15);
 }
 
+/**
+ * Draws an architectural 2D cross-section of Inter-Row Shading Pitch (Row 1 -> Row 2)
+ * at Winter Solstice solar noon showing tilt angle β, winter sun ray α_w, and exact safe distance D.
+ */
+export function drawRowPitchSchematic(canvas, rowPitch) {
+  if (!canvas || !rowPitch) return;
+  const { ctx, w, h } = prepCanvas(canvas);
+  ctx.clearRect(0, 0, w, h);
+
+  const groundY = h - 30;
+  const padX = 28;
+  const availW = w - padX * 2;
+
+  const totalSpanM = Math.max(2.6, rowPitch.pitchM + rowPitch.projectedFootprint + 0.5);
+  const scale = Math.min((availW * 0.92) / totalSpanM, (groundY - 34) / Math.max(1.2, rowPitch.rowHeight + 0.7));
+
+  const x1Base = padX + 18;
+  const betaRad = (rowPitch.tiltDeg * Math.PI) / 180;
+  const Lpx = rowPitch.moduleLengthM * scale;
+  const x1Top = x1Base + Lpx * Math.cos(betaRad);
+  const y1Top = groundY - Lpx * Math.sin(betaRad);
+
+  const pitchPx = rowPitch.pitchM * scale;
+  const x2Base = x1Base + pitchPx;
+  const x2Top = x2Base + Lpx * Math.cos(betaRad);
+  const y2Top = groundY - Lpx * Math.sin(betaRad);
+
+  // Ground line
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(padX - 8, groundY);
+  ctx.lineTo(w - padX + 8, groundY);
+  ctx.stroke();
+
+  // Winter sun grazing ray (from upper-left grazing top of Row 1 down to exact foot of Row 2!)
+  ctx.strokeStyle = '#fbbf24';
+  ctx.lineWidth = 1.6;
+  ctx.setLineDash([5, 4]);
+  const dx = x2Base - x1Top;
+  const dy = groundY - y1Top;
+  const rayStartX = x1Top - dx * 0.45;
+  const rayStartY = y1Top - dy * 0.45;
+  ctx.beginPath();
+  ctx.moveTo(rayStartX, Math.max(12, rayStartY));
+  ctx.lineTo(x1Top, y1Top);
+  ctx.lineTo(x2Base, groundY);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Shaded ground zone behind Row 1
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+  ctx.fillRect(x1Base, groundY, Math.max(0, x2Base - x1Base), 5);
+
+  // Draw Row 1 & Row 2 collectors + mounting stands
+  for (const [xb, xt, yt, lbl] of [
+    [x1Base, x1Top, y1Top, 'الصف 1'],
+    [x2Base, x2Top, y2Top, 'الصف 2']
+  ]) {
+    // Support leg
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo((xb + xt) * 0.5, groundY);
+    ctx.lineTo((xb + xt) * 0.5, (groundY + yt) * 0.5);
+    ctx.stroke();
+
+    // Panel body
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(xb, groundY - 2);
+    ctx.lineTo(xt, yt);
+    ctx.stroke();
+    ctx.lineCap = 'butt';
+
+    ctx.font = '600 10px "IBM Plex Sans Arabic", sans-serif';
+    ctx.fillStyle = '#cbd5e1';
+    ctx.textAlign = 'center';
+    ctx.fillText(lbl, (xb + xt) * 0.5, yt - 8);
+  }
+
+  // Dimension arrow for Safe Row Pitch D
+  const dimY = groundY + 18;
+  ctx.strokeStyle = '#d98245';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(x1Base, dimY);
+  ctx.lineTo(x2Base, dimY);
+  ctx.stroke();
+  for (const ex of [x1Base, x2Base]) {
+    ctx.beginPath();
+    ctx.moveTo(ex, dimY - 4);
+    ctx.lineTo(ex, dimY + 4);
+    ctx.stroke();
+  }
+
+  ctx.font = '700 10.5px "JetBrains Mono", monospace';
+  ctx.fillStyle = '#ebb072';
+  ctx.textAlign = 'center';
+  ctx.fillText(`D = ${rowPitch.pitchM.toFixed(2)} m  (GCR ${rowPitch.gcrPct.toFixed(0)}%)`, (x1Base + x2Base) * 0.5, dimY - 5);
+
+  // Header telemetry
+  ctx.textAlign = 'left';
+  ctx.font = '600 10px "JetBrains Mono", monospace';
+  ctx.fillStyle = '#fbbf24';
+  ctx.fillText(`α_winter = ${rowPitch.alphaWinterDeg.toFixed(1)}°   |   β = ${rowPitch.tiltDeg.toFixed(0)}°`, 12, 16);
+}
+
+

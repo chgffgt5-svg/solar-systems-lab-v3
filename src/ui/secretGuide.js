@@ -394,6 +394,30 @@ export const CONTROL_GUIDES = {
     what: 'يقارن بالأعمدة في نفس اللحظة بين كفاءة التحويل η (%) والإنتاج النوعي لكل متر مربع (W/m²) للمجمّع المسطّح والمركّز والكهروضوئي.',
     demo: 'غيّر الغيوم والرياح فوق المخطط وشاهد الأعمدة تتبادل الصدارة فورياً!',
     say: '«يعرض المخطط مقارنة عادلة لكل متر مربع بين الطاقة الحرارية منخفضة الدرجة، والحرارية عالية الدرجة، والكهربائية الصافية».'
+  },
+  'btn-open-charts-modal': {
+    name: 'نافذة المخططات والقراءات الحية الكاملة (📊 المخططات)',
+    what: 'تفتح نافذة منبثقة نظيفة بكامل العرض تجمع كل المنحنيات الهندسية للنظام النشط (منحنى 24 ساعة، ASHRAE 93 أو كفاءة PTC أو I–V و P–V، وميزان الطاقة Sankey، وزر تصدير Excel CSV) بدون تشويش على أزرار التحكم، مع إغلاق فوري للعودة للمجسّم 3D.',
+    demo: 'جرّب أي عطل أو شغّل مسار الـ 24 ساعة ثم اضغط «عرض المخططات» من الشريط المقترح أو من الأعلى لمشاهدة جميع المنحنيات واضحة ومكبرة!',
+    say: '«فصلنا المخططات الكاملة في نافذة عرض عند الطلب لتبقى شاشة التحكم والمجسّم 3D منظّمة ونظيفة، وتظهر جميع المنحنيات بدقة كاملة بضغطة واحدة».'
+  },
+  'route-sizing': {
+    name: 'قسم التحجيم الهندسي والجدوى والمسافة الآمنة (Sizing & ROI)',
+    what: 'أداة تصميم مشاريع حقيقية لشركات الطاقة: تحسب من إحداثيات GPS عدد الألواح أو صفوف المرايا، حجم الإنفرتر والبطارية أو توفير الوقود، فترة الاسترداد المالية (Payback)، خفض الكربون CO₂، وترسم مقطعاً هندسياً حياً للمسافة الآمنة بين الصفوف (Row Pitch D) لمنع التظليل في الانقلاب الشتوي!',
+    demo: 'بدّل بين PV و PTC وحرّك شريط الحمل المطلوب وأشِر للمخطط المقطعي بالأسفل الذي يظهر زاوية شمس الشتاء α_winter والمسافة D ونسبة التغطية GCR%.',
+    say: '«هذه أداة تصميم هندسي فعلية تحسب تحجيم المنظومة والجدوى الاقتصادية والمسافة الآمنة بين الصفوف في الانقلاب الشتوي لمنع التظليل المتبادل».'
+  },
+  'route-audit': {
+    name: 'قسم تدقيق القياسات الميدانية وتصدير Excel (IEC 61724)',
+    what: 'أداة قياس ومراجعة ميدانية حقيقية: تُدخل القراءات المقاسة فعلياً في الموقع (الإشعاع والقدرة) فتقارنها بالنموذج الفيزيائي وتحسب نسبة الأداء القياسية PR%، نسبة الانحراف، مؤشر الخطأ RMSE لسجل القراءات، وخسارة زاوية التوجيه، مع تصدير ملف CSV جاهز لبرنامج Excel.',
+    demo: 'اضغط «تجربة قراءة منخفضة (-24%)» ثم «+ تسجيل القراءة» لترى تشخيص IEC 61724 وحساب RMSE ثم اضغط «تصدير Excel CSV».',
+    say: '«نطبّق معيار IEC 61724 لمطابقة قياس الموقع الفعلي بالنموذج الفيزيائي وحساب نسبة الأداء PR وخطأ RMSE وتصدير الجداول لـ Excel مباشرة».'
+  },
+  'chart-row-pitch': {
+    name: 'المخطط المقطعي للمسافة الآمنة بين الصفوف (Winter Row Pitch)',
+    what: 'رسم هندسي مقطعي يطبّق المعادلة D = L·cos(β) + L·sin(β)/tan(α_winter) عند أدنى ارتفاع للشمس في الانقلاب الشتوي لموقع GPS الحالي، بحيث يمرّ شعاع الشمس من أعلى الصف الأول إلى قاعدة الصف الثاني دون أي تظليل.',
+    demo: 'غيّر خط العرض أو زاوية الميل ولاحظ كيف يتمدد الممر الآمن D وتتغيّر نسبة التغطية الأرضية GCR%.',
+    say: '«حساب المسافة الآمنة بين الصفوف في الانقلاب الشتوي شرط أساسي في تصميم محطات الطاقة الشمسية لمنع التظليل المتبادل وفقد الإنتاج».'
   }
 };
 
@@ -401,7 +425,7 @@ export function resolveGuideKeyFromElement(el) {
   if (!el) return null;
 
   const directSpecial = el.closest(
-    '#chart-daily, #chart-ashrae, #chart-fault-ashrae, #chart-pv-ivpv, #chart-fault-pv-ivpv, #chart-compare-bars, #sunpath-sankey, #scada-canvas, #live-equations-box, #ar-canvas, .kpi-card'
+    '#chart-daily, #chart-ashrae, #chart-fault-ashrae, #chart-pv-ivpv, #chart-fault-pv-ivpv, #chart-compare-bars, #chart-row-pitch, #modal-chart-daily, #modal-chart-primary, #sunpath-sankey, #modal-sankey, #scada-canvas, #live-equations-box, #ar-canvas, .kpi-card'
   );
   if (directSpecial) {
     if (directSpecial.classList.contains('kpi-card')) {
@@ -410,24 +434,28 @@ export function resolveGuideKeyFromElement(el) {
     }
     if (directSpecial.id === 'chart-fault-ashrae') return 'chart-ashrae';
     if (directSpecial.id === 'chart-fault-pv-ivpv') return 'chart-pv-ivpv';
+    if (directSpecial.id === 'modal-chart-daily') return 'chart-daily';
+    if (directSpecial.id === 'modal-chart-primary') return 'chart-pv-ivpv';
+    if (directSpecial.id === 'modal-sankey') return 'sunpath-sankey';
     if (CONTROL_GUIDES[directSpecial.id]) return directSpecial.id;
   }
 
   const target = el.closest(
-    '[data-guide], [data-block-idx], [data-sys], [data-ptc-fault], [data-pv-fault], [data-shade-preset], button, input[type="range"], [data-route], [data-fault], [data-geo], [data-doy], [data-speed]'
+    '[data-guide], [data-block-idx], [data-sys], [data-ptc-fault], [data-pv-fault], [data-shade-preset], [data-action], button, input[type="range"], [data-route], [data-fault], [data-geo], [data-doy], [data-speed]'
   );
   if (!target) return null;
 
   if (target.dataset?.blockIdx !== undefined) return 'btn-tube-select';
   if (target.dataset?.shadePreset !== undefined) return 'btn-pv-shade';
+  if (target.dataset?.action === 'open-charts') return 'btn-open-charts-modal';
   if (target.dataset?.guide && CONTROL_GUIDES[target.dataset.guide]) return target.dataset.guide;
   if (target.id && CONTROL_GUIDES[target.id]) return target.id;
   if (target.dataset?.route) return `route-${target.dataset.route}`;
   if (target.dataset?.geo) return 'btn-header-gps';
   if (target.dataset?.doy || target.dataset?.speed || target.id === 'slider-hour') return 'route-sunpath';
   if (target.dataset?.action === 'toggle-compact') return 'btn-livelab-compact';
-  if (target.dataset?.action === 'open-compare') return 'btn-sys-compare';
   if (target.id?.startsWith('slider-')) {
+    if (target.id.includes('sz-')) return 'route-sizing';
     if (target.id.includes('ptc-err')) return 'btn-ptc-defocus';
     if (target.id.includes('cmp-')) return 'route-compare';
     if (target.id.includes('livelab-tilt')) return 'btn-sensor-tilt';

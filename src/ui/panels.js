@@ -2,7 +2,7 @@ import { formatHoursToClock, dailyOptimalOrientation, annualOptimalTilt } from '
 
 export function buildAppShellHTML() {
   return `
-    <div id="viewport-stage" class="viewport-stage" aria-label="عرض ثلاثي الأبعاد لأنظمة الطاقة الشمسية"></div>
+    <div id="viewport-stage" class="viewport-stage" aria-label="عرض ثلاثي الأبعاد لمنظومة الطاقة الشمسية"></div>
 
     <!-- Top Minimal Header -->
     <header class="top-header">
@@ -14,14 +14,14 @@ export function buildAppShellHTML() {
             <line x1="4" y1="18" x2="20" y2="18"></line>
           </svg>
         </button>
-        <div id="brand-secret-trigger" class="brand-trigger" role="button" tabindex="0" title="منصة أنظمة الطاقة الشمسية ثلاثية الأبعاد">
+        <div id="brand-secret-trigger" class="brand-trigger" role="button" tabindex="0" title="منصة هندسة الطاقة الشمسية ثلاثية الأبعاد">
           <span class="brand-title">منصة الطاقة الشمسية 3D</span>
           <span id="brand-subtitle" class="brand-sub">المجمّع الحراري المسطّح (FPC)</span>
         </div>
       </div>
 
       <div class="header-end">
-        <button id="btn-reset-all" class="header-reset-btn" type="button" title="إعادة تعيين الكل للوضع الأصلي">
+        <button id="btn-reset-all" class="header-reset-btn" type="button" title="إعادة تعيين المنظومة للوضع القياسي">
           <span>↺</span><span class="reset-label">إعادة الكل</span>
         </button>
         <button id="btn-header-gps" class="gps-chip" type="button" title="تحديث الموقع الجغرافي GPS">
@@ -31,12 +31,12 @@ export function buildAppShellHTML() {
       </div>
     </header>
 
-    <!-- 3-in-1 Integrated Solar System Switcher -->
-    <nav id="system-switcher" class="system-switcher-bar" aria-label="التبديل بين الأنظمة الشمسية الثلاثة">
+    <!-- Clean 3-System Switcher + Instant Charts Modal Button -->
+    <nav id="system-switcher" class="system-switcher-bar" aria-label="اختيار النظام الشمسي">
       <button id="btn-sys-flatplate" class="sys-tab active" data-sys="flatplate" type="button">مسطّح FPC</button>
       <button id="btn-sys-concentrator" class="sys-tab" data-sys="concentrator" type="button">مركّز PTC</button>
       <button id="btn-sys-pv" class="sys-tab" data-sys="pv" type="button">كهروضوئي PV</button>
-      <button id="btn-sys-compare" class="sys-tab" data-action="open-compare" type="button" title="مقارنة الأنظمة الثلاثة">⊞ مقارنة</button>
+      <button id="btn-open-charts-modal" class="sys-tab" type="button" title="عرض المخططات والقراءات الحية في نافذة كاملة">📊 المخططات</button>
     </nav>
 
     <!-- Floating Edge 3D Inspection & Zoom Tools -->
@@ -66,7 +66,7 @@ export function buildAppShellHTML() {
     <div id="popover-explode" class="scene-control-popover">
       <div class="field-group">
         <label class="field-label" for="slider-explode">
-          <span>تفكيك الطبقات المعمارية</span>
+          <span>تفكيك الطبقات الهندسية</span>
           <span id="val-explode" class="num">0%</span>
         </label>
         <input id="slider-explode" type="range" min="0" max="100" step="1" value="0" />
@@ -102,27 +102,27 @@ export function buildAppShellHTML() {
       <div class="probe-crosshair"></div>
     </div>
 
-    <!-- Calm Bottom Dock: Live Lab Toggle + Tray + 4 Core KPI Cards -->
+    <!-- Calm Bottom Dock: Field Telemetry Toggle + Tray + 4 Core KPI Cards -->
     <div id="bottom-dock" class="bottom-dock">
       <div class="dock-bar-row">
         <button id="btn-toggle-livelab" class="livelab-toggle-btn" type="button">
           <span>⚡</span>
-          <span id="livelab-btn-text">المختبر الحي (حساسات الهاتف)</span>
+          <span id="livelab-btn-text">القياس الميداني الحي (حساسات + SCADA)</span>
         </button>
         <div id="dock-status-pill" style="font-size:0.74rem;color:var(--ink-secondary);background:var(--bg-surface);border:1px solid var(--border-hairline);padding:6px 12px;border-radius:999px;backdrop-filter:blur(12px)">
           انقر على المجسّم لقياس حرارة أي نقطة بالمسبار
         </div>
       </div>
 
-      <!-- Live Lab Sensor Tray (Shared Across All 3 Systems!) -->
-      <section id="livelab-tray" class="livelab-tray" aria-label="المختبر الحي">
+      <!-- Field Telemetry & Sensor Tray -->
+      <section id="livelab-tray" class="livelab-tray" aria-label="وحدة القياس الميداني الحي">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
           <div id="livelab-tray-title" style="font-weight:700;font-size:0.86rem;color:var(--copper-bright)">
-            المختبر الحي — حساسات الهاتف + راسم SCADA
+            وحدة القياس الميداني الحي — الحساسات + راسم SCADA
           </div>
           <div class="btn-row">
             <button id="btn-livelab-compact" class="btn sm" type="button">تصغير للـ 3D</button>
-            <button id="btn-livelab-sim-preset" class="btn sm" type="button">محاكاة سريعة</button>
+            <button id="btn-livelab-sim-preset" class="btn sm" type="button">اختبار ذروة قياسي</button>
             <button id="btn-close-livelab" class="btn sm" type="button">إخفاء ×</button>
           </div>
         </div>
@@ -132,7 +132,7 @@ export function buildAppShellHTML() {
             <!-- 1. Tilt & Compass -->
             <div class="sensor-box">
               <div class="sensor-box-head">
-                <span class="sensor-title">1. الميل والاتجاه (الجيروسكوب)</span>
+                <span class="sensor-title">1. قياس الميل والاتجاه (الجيروسكوب)</span>
                 <span id="badge-tilt-status" class="sensor-badge">متوقف</span>
               </div>
               <div class="btn-row">
@@ -141,40 +141,40 @@ export function buildAppShellHTML() {
               </div>
               <div class="field-group">
                 <label class="field-label" for="slider-livelab-tilt">
-                  <span>الميل والاتجاه الحي</span>
+                  <span>زاوية الميل والسمت الحية</span>
                   <span id="val-livelab-tilt" class="num">30.0° | 180°</span>
                 </label>
                 <input id="slider-livelab-tilt" type="range" min="2" max="85" step="0.5" value="30" />
               </div>
             </div>
 
-            <!-- 2. Front Camera Flashlight -->
+            <!-- 2. Front Camera Optical Sensor -->
             <div class="sensor-box">
               <div class="sensor-box-head">
-                <span class="sensor-title">2. الكاميرا الأمامية (تجربة الفلاش)</span>
+                <span class="sensor-title">2. حساس شدة الإشعاع الضوئي</span>
                 <span id="badge-cam-state" class="sensor-badge">كاميرا أمامية</span>
               </div>
               <div class="btn-row">
-                <button id="btn-sensor-cam" class="btn sm primary" type="button">فتح الأمامية</button>
-                <button id="btn-cam-calibrate" class="btn sm" type="button">معايرة ضوء القاعة</button>
+                <button id="btn-sensor-cam" class="btn sm primary" type="button">تفعيل الحساس</button>
+                <button id="btn-cam-calibrate" class="btn sm" type="button">معايرة الإضاءة المحيطة</button>
               </div>
               <div class="btn-row">
-                <button id="btn-flash-dark" class="btn sm" type="button">ظل</button>
-                <button id="btn-flash-ambient" class="btn sm" type="button">ضوء القاعة</button>
-                <button id="btn-flash-bright" class="btn sm" type="button">فلاش ساطع</button>
+                <button id="btn-flash-dark" class="btn sm" type="button">إظلام</button>
+                <button id="btn-flash-ambient" class="btn sm" type="button">إضاءة محيطة</button>
+                <button id="btn-flash-bright" class="btn sm" type="button">إشعاع ذروة</button>
                 <span id="val-livelab-irr" class="num" style="font-size:0.78rem;color:var(--copper-bright);margin-right:auto">850 W/m²</span>
               </div>
             </div>
 
-            <!-- 3. Mic Wind -->
+            <!-- 3. Acoustic Wind Sensor -->
             <div class="sensor-box">
               <div class="sensor-box-head">
-                <span class="sensor-title">3. الميكروفون (تجربة الرياح)</span>
+                <span class="sensor-title">3. حساس سرعة الرياح الصوتي</span>
                 <span id="badge-mic-status" class="sensor-badge">متوقف</span>
               </div>
               <div class="btn-row">
                 <button id="btn-sensor-mic" class="btn sm primary" type="button">تفعيل الميكروفون</button>
-                <button id="btn-mic-gust" class="btn sm" type="button">نفخ رياح تجريبي</button>
+                <button id="btn-mic-gust" class="btn sm" type="button">نبضة رياح قياسية</button>
               </div>
               <div class="field-group">
                 <label class="field-label" for="slider-livelab-wind">
@@ -193,7 +193,7 @@ export function buildAppShellHTML() {
         </div>
       </section>
 
-      <!-- 4 Core KPI Cards (Dynamic Labels per Active System) -->
+      <!-- 4 Core KPI Cards -->
       <div class="kpi-strip" aria-label="القراءات الأساسية الأربع">
         <div id="kpi-card-temp" class="kpi-card" data-kpi="temp">
           <div class="kpi-label"><span id="kpi-lbl-temp">حرارة الخروج</span><span id="kpi-sym-temp" class="mono">T<sub>out</sub></span></div>
@@ -217,9 +217,20 @@ export function buildAppShellHTML() {
     <!-- Active Sub-View Sheet -->
     <section id="section-sheet" class="section-sheet" aria-live="polite"></section>
 
-    <!-- Slide-out RTL Drawer -->
+    <!-- Smart On-Demand Charts Prompt Bar -->
+    <div id="charts-prompt-bar" class="charts-prompt-bar" role="dialog" aria-label="اقتراح عرض المخططات الحية">
+      <span id="charts-prompt-text" class="charts-prompt-text">📊 هل تريد عرض المخططات والقراءات الآن؟</span>
+      <button id="btn-prompt-open-charts" class="btn sm primary" type="button" style="min-height:30px;padding:3px 10px">عرض المخططات</button>
+      <button id="btn-prompt-dismiss" class="btn sm" type="button" style="min-height:30px;padding:3px 8px" aria-label="إخفاء الاقتراح">✕</button>
+    </div>
+
+    <!-- Full-Size On-Demand Charts & Telemetry Modal -->
+    <div id="charts-modal-backdrop" class="charts-modal-backdrop"></div>
+    <section id="charts-modal" class="charts-modal" aria-label="نافذة المخططات والقراءات الحية"></section>
+
+    <!-- Slide-out Categorized RTL Drawer -->
     <div id="drawer-backdrop" class="drawer-backdrop"></div>
-    <aside id="nav-drawer" class="nav-drawer" aria-label="قائمة الأقسام"></aside>
+    <aside id="nav-drawer" class="nav-drawer" aria-label="قائمة الأقسام المصنّفة"></aside>
 
     <!-- Secret Mode: Tiny Active Pill + On-Demand Pop-up Modal -->
     <div id="secret-pill" class="secret-pill" aria-label="شريط الوضع السري"></div>
@@ -228,6 +239,93 @@ export function buildAppShellHTML() {
 
     <!-- Toast Notification -->
     <div id="toast-banner" class="toast-banner" role="status"></div>
+  `;
+}
+
+/**
+ * Renders the spacious Full-Size On-Demand Charts & Telemetry Modal for the active solar system.
+ */
+export function renderChartsModalHTML(modalEl, state, computed) {
+  const sys = state.activeSystem;
+  const { sunEvents, twin, daily, ptcEval, ptcDaily, pvEval, pvDaily } = computed;
+
+  let title = 'المخططات والقراءات الحية — المجمّع المسطّح (FPC)';
+  let kpiStrip = '';
+  let chartBlocks = '';
+
+  if (sys === 'concentrator') {
+    const a = ptcEval.actual;
+    title = 'المخططات والقراءات الحية — المجمّع المركّز (PTC)';
+    kpiStrip = `
+      <div class="stat-mini"><span class="stat-mini-label">الإنتاج اليومي</span><span class="stat-mini-val num">${ptcDaily.totalKwh.toFixed(2)} kWh/d</span></div>
+      <div class="stat-mini"><span class="stat-mini-label">زاوية التتبّع / عامل الالتقاط γ</span><span class="stat-mini-val num">${a.appliedTrackingDeg.toFixed(1)}° | ${(a.gamma * 100).toFixed(0)}%</span></div>
+      <div class="stat-mini"><span class="stat-mini-label">حرارة الزيت / الغلاف الزجاجي</span><span class="stat-mini-val num">${a.tOut.toFixed(0)}°C | ${a.tGlassEnvelope.toFixed(0)}°C</span></div>
+      <div class="stat-mini"><span class="stat-mini-label">الإشعاع المباشر DNI / نسبة التركيز</span><span class="stat-mini-val num">${Math.round(a.dniEff)} W/m² | ${a.concentrationRatio.toFixed(1)}×</span></div>
+    `;
+    chartBlocks = `
+      <div class="card-block">
+        <div class="card-block-title">منحنى الإنتاج الحراري اليومي (24 ساعة — DNI)</div>
+        <canvas id="modal-chart-daily" class="chart-canvas" style="height:210px"></canvas>
+      </div>
+      <div class="card-block">
+        <div class="card-block-title">منحنى كفاءة المركّز (PTC) مقابل المسطّح</div>
+        <canvas id="modal-chart-primary" class="chart-canvas" style="height:210px"></canvas>
+      </div>
+    `;
+  } else if (sys === 'pv') {
+    const a = pvEval.actual;
+    title = 'المخططات والقراءات الحية — النظام الكهروضوئي (PV)';
+    kpiStrip = `
+      <div class="stat-mini"><span class="stat-mini-label">الإنتاج الكهربائي اليومي</span><span class="stat-mini-val num">${pvDaily.totalKwh.toFixed(2)} kWh/d</span></div>
+      <div class="stat-mini"><span class="stat-mini-label">نقطة القدرة العظمى MPP</span><span class="stat-mini-val num">${a.vMp.toFixed(1)} V | ${a.iMp.toFixed(2)} A</span></div>
+      <div class="stat-mini"><span class="stat-mini-label">V_oc / I_sc / عامل الملء FF</span><span class="stat-mini-val num">${a.vOc.toFixed(1)}V | ${a.iSc.toFixed(1)}A | ${(a.fillFactor * 100).toFixed(0)}%</span></div>
+      <div class="stat-mini"><span class="stat-mini-label">حرارة الخلايا / نسبة الأداء PR</span><span class="stat-mini-val num">${a.tCellNominal.toFixed(1)}°C | ${(a.performanceRatio * 100).toFixed(0)}%</span></div>
+    `;
+    chartBlocks = `
+      <div class="card-block">
+        <div class="card-block-title">منحنيات الخواص الكهربائية الحية (I–V و P–V مع MPP)</div>
+        <canvas id="modal-chart-primary" class="chart-canvas" style="height:220px"></canvas>
+      </div>
+      <div class="card-block">
+        <div class="card-block-title">منحنى الإنتاج الكهربائي اليومي (24 ساعة)</div>
+        <canvas id="modal-chart-daily" class="chart-canvas" style="height:220px"></canvas>
+      </div>
+    `;
+  } else {
+    kpiStrip = `
+      <div class="stat-mini"><span class="stat-mini-label">الطاقة الحرارية اليومية</span><span class="stat-mini-val num">${daily.dailyEnergyKwh.toFixed(2)} kWh/d</span></div>
+      <div class="stat-mini"><span class="stat-mini-label">الشروق / الغروب</span><span class="stat-mini-val num">${formatHoursToClock(sunEvents.sunriseCivil)} / ${formatHoursToClock(sunEvents.sunsetCivil)}</span></div>
+      <div class="stat-mini"><span class="stat-mini-label">ذروة القدرة / الحرارة</span><span class="stat-mini-val num">${Math.round(daily.peakPowerW)} W | ${daily.peakTempC.toFixed(1)}°C</span></div>
+      <div class="stat-mini"><span class="stat-mini-label">الكفاءة اللحظية / الفقد U_L</span><span class="stat-mini-val num">${(twin.actual.efficiency * 100).toFixed(1)}% | ${twin.actual.ul.toFixed(1)}</span></div>
+    `;
+    chartBlocks = `
+      <div class="card-block">
+        <div class="card-block-title">منحنى الإنتاج الحراري اليومي (24 ساعة)</div>
+        <canvas id="modal-chart-daily" class="chart-canvas" style="height:210px"></canvas>
+      </div>
+      <div class="card-block">
+        <div class="card-block-title">منحنى الكفاءة القياسي ASHRAE 93</div>
+        <canvas id="modal-chart-primary" class="chart-canvas" style="height:210px"></canvas>
+      </div>
+    `;
+  }
+
+  modalEl.innerHTML = `
+    <div class="sheet-head">
+      <span class="sheet-title" style="color:var(--copper-bright)">${title}</span>
+      <div class="btn-row">
+        <button id="btn-modal-export-csv" class="btn sm" type="button">⬇ تصدير Excel CSV</button>
+        <button id="btn-close-charts-modal" class="btn sm primary" type="button">إغلاق والعودة للـ 3D ×</button>
+      </div>
+    </div>
+    <div class="sheet-body" style="padding:14px;gap:12px">
+      <div class="summary-grid">${kpiStrip}</div>
+      <div class="charts-modal-grid">${chartBlocks}</div>
+      <div class="card-block">
+        <div class="card-block-title">ميزان الطاقة اللحظي (Energy Sankey)</div>
+        <div id="modal-sankey"></div>
+      </div>
+    </div>
   `;
 }
 
@@ -241,113 +339,26 @@ export function renderSectionSheet(sheetEl, state, computed) {
   }
 
   sheetEl.classList.add('open');
-  sheetEl.classList.toggle('wide', view === 'report' || view === 'sunpath' || view === 'compare');
+  sheetEl.classList.toggle('wide', view === 'report' || view === 'compare' || view === 'sizing' || view === 'audit');
   sheetEl.classList.toggle('full-overlay', view === 'report' || view === 'ar');
   sheetEl.classList.toggle('compact', state.panelCompact && view !== 'report' && view !== 'ar');
 
-  const { sunEvents, irr, twin, daily, ptcEval, ptcDaily, pvEval, pvDaily, compareMetrics } = computed;
+  const { sunEvents, irr, twin, daily, ptcEval, ptcDaily, pvEval, pvDaily, compareMetrics, sizingRes, auditRes, orientLossPct } = computed;
   const opt = dailyOptimalOrientation(state.lat, state.dayOfYear);
   const compactLabel = state.panelCompact ? 'توسيع ▴' : 'تصغير للـ 3D ▾';
 
   if (view === 'sunpath') {
-    let summaryCardsHtml = '';
-    let bottomChartsHtml = '';
-
-    if (sys === 'concentrator') {
-      const a = ptcEval.actual;
-      summaryCardsHtml = `
-        <div class="stat-mini">
-          <span class="stat-mini-label">الطاقة اليومية للمركّز</span>
-          <span id="sum-daily-kwh" class="stat-mini-val num">${ptcDaily.totalKwh.toFixed(2)} kWh/d</span>
-        </div>
-        <div class="stat-mini">
-          <span class="stat-mini-label">زاوية التتبّع / عامل الالتقاط γ</span>
-          <span id="sum-sun-times" class="stat-mini-val num">${a.appliedTrackingDeg.toFixed(1)}° | ${(a.gamma * 100).toFixed(0)}%</span>
-        </div>
-        <div class="stat-mini">
-          <span class="stat-mini-label">نسبة التركيز C / حرارة الزيت</span>
-          <span id="sum-peak" class="stat-mini-val num">${a.concentrationRatio.toFixed(1)}× | ${a.tOut.toFixed(0)}°C</span>
-        </div>
-        <div class="stat-mini">
-          <span class="stat-mini-label">الإشعاع المباشر DNI / الشروق</span>
-          <span id="sum-angles" class="stat-mini-val num">${Math.round(a.dniEff)} W/m² | ${formatHoursToClock(sunEvents.sunriseCivil)}</span>
-        </div>
-      `;
-      bottomChartsHtml = `
-        <div class="card-block">
-          <div class="card-block-title">منحنى الإنتاج الحراري اليومي للمركّز (24 ساعة — DNI)</div>
-          <canvas id="chart-daily" class="chart-canvas"></canvas>
-        </div>
-        <div class="card-block">
-          <div class="card-block-title">مقارنة كفاءة المركّز (PTC) مقابل المسطّح عند درجات الحرارة العالية</div>
-          <canvas id="chart-ashrae" class="chart-canvas"></canvas>
-        </div>
-      `;
-    } else if (sys === 'pv') {
-      const a = pvEval.actual;
-      summaryCardsHtml = `
-        <div class="stat-mini">
-          <span class="stat-mini-label">الإنتاج الكهربائي اليومي</span>
-          <span id="sum-daily-kwh" class="stat-mini-val num">${pvDaily.totalKwh.toFixed(2)} kWh/d</span>
-        </div>
-        <div class="stat-mini">
-          <span class="stat-mini-label">نقطة القدرة العظمى (V_mp / I_mp)</span>
-          <span id="sum-sun-times" class="stat-mini-val num">${a.vMp.toFixed(1)} V | ${a.iMp.toFixed(2)} A</span>
-        </div>
-        <div class="stat-mini">
-          <span class="stat-mini-label">V_oc / I_sc / عامل الملء FF</span>
-          <span id="sum-peak" class="stat-mini-val num">${a.vOc.toFixed(1)}V | ${a.iSc.toFixed(1)}A | ${(a.fillFactor * 100).toFixed(0)}%</span>
-        </div>
-        <div class="stat-mini">
-          <span class="stat-mini-label">حرارة الخلايا / نسبة الأداء PR</span>
-          <span id="sum-angles" class="stat-mini-val num">${a.tCellNominal.toFixed(1)}°C | ${(a.performanceRatio * 100).toFixed(0)}%</span>
-        </div>
-      `;
-      bottomChartsHtml = `
-        <div class="card-block">
-          <div class="card-block-title">منحنيات الخواص الكهربائية الحية (I–V و P–V مع MPP)</div>
-          <canvas id="chart-pv-ivpv" class="chart-canvas" style="height:205px"></canvas>
-        </div>
-        <div class="card-block">
-          <div class="card-block-title">منحنى الإنتاج الكهربائي اليومي (24 ساعة)</div>
-          <canvas id="chart-daily" class="chart-canvas"></canvas>
-        </div>
-      `;
-    } else {
-      summaryCardsHtml = `
-        <div class="stat-mini">
-          <span class="stat-mini-label">الطاقة الحرارية اليومية</span>
-          <span id="sum-daily-kwh" class="stat-mini-val num">${daily.dailyEnergyKwh.toFixed(2)} kWh/d</span>
-        </div>
-        <div class="stat-mini">
-          <span class="stat-mini-label">الشروق / الغروب</span>
-          <span id="sum-sun-times" class="stat-mini-val num">${formatHoursToClock(sunEvents.sunriseCivil)} / ${formatHoursToClock(sunEvents.sunsetCivil)}</span>
-        </div>
-        <div class="stat-mini">
-          <span class="stat-mini-label">ذروة القدرة / الحرارة</span>
-          <span id="sum-peak" class="stat-mini-val num">${Math.round(daily.peakPowerW)} W | ${daily.peakTempC.toFixed(1)}°C</span>
-        </div>
-        <div class="stat-mini">
-          <span class="stat-mini-label">الارتفاع / السمت / الميل المثالي</span>
-          <span id="sum-angles" class="stat-mini-val num">${Math.round(irr.sun.altitudeDeg)}° | ${Math.round(irr.sun.azimuthDeg)}° | ${Math.round(opt.tilt)}°</span>
-        </div>
-      `;
-      bottomChartsHtml = `
-        <div class="card-block">
-          <div class="card-block-title">منحنى الإنتاج الحراري اليومي (24 ساعة)</div>
-          <canvas id="chart-daily" class="chart-canvas"></canvas>
-        </div>
-        <div class="card-block">
-          <div class="card-block-title">منحنى الكفاءة القياسي ASHRAE 93</div>
-          <canvas id="chart-ashrae" class="chart-canvas"></canvas>
-        </div>
-      `;
-    }
-
+    const kwhVal =
+      sys === 'concentrator'
+        ? ptcDaily.totalKwh.toFixed(2)
+        : sys === 'pv'
+        ? pvDaily.totalKwh.toFixed(2)
+        : daily.dailyEnergyKwh.toFixed(2);
     sheetEl.innerHTML = `
       <div class="sheet-head">
-        <span class="sheet-title">مسار الشمس والتحليل (24 ساعة)</span>
+        <span class="sheet-title">مسار الشمس والإنتاج اليومي (24 ساعة)</span>
         <div class="btn-row">
+          <button class="btn sm primary" data-action="open-charts" type="button">📊 المخططات</button>
           <button class="btn sm" data-action="toggle-compact" type="button">${compactLabel}</button>
           <button class="btn sm" data-action="close-sheet" type="button">إغلاق ×</button>
         </div>
@@ -376,14 +387,31 @@ export function renderSectionSheet(sheetEl, state, computed) {
           </div>
         </div>
 
-        <div class="summary-grid">${summaryCardsHtml}</div>
+        <div class="summary-grid">
+          <div class="stat-mini">
+            <span class="stat-mini-label">الإنتاج اليومي المتوقع</span>
+            <span id="sum-daily-kwh" class="stat-mini-val num">${kwhVal} kWh/d</span>
+          </div>
+          <div class="stat-mini">
+            <span class="stat-mini-label">الشروق / الغروب</span>
+            <span id="sum-sun-times" class="stat-mini-val num">${formatHoursToClock(sunEvents.sunriseCivil)} / ${formatHoursToClock(sunEvents.sunsetCivil)}</span>
+          </div>
+          <div class="stat-mini">
+            <span class="stat-mini-label">ارتفاع الشمس / السمت</span>
+            <span id="sum-angles" class="stat-mini-val num">${Math.round(irr.sun.altitudeDeg)}° | ${Math.round(irr.sun.azimuthDeg)}°</span>
+          </div>
+          <div class="stat-mini">
+            <span class="stat-mini-label">الميل المثالي لليوم</span>
+            <span id="sum-peak" class="stat-mini-val num">${Math.round(opt.tilt)}°</span>
+          </div>
+        </div>
 
         <div class="card-block">
           <div class="card-block-title">ميزان الطاقة اللحظي (Energy Sankey)</div>
           <div id="sunpath-sankey"></div>
         </div>
 
-        ${bottomChartsHtml}
+        <button class="btn primary" data-action="open-charts" type="button" style="width:100%">📊 فتح نافذة المخططات والمنحنيات الكاملة (24h / I–V / ASHRAE)</button>
       </div>
     `;
     return;
@@ -394,10 +422,13 @@ export function renderSectionSheet(sheetEl, state, computed) {
       const f = state.ptcFaults;
       const health = Math.max(0, Math.round(100 - ptcEval.qDropPct));
       const lossW = Math.max(0, ptcEval.ideal.qUseful - ptcEval.actual.qUseful);
+      const defocusOn = Math.abs(f.trackingErrorDeg) > 0.15;
+      const anyFault = defocusOn || f.vacuumLoss || f.mirrorDust || f.htfPumpFail;
       sheetEl.innerHTML = `
         <div class="sheet-head">
-          <span class="sheet-title">محاكي أعطال المركّز القطع المكافئ (PTC)</span>
+          <span class="sheet-title">أعطال المركّز القطع المكافئ (PTC)</span>
           <div class="btn-row">
+            <button class="btn sm primary" data-action="open-charts" type="button">📊 المخططات</button>
             <button class="btn sm" data-action="toggle-compact" type="button">${compactLabel}</button>
             <button class="btn sm" data-action="close-sheet" type="button">إغلاق ×</button>
           </div>
@@ -405,60 +436,53 @@ export function renderSectionSheet(sheetEl, state, computed) {
         <div class="sheet-body">
           <div class="card-block">
             <div style="display:flex;justify-content:space-between;align-items:center">
-              <span class="card-block-title">مؤشر صحة المركّز (PTC)</span>
+              <span class="card-block-title">1. مؤشر صحة المركّز (PTC)</span>
               <span id="fault-health-val" class="num" style="font-weight:700;font-size:1.05rem">${health}%</span>
             </div>
             <div class="health-meter">
               <div id="fault-health-bar" class="health-fill" style="width:${health}%;background:${health > 75 ? '#22c55e' : health > 40 ? '#f59e0b' : '#ef4444'}"></div>
             </div>
             <div class="summary-grid">
-              <div class="stat-mini">
-                <span class="stat-mini-label">القدرة المرجعية المثالية</span>
-                <span id="twin-ideal-val" class="stat-mini-val num">${Math.round(ptcEval.ideal.qUseful)} W (${(ptcEval.ideal.eta * 100).toFixed(0)}%)</span>
-              </div>
-              <div class="stat-mini">
-                <span class="stat-mini-label">الهدر الحالي / عامل الالتقاط γ</span>
-                <span id="twin-loss-val" class="stat-mini-val num" style="color:#fca5a5">-${Math.round(lossW)} W | ${(ptcEval.actual.gamma * 100).toFixed(0)}%</span>
-              </div>
+              <div class="stat-mini"><span class="stat-mini-label">المرجع القياسي</span><span id="twin-ideal-val" class="stat-mini-val num">${Math.round(ptcEval.ideal.qUseful)} W</span></div>
+              <div class="stat-mini"><span class="stat-mini-label">الفقد / عامل الالتقاط γ</span><span id="twin-loss-val" class="stat-mini-val num" style="color:#fca5a5">-${Math.round(lossW)} W | ${(ptcEval.actual.gamma * 100).toFixed(0)}%</span></div>
             </div>
-          </div>
-
-          <div class="fault-grid">
-            <button id="btn-ptc-defocus" class="fault-btn ${Math.abs(f.trackingErrorDeg) > 0.2 ? 'active' : ''}" data-ptc-fault="defocus" type="button">
-              <span class="fault-btn-title">1. خطأ التتبّع الشمسي</span>
-              <span class="fault-btn-sub">خروج الأشعة المنعكسة عن البؤرة</span>
-            </button>
-            <button id="btn-ptc-vacuum" class="fault-btn ${f.vacuumLoss ? 'active' : ''}" data-ptc-fault="vacuumLoss" type="button">
-              <span class="fault-btn-title">2. فقدان التفريغ الزجاجي</span>
-              <span class="fault-btn-sub">سخونة الغلاف الخارجي في FLIR</span>
-            </button>
-            <button id="btn-ptc-dust" class="fault-btn ${f.mirrorDust ? 'active' : ''}" data-ptc-fault="mirrorDust" type="button">
-              <span class="fault-btn-title">3. اتساخ المرآة المكافئة</span>
-              <span class="fault-btn-sub">هبوط الانعكاسية ρ من 94% لـ 60%</span>
-            </button>
-            <button id="btn-ptc-pump" class="fault-btn ${f.htfPumpFail ? 'active' : ''}" data-ptc-fault="htfPumpFail" type="button">
-              <span class="fault-btn-title">4. توقّف مضخة الزيت الحراري</span>
-              <span class="fault-btn-sub">تصاعد حرج >300°C وبخار</span>
-            </button>
           </div>
 
           <div class="card-block">
-            <div class="field-group">
-              <label class="field-label" for="slider-ptc-err">
-                <span>زاوية خطأ التتبّع الشمسي (δθ — راقب الأشعة بالـ 3D!)</span>
-                <span id="val-ptc-err" class="num">${f.trackingErrorDeg.toFixed(1)}°</span>
-              </label>
-              <input id="slider-ptc-err" type="range" min="-4.5" max="4.5" step="0.1" value="${f.trackingErrorDeg}" />
+            <div class="card-block-title">2. اختر العطل لاختباره (إعداداته تظهر عند التفعيل فقط)</div>
+            <div class="fault-grid">
+              <button id="btn-ptc-defocus" class="fault-btn ${defocusOn ? 'active' : ''}" data-ptc-fault="defocus" type="button">
+                <span class="fault-btn-title">1. خطأ التتبّع الشمسي</span>
+                <span class="fault-btn-sub">خروج الأشعة عن البؤرة</span>
+              </button>
+              <button id="btn-ptc-vacuum" class="fault-btn ${f.vacuumLoss ? 'active' : ''}" data-ptc-fault="vacuumLoss" type="button">
+                <span class="fault-btn-title">2. فقدان التفريغ الزجاجي</span>
+                <span class="fault-btn-sub">سخونة الغلاف الخارجي</span>
+              </button>
+              <button id="btn-ptc-dust" class="fault-btn ${f.mirrorDust ? 'active' : ''}" data-ptc-fault="mirrorDust" type="button">
+                <span class="fault-btn-title">3. اتساخ المرآة المكافئة</span>
+                <span class="fault-btn-sub">هبوط الانعكاسية ρ</span>
+              </button>
+              <button id="btn-ptc-pump" class="fault-btn ${f.htfPumpFail ? 'active' : ''}" data-ptc-fault="htfPumpFail" type="button">
+                <span class="fault-btn-title">4. توقّف مضخة الزيت</span>
+                <span class="fault-btn-sub">تصاعد حرج >300°C</span>
+              </button>
             </div>
-            <button id="btn-fault-clear" class="btn sm" type="button">إعادة الوضع السليم (إلغاء أعطال المركّز)</button>
+            ${
+              defocusOn
+                ? `<div class="fault-sub-panel">
+                    <label class="field-label" for="slider-ptc-err">
+                      <span>ضبط زاوية انحراف التتبّع (δθ)</span>
+                      <span id="val-ptc-err" class="num">${f.trackingErrorDeg.toFixed(1)}°</span>
+                    </label>
+                    <input id="slider-ptc-err" type="range" min="-4.5" max="4.5" step="0.1" value="${f.trackingErrorDeg}" />
+                  </div>`
+                : ''
+            }
+            ${anyFault ? `<button id="btn-fault-clear" class="btn sm" type="button">↺ إلغاء جميع الأعطال واستعادة الوضع القياسي</button>` : ''}
           </div>
 
           <div id="fault-diagnostics-list" class="card-block"></div>
-
-          <div class="card-block">
-            <div class="card-block-title">تأثير الأعطال على منحنى كفاءة المركّز PTC</div>
-            <canvas id="chart-fault-ashrae" class="chart-canvas"></canvas>
-          </div>
         </div>
       `;
       return;
@@ -468,10 +492,13 @@ export function renderSectionSheet(sheetEl, state, computed) {
       const f = state.pvFaults;
       const health = Math.max(0, Math.round(100 - pvEval.pDropPct));
       const lossW = Math.max(0, pvEval.ideal.pAc - pvEval.actual.pAc);
+      const shadeOn = f.shadingPreset !== 'none';
+      const anyFault = shadeOn || f.bypassDiodeFail || f.soiling || f.poorVentilation;
       sheetEl.innerHTML = `
         <div class="sheet-head">
-          <span class="sheet-title">محاكي أعطال النظام الكهروضوئي (PV)</span>
+          <span class="sheet-title">أعطال النظام الكهروضوئي (PV)</span>
           <div class="btn-row">
+            <button class="btn sm primary" data-action="open-charts" type="button">📊 I–V / P–V</button>
             <button class="btn sm" data-action="toggle-compact" type="button">${compactLabel}</button>
             <button class="btn sm" data-action="close-sheet" type="button">إغلاق ×</button>
           </div>
@@ -479,72 +506,69 @@ export function renderSectionSheet(sheetEl, state, computed) {
         <div class="sheet-body">
           <div class="card-block">
             <div style="display:flex;justify-content:space-between;align-items:center">
-              <span class="card-block-title">مؤشر صحة اللوح الكهروضوئي</span>
+              <span class="card-block-title">1. مؤشر صحة اللوح الكهروضوئي</span>
               <span id="fault-health-val" class="num" style="font-weight:700;font-size:1.05rem">${health}%</span>
             </div>
             <div class="health-meter">
               <div id="fault-health-bar" class="health-fill" style="width:${health}%;background:${health > 75 ? '#22c55e' : health > 40 ? '#f59e0b' : '#ef4444'}"></div>
             </div>
             <div class="summary-grid">
-              <div class="stat-mini">
-                <span class="stat-mini-label">القدرة المرجعية النظيفة</span>
-                <span id="twin-ideal-val" class="stat-mini-val num">${Math.round(pvEval.ideal.pAc)} W (FF ${(pvEval.ideal.fillFactor * 100).toFixed(0)}%)</span>
-              </div>
-              <div class="stat-mini">
-                <span class="stat-mini-label">الفقد الكهربائي الحالي</span>
-                <span id="twin-loss-val" class="stat-mini-val num" style="color:#fca5a5">-${Math.round(lossW)} W</span>
-              </div>
+              <div class="stat-mini"><span class="stat-mini-label">القدرة المرجعية النظيفة</span><span id="twin-ideal-val" class="stat-mini-val num">${Math.round(pvEval.ideal.pAc)} W</span></div>
+              <div class="stat-mini"><span class="stat-mini-label">الفقد الكهربائي الحالي</span><span id="twin-loss-val" class="stat-mini-val num" style="color:#fca5a5">-${Math.round(lossW)} W</span></div>
             </div>
-          </div>
-
-          <div class="fault-grid">
-            <button id="btn-pv-shade" class="fault-btn ${f.shadingPreset !== 'none' ? 'active' : ''}" data-pv-fault="toggleShade" type="button">
-              <span class="fault-btn-title">1. تظليل جزئي (قمتان P–V)</span>
-              <span class="fault-btn-sub">ظل 3D + انكسار منحنى I–V</span>
-            </button>
-            <button id="btn-pv-diode" class="fault-btn ${f.bypassDiodeFail ? 'active' : ''}" data-pv-fault="bypassDiodeFail" type="button">
-              <span class="fault-btn-title">2. عطل الدايود الجانبي (Hot-Spot)</span>
-              <span class="fault-btn-sub">اشتعال الخلية >130°C في FLIR</span>
-            </button>
-            <button id="btn-pv-soil" class="fault-btn ${f.soiling ? 'active' : ''}" data-pv-fault="soiling" type="button">
-              <span class="fault-btn-title">3. تراكم الغبار (Soiling)</span>
-              <span class="fault-btn-sub">هبوط خطي في التيار I_sc</span>
-            </button>
-            <button id="btn-pv-vent" class="fault-btn ${f.poorVentilation ? 'active' : ''}" data-pv-fault="poorVentilation" type="button">
-              <span class="fault-btn-title">4. ضعف التهوية / إجهاد حراري</span>
-              <span class="fault-btn-sub">إزاحة V_oc يساراً (+20°C)</span>
-            </button>
           </div>
 
           <div class="card-block">
-            <div class="card-block-title">نمط التظليل (أو انقر مباشرة على أي خلية في اللوح 3D!)</div>
-            <div class="btn-row">
-              <button class="btn sm ${f.shadingPreset === 'none' ? 'active' : ''}" data-shade-preset="none" type="button">بدون ظل</button>
-              <button class="btn sm ${f.shadingPreset === 'single_cell' ? 'active' : ''}" data-shade-preset="single_cell" type="button">خلية مفردة</button>
-              <button class="btn sm ${f.shadingPreset === 'substring_1' ? 'active' : ''}" data-shade-preset="substring_1" type="button">سلسلة 1</button>
-              <button class="btn sm ${f.shadingPreset === 'substring_2' ? 'active' : ''}" data-shade-preset="substring_2" type="button">سلسلة 2</button>
-              <button class="btn sm ${f.shadingPreset === 'row_shade' ? 'active' : ''}" data-shade-preset="row_shade" type="button">صف سفلي</button>
+            <div class="card-block-title">2. اختر العطل (أو انقر مباشرة على أي خلية فوق اللوح 3D)</div>
+            <div class="fault-grid">
+              <button id="btn-pv-shade" class="fault-btn ${shadeOn ? 'active' : ''}" data-pv-fault="toggleShade" type="button">
+                <span class="fault-btn-title">1. تظليل جزئي</span>
+                <span class="fault-btn-sub">ظل 3D + قمّتان على P–V</span>
+              </button>
+              <button id="btn-pv-diode" class="fault-btn ${f.bypassDiodeFail ? 'active' : ''}" data-pv-fault="bypassDiodeFail" type="button">
+                <span class="fault-btn-title">2. عطل الدايود (Hot-Spot)</span>
+                <span class="fault-btn-sub">اشتعال الخلية >130°C في FLIR</span>
+              </button>
+              <button id="btn-pv-soil" class="fault-btn ${f.soiling ? 'active' : ''}" data-pv-fault="soiling" type="button">
+                <span class="fault-btn-title">3. تراكم الغبار (Soiling)</span>
+                <span class="fault-btn-sub">هبوط خطي في I_sc</span>
+              </button>
+              <button id="btn-pv-vent" class="fault-btn ${f.poorVentilation ? 'active' : ''}" data-pv-fault="poorVentilation" type="button">
+                <span class="fault-btn-title">4. ضعف التهوية (+20°C)</span>
+                <span class="fault-btn-sub">إزاحة V_oc يساراً</span>
+              </button>
             </div>
-            <button id="btn-fault-clear" class="btn sm" type="button">إعادة الوضع السليم (إلغاء جميع أعطال الـ PV)</button>
+            ${
+              shadeOn
+                ? `<div class="fault-sub-panel">
+                    <div class="field-label"><span>تحديد نمط التظليل (أو انقر أي خلية 3D)</span><span class="num">${pvEval.actual.shadedCount} خلية</span></div>
+                    <div class="btn-row">
+                      <button class="btn sm ${f.shadingPreset === 'single_cell' ? 'active' : ''}" data-shade-preset="single_cell" type="button">خلية مفردة</button>
+                      <button class="btn sm ${f.shadingPreset === 'substring_1' ? 'active' : ''}" data-shade-preset="substring_1" type="button">سلسلة 1</button>
+                      <button class="btn sm ${f.shadingPreset === 'substring_2' ? 'active' : ''}" data-shade-preset="substring_2" type="button">سلسلة 2</button>
+                      <button class="btn sm ${f.shadingPreset === 'row_shade' ? 'active' : ''}" data-shade-preset="row_shade" type="button">صف سفلي</button>
+                      <button class="btn sm" data-shade-preset="none" type="button">إزالة الظل</button>
+                    </div>
+                  </div>`
+                : ''
+            }
+            ${anyFault ? `<button id="btn-fault-clear" class="btn sm" type="button">↺ إلغاء جميع الأعطال واستعادة الوضع القياسي</button>` : ''}
           </div>
 
           <div id="fault-diagnostics-list" class="card-block"></div>
-
-          <div class="card-block">
-            <div class="card-block-title">التأثير الفوري على منحنى I–V و P–V (لاحظ القمّتين و V_oc!)</div>
-            <canvas id="chart-fault-pv-ivpv" class="chart-canvas" style="height:205px"></canvas>
-          </div>
         </div>
       `;
       return;
     }
 
-    // Default: Flat Plate Faults (100% preserved!)
+    // Flat Plate Faults — Clean Progressive Disclosure!
     const f = state.faults;
+    const anyFault = f.pumpFail || f.uConfig || f.dust || f.blockedTube;
     sheetEl.innerHTML = `
       <div class="sheet-head">
-        <span class="sheet-title">محاكي الأعطال والتشخيص الذكي</span>
+        <span class="sheet-title">أعطال المجمّع المسطّح (FPC)</span>
         <div class="btn-row">
+          <button class="btn sm primary" data-action="open-charts" type="button">📊 المخططات</button>
           <button class="btn sm" data-action="toggle-compact" type="button">${compactLabel}</button>
           <button class="btn sm" data-action="close-sheet" type="button">إغلاق ×</button>
         </div>
@@ -552,78 +576,227 @@ export function renderSectionSheet(sheetEl, state, computed) {
       <div class="sheet-body">
         <div class="card-block">
           <div style="display:flex;justify-content:space-between;align-items:center">
-            <span class="card-block-title">مؤشر صحة المجمّع</span>
+            <span class="card-block-title">1. مؤشر صحة المجمّع</span>
             <span id="fault-health-val" class="num" style="font-weight:700;font-size:1.05rem">${twin.health}%</span>
           </div>
           <div class="health-meter">
             <div id="fault-health-bar" class="health-fill" style="width:${twin.health}%;background:${twin.health > 75 ? '#22c55e' : twin.health > 40 ? '#f59e0b' : '#ef4444'}"></div>
           </div>
           <div class="summary-grid">
-            <div class="stat-mini">
-              <span class="stat-mini-label">الأداء المثالي (مرجع)</span>
-              <span id="twin-ideal-val" class="stat-mini-val num">${Math.round(twin.ideal.qUseful)} W (${(twin.ideal.efficiency * 100).toFixed(0)}%)</span>
-            </div>
-            <div class="stat-mini">
-              <span class="stat-mini-label">الهدر الحراري الحالي</span>
-              <span id="twin-loss-val" class="stat-mini-val num" style="color:#fca5a5">-${Math.round(twin.deltaQu)} W</span>
-            </div>
+            <div class="stat-mini"><span class="stat-mini-label">الأداء المرجعي القياسي</span><span id="twin-ideal-val" class="stat-mini-val num">${Math.round(twin.ideal.qUseful)} W</span></div>
+            <div class="stat-mini"><span class="stat-mini-label">الهدر الحراري الحالي</span><span id="twin-loss-val" class="stat-mini-val num" style="color:#fca5a5">-${Math.round(twin.deltaQu)} W</span></div>
           </div>
-        </div>
-
-        <div class="fault-grid">
-          <button id="btn-fault-pump" class="fault-btn ${f.pumpFail ? 'active' : ''}" data-fault="pumpFail" type="button">
-            <span class="fault-btn-title">1. توقف المضخة / غليان</span>
-            <span class="fault-btn-sub">ركود حراري وبخار >120°C</span>
-          </button>
-          <button id="btn-fault-u" class="fault-btn ${f.uConfig ? 'active' : ''}" data-fault="uConfig" type="button">
-            <span class="fault-btn-title">2. توصيل U بدل Z</span>
-            <span class="fault-btn-sub">تحوّل المخرج + بقعة سخونة</span>
-          </button>
-          <button id="btn-fault-dust" class="fault-btn ${f.dust ? 'active' : ''}" data-fault="dust" type="button">
-            <span class="fault-btn-title">3. تراكم الغبار</span>
-            <span class="fault-btn-sub">حجب ضوئي على الزجاج</span>
-          </button>
-          <button id="btn-fault-block" class="fault-btn ${f.blockedTube ? 'active' : ''}" data-fault="blockedTube" type="button">
-            <span class="fault-btn-title">4. انسداد أنبوب نحاسي</span>
-            <span class="fault-btn-sub">خط حراري ساخن بالأنبوب</span>
-          </button>
         </div>
 
         <div class="card-block">
-          <div class="field-group">
-            <label class="field-label" for="slider-dust-level">
-              <span>شدة الغبار على الزجاج</span>
-              <span id="val-dust-level" class="num">${Math.round(f.dustLevel * 100)}%</span>
-            </label>
-            <input id="slider-dust-level" type="range" min="15" max="85" step="5" value="${Math.round(f.dustLevel * 100)}" />
+          <div class="card-block-title">2. اختر العطل (خياراته الفرعية تظهر عند التفعيل فقط)</div>
+          <div class="fault-grid">
+            <button id="btn-fault-pump" class="fault-btn ${f.pumpFail ? 'active' : ''}" data-fault="pumpFail" type="button">
+              <span class="fault-btn-title">1. توقف المضخة / غليان</span>
+              <span class="fault-btn-sub">ركود حراري وبخار >120°C</span>
+            </button>
+            <button id="btn-fault-u" class="fault-btn ${f.uConfig ? 'active' : ''}" data-fault="uConfig" type="button">
+              <span class="fault-btn-title">2. توصيل U بدل Z</span>
+              <span class="fault-btn-sub">عدم توازن التدفق</span>
+            </button>
+            <button id="btn-fault-dust" class="fault-btn ${f.dust ? 'active' : ''}" data-fault="dust" type="button">
+              <span class="fault-btn-title">3. تراكم الغبار</span>
+              <span class="fault-btn-sub">حجب بصري على الزجاج</span>
+            </button>
+            <button id="btn-fault-block" class="fault-btn ${f.blockedTube ? 'active' : ''}" data-fault="blockedTube" type="button">
+              <span class="fault-btn-title">4. انسداد أنبوب نحاسي</span>
+              <span class="fault-btn-sub">خط سخونة موضعي بالأنبوب</span>
+            </button>
           </div>
-          <div class="field-group">
-            <div class="field-label">
-              <span>اختر رقم الأنبوب المسدود مباشرةً</span>
-              <span class="num">${f.blockedTube ? `أنبوب #${f.blockedIndex + 1} مسدود` : 'غير مفعّل'}</span>
-            </div>
-            <div class="tube-btn-grid" role="group" aria-label="اختيار رقم الأنبوب المسدود من 1 إلى 8">
-              ${[0, 1, 2, 3, 4, 5, 6, 7]
-                .map(
-                  (idx) => `
-                <button
-                  id="btn-tube-${idx + 1}"
-                  class="tube-num-btn ${f.blockedTube && f.blockedIndex === idx ? 'active' : ''}"
-                  data-block-idx="${idx}"
-                  type="button"
-                >${idx + 1}</button>`
-                )
-                .join('')}
-            </div>
-          </div>
-          <button id="btn-fault-clear" class="btn sm" type="button">إعادة الوضع السليم (إلغاء جميع الأعطال)</button>
+          ${
+            f.dust
+              ? `<div class="fault-sub-panel">
+                  <label class="field-label" for="slider-dust-level">
+                    <span>شدة طبقة الغبار على الزجاج</span>
+                    <span id="val-dust-level" class="num">${Math.round(f.dustLevel * 100)}%</span>
+                  </label>
+                  <input id="slider-dust-level" type="range" min="15" max="85" step="5" value="${Math.round(f.dustLevel * 100)}" />
+                </div>`
+              : ''
+          }
+          ${
+            f.blockedTube
+              ? `<div class="fault-sub-panel">
+                  <div class="field-label">
+                    <span>اختر رقم الأنبوب المسدود (1 إلى 8)</span>
+                    <span class="num">الأنبوب #${f.blockedIndex + 1}</span>
+                  </div>
+                  <div class="tube-btn-grid" role="group" aria-label="اختيار رقم الأنبوب المسدود من 1 إلى 8">
+                    ${[0, 1, 2, 3, 4, 5, 6, 7]
+                      .map(
+                        (idx) => `<button id="btn-tube-${idx + 1}" class="tube-num-btn ${f.blockedIndex === idx ? 'active' : ''}" data-block-idx="${idx}" type="button">${idx + 1}</button>`
+                      )
+                      .join('')}
+                  </div>
+                </div>`
+              : ''
+          }
+          ${anyFault ? `<button id="btn-fault-clear" class="btn sm" type="button">↺ إلغاء جميع الأعطال واستعادة الوضع القياسي</button>` : ''}
         </div>
 
         <div id="fault-diagnostics-list" class="card-block"></div>
+      </div>
+    `;
+    return;
+  }
+
+  if (view === 'sizing') {
+    const sz = sizingRes;
+    const sCfg = state.sizing;
+    let demandSliderHtml = '';
+    if (sys === 'pv') {
+      demandSliderHtml = `
+        <div class="field-group">
+          <label class="field-label" for="slider-sz-demand"><span>الاستهلاك الكهربائي اليومي المطلوب</span><span id="val-sz-demand" class="num">${sCfg.pvDemandKwh} kWh/day</span></label>
+          <input id="slider-sz-demand" type="range" min="5" max="200" step="1" value="${sCfg.pvDemandKwh}" />
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="slider-sz-autonomy"><span>أيام التخزين بالبطاريات (0 = ربط شبكي On-Grid)</span><span id="val-sz-autonomy" class="num">${sCfg.autonomyDays.toFixed(1)} يوم</span></label>
+          <input id="slider-sz-autonomy" type="range" min="0" max="3" step="0.5" value="${sCfg.autonomyDays}" />
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="slider-sz-tariff"><span>تعرفة الكهرباء ($/kWh)</span><span id="val-sz-tariff" class="num">$${sCfg.tariffUsd.toFixed(2)}</span></label>
+          <input id="slider-sz-tariff" type="range" min="0.05" max="0.45" step="0.01" value="${sCfg.tariffUsd}" />
+        </div>
+      `;
+    } else if (sys === 'concentrator') {
+      demandSliderHtml = `
+        <div class="field-group">
+          <label class="field-label" for="slider-sz-demand"><span>الحمل الحراري الصناعي المطلوب (6 ساعات/يوم)</span><span id="val-sz-demand" class="num">${sCfg.ptcLoadKw} kW_th</span></label>
+          <input id="slider-sz-demand" type="range" min="10" max="300" step="5" value="${sCfg.ptcLoadKw}" />
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="slider-sz-fuel"><span>سعر الوقود الصناعي المكافئ ($/لتر ديزل)</span><span id="val-sz-fuel" class="num">$${sCfg.fuelPriceUsd.toFixed(2)}</span></label>
+          <input id="slider-sz-fuel" type="range" min="0.40" max="2.20" step="0.05" value="${sCfg.fuelPriceUsd}" />
+        </div>
+      `;
+    } else {
+      demandSliderHtml = `
+        <div class="field-group">
+          <label class="field-label" for="slider-sz-demand"><span>الاستهلاك اليومي للمياه الساخنة (عند 55°C)</span><span id="val-sz-demand" class="num">${sCfg.fpcLiters} L/day</span></label>
+          <input id="slider-sz-demand" type="range" min="100" max="5000" step="50" value="${sCfg.fpcLiters}" />
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="slider-sz-tariff"><span>تعرفة الكهرباء البديلة ($/kWh)</span><span id="val-sz-tariff" class="num">$${sCfg.tariffUsd.toFixed(2)}</span></label>
+          <input id="slider-sz-tariff" type="range" min="0.05" max="0.45" step="0.01" value="${sCfg.tariffUsd}" />
+        </div>
+      `;
+    }
+
+    sheetEl.innerHTML = `
+      <div class="sheet-head">
+        <span class="sheet-title">التحجيم الهندسي والجدوى الاقتصادية (ROI & Row Pitch)</span>
+        <div class="btn-row">
+          <button class="btn sm" data-action="toggle-compact" type="button">${compactLabel}</button>
+          <button class="btn sm" data-action="close-sheet" type="button">إغلاق ×</button>
+        </div>
+      </div>
+      <div class="sheet-body">
+        <div class="card-block">
+          <div class="card-block-title">1. مدخلات المشروع (محسوبة على إحداثيات GPS: ${state.lat.toFixed(1)}°)</div>
+          ${demandSliderHtml}
+        </div>
+
+        <div class="summary-grid" id="sizing-kpi-grid">
+          <div class="stat-mini"><span class="stat-mini-label">${sz.primaryLabel}</span><span id="sz-count" class="stat-mini-val num" style="color:var(--copper-bright)">${sz.primaryCount} وحدة</span></div>
+          <div class="stat-mini"><span class="stat-mini-label">${sz.capacityLabel}</span><span id="sz-cap" class="stat-mini-val num">${sz.capacityText}</span></div>
+          <div class="stat-mini"><span class="stat-mini-label">${sz.storageLabel}</span><span id="sz-store" class="stat-mini-val num">${sz.storageText}</span></div>
+          <div class="stat-mini"><span class="stat-mini-label">المساحة المطلوبة / الإنتاج السنوي</span><span id="sz-area" class="stat-mini-val num">${Math.round(sz.areaM2)} m² | ${sz.annualMwh.toFixed(1)} MWh/yr</span></div>
+          <div class="stat-mini"><span class="stat-mini-label">التوفير السنوي / الاسترداد (Payback)</span><span id="sz-roi" class="stat-mini-val num" style="color:#4ade80">$${Math.round(sz.annualSavingsUsd).toLocaleString('en-US')}/yr | ${sz.paybackYears.toFixed(1)} سنة</span></div>
+          <div class="stat-mini"><span class="stat-mini-label">خفض انبعاثات الكربون (CO₂)</span><span id="sz-co2" class="stat-mini-val num">${sz.co2TonsYr.toFixed(2)} طن/سنة</span></div>
+        </div>
 
         <div class="card-block">
-          <div class="card-block-title">تأثير العطل على منحنى ASHRAE 93</div>
-          <canvas id="chart-fault-ashrae" class="chart-canvas"></canvas>
+          <div class="card-block-title">2. المسافة الآمنة بين الصفوف لمنع التظليل الشتوي (Winter Solstice Row Pitch)</div>
+          <canvas id="chart-row-pitch" class="chart-canvas" style="height:175px"></canvas>
+          <div id="sz-pitch-summary" style="font-size:0.75rem;color:var(--ink-secondary)">
+            المسافة الآمنة بين الصفين <strong class="num" style="color:var(--copper-bright)">${sz.rowPitch.pitchM.toFixed(2)} m</strong>
+            (ممر خالٍ <span class="num">${sz.rowPitch.shadowClearance.toFixed(2)} m</span> | نسبة التغطية GCR <span class="num">${sz.rowPitch.gcrPct.toFixed(0)}%</span> عند ارتفاع شمس الانقلاب الشتوي <span class="num">${sz.rowPitch.alphaWinterDeg.toFixed(1)}°</span>).
+          </div>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  if (view === 'audit') {
+    const au = auditRes;
+    const statusColor = au.status === 'ok' ? '#22c55e' : au.status === 'warn' ? '#f59e0b' : '#ef4444';
+    const logs = state.audit.logs || [];
+    sheetEl.innerHTML = `
+      <div class="sheet-head">
+        <span class="sheet-title">تدقيق القياسات الميدانية (IEC 61724 + Excel CSV)</span>
+        <div class="btn-row">
+          <button class="btn sm" data-action="toggle-compact" type="button">${compactLabel}</button>
+          <button class="btn sm" data-action="close-sheet" type="button">إغلاق ×</button>
+        </div>
+      </div>
+      <div class="sheet-body">
+        <div class="card-block">
+          <div class="card-block-title">1. إدخال القياس الفعلي من الموقع للمطابقة مع النموذج الفيزيائي</div>
+          <div class="summary-grid">
+            <div class="field-group">
+              <label class="field-label" for="input-audit-irr"><span>الإشعاع المقاس بالموقع (W/m²)</span></label>
+              <input id="input-audit-irr" class="text-input num" type="number" min="50" max="1500" step="10" value="${Math.round(state.audit.measuredIrr)}" />
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="input-audit-out"><span>القدرة المقاسة فعلياً (W)</span></label>
+              <input id="input-audit-out" class="text-input num" type="number" min="0" max="10000" step="5" value="${Math.round(state.audit.measuredOut)}" />
+            </div>
+          </div>
+          <div class="btn-row">
+            <button id="btn-audit-log" class="btn sm primary" type="button">+ تسجيل القراءة في سجل التدقيق</button>
+            <button id="btn-audit-sample-fault" class="btn sm" type="button">تجربة قراءة منخفضة (-24%)</button>
+            <button id="btn-audit-sample-ok" class="btn sm" type="button">قراءة مطابقة (96%)</button>
+          </div>
+        </div>
+
+        <div class="card-block" style="border-right:3px solid ${statusColor}">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <span style="font-weight:700;font-size:0.86rem;color:${statusColor}">${au.verdictTitle}</span>
+            <span id="audit-pr-val" class="num" style="font-weight:700;font-size:1.1rem;color:${statusColor}">PR ${au.prPct.toFixed(1)}%</span>
+          </div>
+          <div style="font-size:0.75rem;color:var(--ink-secondary)">${au.verdictAction}</div>
+          <div class="summary-grid">
+            <div class="stat-mini"><span class="stat-mini-label">الخرج النظري المتوقع</span><span id="audit-exp-val" class="stat-mini-val num">${Math.round(au.expected)} W</span></div>
+            <div class="stat-mini"><span class="stat-mini-label">الانحراف عن النموذج / RMSE</span><span id="audit-dev-val" class="stat-mini-val num">${au.deviationPct >= 0 ? '+' : ''}${au.deviationPct.toFixed(1)}% | ${au.rmse.toFixed(1)} W</span></div>
+          </div>
+        </div>
+
+        <div class="card-block">
+          <div class="card-block-title">2. تحليل خسارة التوجيه الحالي مقابل المثالي لموقع GPS</div>
+          <div style="font-size:0.76rem;color:var(--ink-secondary)">
+            زاوية التركيب الحالية (<span class="num">${state.tiltDeg.toFixed(1)}° / ${Math.round(state.azimuthDeg)}°</span>) مقابل المثالية (<span class="num">${Math.round(opt.tilt)}° / ${Math.round(opt.azimuth)}°</span>):
+            <strong class="num" style="color:${orientLossPct > 5 ? '#f59e0b' : '#4ade80'}">خسارة توجيه ${orientLossPct.toFixed(1)}%</strong>
+          </div>
+        </div>
+
+        <div class="card-block">
+          <div class="card-block-title">3. تصدير البيانات الهندسية إلى Excel (CSV)</div>
+          <div class="btn-row">
+            <button id="btn-export-24h-csv" class="btn sm primary" type="button">⬇ تصدير جدول 24 ساعة (Excel CSV)</button>
+            <button id="btn-export-audit-csv" class="btn sm" type="button" ${logs.length === 0 ? 'disabled' : ''}>⬇ تصدير سجل التدقيق (${logs.length})</button>
+            ${logs.length > 0 ? `<button id="btn-audit-clear" class="btn sm" type="button">مسح السجل</button>` : ''}
+          </div>
+          ${
+            logs.length > 0
+              ? `<div style="overflow-x:auto;margin-top:6px"><table style="width:100%;border-collapse:collapse;font-size:0.72rem;text-align:right">
+                  <thead><tr style="border-bottom:1px solid var(--border-subtle);color:var(--copper-bright)"><th>الوقت</th><th>النظام</th><th>المقاس</th><th>النظري</th><th>PR%</th></tr></thead>
+                  <tbody>${logs
+                    .slice(-6)
+                    .reverse()
+                    .map(
+                      (r) => `<tr style="border-bottom:1px solid var(--border-hairline)"><td class="num">${r.time}</td><td>${r.system}</td><td class="num">${Math.round(r.measured)} W</td><td class="num">${Math.round(r.expected)} W</td><td class="num" style="color:${r.prPct >= 85 ? '#4ade80' : r.prPct >= 70 ? '#f59e0b' : '#fca5a5'}">${r.prPct.toFixed(1)}%</td></tr>`
+                    )
+                    .join('')}</tbody>
+                </table></div>`
+              : `<div style="font-size:0.73rem;color:var(--ink-muted)">لم تُسجَّل قراءات ميدانية بعد — اضغط «+ تسجيل القراءة» لبناء سجل التدقيق وحساب RMSE.</div>`
+          }
         </div>
       </div>
     `;
@@ -644,17 +817,17 @@ export function renderSectionSheet(sheetEl, state, computed) {
       </div>
       <div class="sheet-body">
         <div class="card-block">
-          <div class="card-block-title">اختبر الفرق الفيزيائي مباشرة أمام الدكتور (الغيوم والرياح)</div>
+          <div class="card-block-title">محاكاة ظروف التشغيل الميدانية (الغيوم والرياح)</div>
           <div class="field-group">
             <label class="field-label" for="slider-cmp-cloud">
-              <span>نسبة الغيوم (تقتل الإشعاع المباشر DNI للمركّز!)</span>
+              <span>نسبة الغيوم (تؤثر بشدة على الإشعاع المباشر DNI للمركّز)</span>
               <span id="val-cmp-cloud" class="num">${cloudPct}%</span>
             </label>
             <input id="slider-cmp-cloud" type="range" min="0" max="80" step="5" value="${cloudPct}" />
           </div>
           <div class="field-group">
             <label class="field-label" for="slider-cmp-wind">
-              <span>سرعة الرياح (تضرّ المسطّح وتُبرّد فتزيد كفاءة PV!)</span>
+              <span>سرعة الرياح (تزيد فقد المسطّح وتُبرّد خلايا PV)</span>
               <span id="val-cmp-wind" class="num">${windVal.toFixed(1)} m/s</span>
             </label>
             <input id="slider-cmp-wind" type="range" min="0.5" max="14" step="0.5" value="${windVal}" />
@@ -678,48 +851,13 @@ export function renderSectionSheet(sheetEl, state, computed) {
               </tr>
             </thead>
             <tbody id="compare-table-body">
-              <tr style="border-bottom:1px solid var(--border-hairline)">
-                <td style="padding:6px 4px;color:var(--ink-secondary)">نوع الطاقة</td>
-                <td style="padding:6px 4px">حرارية منخفضة</td>
-                <td style="padding:6px 4px">حرارية عالية</td>
-                <td style="padding:6px 4px;color:#4ade80">كهربائية (AC)</td>
-              </tr>
-              <tr style="border-bottom:1px solid var(--border-hairline)">
-                <td style="padding:6px 4px;color:var(--ink-secondary)">القدرة اللحظية</td>
-                <td class="num" style="padding:6px 4px">${Math.round(cm.fpc.powerW)} W</td>
-                <td class="num" style="padding:6px 4px">${Math.round(cm.ptc.powerW)} W</td>
-                <td class="num" style="padding:6px 4px">${Math.round(cm.pv.powerW)} W</td>
-              </tr>
-              <tr style="border-bottom:1px solid var(--border-hairline)">
-                <td style="padding:6px 4px;color:var(--ink-secondary)">الإنتاج لكل م²</td>
-                <td class="num" style="padding:6px 4px">${Math.round(cm.fpc.powerPerM2)} W/m²</td>
-                <td class="num" style="padding:6px 4px">${Math.round(cm.ptc.powerPerM2)} W/m²</td>
-                <td class="num" style="padding:6px 4px">${Math.round(cm.pv.powerPerM2)} W/m²</td>
-              </tr>
-              <tr style="border-bottom:1px solid var(--border-hairline)">
-                <td style="padding:6px 4px;color:var(--ink-secondary)">الكفاءة η</td>
-                <td class="num" style="padding:6px 4px">${cm.fpc.etaPct.toFixed(1)}%</td>
-                <td class="num" style="padding:6px 4px">${cm.ptc.etaPct.toFixed(1)}%</td>
-                <td class="num" style="padding:6px 4px">${cm.pv.etaPct.toFixed(1)}%</td>
-              </tr>
-              <tr style="border-bottom:1px solid var(--border-hairline)">
-                <td style="padding:6px 4px;color:var(--ink-secondary)">حرارة التشغيل</td>
-                <td class="num" style="padding:6px 4px">${cm.fpc.tempC.toFixed(1)}°C</td>
-                <td class="num" style="padding:6px 4px">${cm.ptc.tempC.toFixed(0)}°C</td>
-                <td class="num" style="padding:6px 4px">${cm.pv.tempC.toFixed(1)}°C</td>
-              </tr>
-              <tr style="border-bottom:1px solid var(--border-hairline)">
-                <td style="padding:6px 4px;color:var(--ink-secondary)">الإشعاع المستخدم</td>
-                <td style="padding:6px 4px">مباشر + مشتّت</td>
-                <td style="padding:6px 4px;color:#fbbf24">مباشر فقط (DNI)</td>
-                <td style="padding:6px 4px">مباشر + مشتّت</td>
-              </tr>
-              <tr>
-                <td style="padding:6px 4px;color:var(--ink-secondary)">تأثير الرياح</td>
-                <td style="padding:6px 4px;color:#fca5a5">سلبي (تزيد U_t)</td>
-                <td style="padding:6px 4px">ضئيل (مع التفريغ)</td>
-                <td style="padding:6px 4px;color:#4ade80">إيجابي (تبريد!)</td>
-              </tr>
+              <tr style="border-bottom:1px solid var(--border-hairline)"><td style="padding:6px 4px;color:var(--ink-secondary)">نوع الطاقة</td><td style="padding:6px 4px">حرارية منخفضة</td><td style="padding:6px 4px">حرارية عالية</td><td style="padding:6px 4px;color:#4ade80">كهربائية (AC)</td></tr>
+              <tr style="border-bottom:1px solid var(--border-hairline)"><td style="padding:6px 4px;color:var(--ink-secondary)">القدرة اللحظية</td><td class="num" style="padding:6px 4px">${Math.round(cm.fpc.powerW)} W</td><td class="num" style="padding:6px 4px">${Math.round(cm.ptc.powerW)} W</td><td class="num" style="padding:6px 4px">${Math.round(cm.pv.powerW)} W</td></tr>
+              <tr style="border-bottom:1px solid var(--border-hairline)"><td style="padding:6px 4px;color:var(--ink-secondary)">الإنتاج لكل م²</td><td class="num" style="padding:6px 4px">${Math.round(cm.fpc.powerPerM2)} W/m²</td><td class="num" style="padding:6px 4px">${Math.round(cm.ptc.powerPerM2)} W/m²</td><td class="num" style="padding:6px 4px">${Math.round(cm.pv.powerPerM2)} W/m²</td></tr>
+              <tr style="border-bottom:1px solid var(--border-hairline)"><td style="padding:6px 4px;color:var(--ink-secondary)">الكفاءة η</td><td class="num" style="padding:6px 4px">${cm.fpc.etaPct.toFixed(1)}%</td><td class="num" style="padding:6px 4px">${cm.ptc.etaPct.toFixed(1)}%</td><td class="num" style="padding:6px 4px">${cm.pv.etaPct.toFixed(1)}%</td></tr>
+              <tr style="border-bottom:1px solid var(--border-hairline)"><td style="padding:6px 4px;color:var(--ink-secondary)">حرارة التشغيل</td><td class="num" style="padding:6px 4px">${cm.fpc.tempC.toFixed(1)}°C</td><td class="num" style="padding:6px 4px">${cm.ptc.tempC.toFixed(0)}°C</td><td class="num" style="padding:6px 4px">${cm.pv.tempC.toFixed(1)}°C</td></tr>
+              <tr style="border-bottom:1px solid var(--border-hairline)"><td style="padding:6px 4px;color:var(--ink-secondary)">الإشعاع المستخدم</td><td style="padding:6px 4px">مباشر + مشتّت</td><td style="padding:6px 4px;color:#fbbf24">مباشر فقط (DNI)</td><td style="padding:6px 4px">مباشر + مشتّت</td></tr>
+              <tr><td style="padding:6px 4px;color:var(--ink-secondary)">تأثير الرياح</td><td style="padding:6px 4px;color:#fca5a5">سلبي (تزيد U_t)</td><td style="padding:6px 4px">ضئيل (مع التفريغ)</td><td style="padding:6px 4px;color:#4ade80">إيجابي (تبريد!)</td></tr>
             </tbody>
           </table>
         </div>
@@ -733,7 +871,7 @@ export function renderSectionSheet(sheetEl, state, computed) {
   if (view === 'ar') {
     sheetEl.innerHTML = `
       <div class="sheet-head">
-        <span class="sheet-title">مكتشف الشمس بالواقع المعزّز (WebAR)</span>
+        <span class="sheet-title">مسح الموقع بالواقع المعزّز (WebAR)</span>
         <button class="btn sm" data-action="close-sheet" type="button">رجوع للعرض 3D</button>
       </div>
       <div class="sheet-body">
@@ -745,13 +883,13 @@ export function renderSectionSheet(sheetEl, state, computed) {
         <div class="card-block">
           <div class="field-group">
             <label class="field-label" for="slider-ar-calib">
-              <span>معايرة الشمال يدوياً (لتعويض حديد القاعة)</span>
+              <span>معايرة الانحراف المغناطيسي للشمال</span>
               <span id="val-ar-calib" class="num">${state.arCalibOffset}°</span>
             </label>
             <input id="slider-ar-calib" type="range" min="-45" max="45" step="1" value="${state.arCalibOffset}" />
           </div>
           <div class="btn-row">
-            <button id="btn-ar-apply-opt" class="btn sm primary" type="button">ضبط المجسّم 3D على الزاوية المثالية (${Math.round(opt.tilt)}° / ${Math.round(opt.azimuth)}°)</button>
+            <button id="btn-ar-apply-opt" class="btn sm primary" type="button">تطبيق الزاوية المثالية على المجسّم (${Math.round(opt.tilt)}° / ${Math.round(opt.azimuth)}°)</button>
           </div>
         </div>
       </div>
@@ -798,7 +936,7 @@ export function renderSectionSheet(sheetEl, state, computed) {
             <input id="slider-tamb" type="range" min="0" max="50" step="1" value="${p.tAmb}" />
           </div>
           <div class="field-group">
-            <label class="field-label" for="slider-pv-wind"><span>سرعة الرياح (تبريد السيليكون يرفع V<sub>oc</sub>!)</span><span id="val-pv-wind" class="num">${p.windMs.toFixed(1)} m/s</span></label>
+            <label class="field-label" for="slider-pv-wind"><span>سرعة الرياح (تبريد السيليكون)</span><span id="val-pv-wind" class="num">${p.windMs.toFixed(1)} m/s</span></label>
             <input id="slider-pv-wind" type="range" min="0.5" max="14" step="0.5" value="${p.windMs}" />
           </div>
           <div class="field-group">
@@ -850,8 +988,9 @@ export function renderSectionSheet(sheetEl, state, computed) {
 
     sheetEl.innerHTML = `
       <div class="sheet-head">
-        <span class="sheet-title">ضبط الموقع (GPS) والمعادلات الهندسية</span>
+        <span class="sheet-title">إعدادات الموقع (GPS) والمعادلات الهندسية</span>
         <div class="btn-row">
+          <button class="btn sm primary" data-action="open-charts" type="button">📊 المخططات</button>
           <button class="btn sm" data-action="toggle-compact" type="button">${compactLabel}</button>
           <button class="btn sm" data-action="close-sheet" type="button">إغلاق ×</button>
         </div>
@@ -893,20 +1032,21 @@ export function renderSectionSheet(sheetEl, state, computed) {
   if (view === 'report') {
     sheetEl.innerHTML = `
       <div class="sheet-head">
-        <span class="sheet-title">التقرير المعملي الجاهز للطباعة / PDF</span>
+        <span class="sheet-title">التقرير الهندسي التنفيذي (PDF / Excel CSV)</span>
         <div class="btn-row">
+          <button id="btn-report-csv" class="btn sm" type="button">⬇ Excel CSV</button>
           <button id="btn-print-report" class="btn sm primary" type="button">طباعة / حفظ PDF</button>
           <button class="btn sm" data-action="close-sheet" type="button">إغلاق ×</button>
         </div>
       </div>
       <div class="sheet-body">
         <div class="card-block no-print">
-          <div class="card-block-title">تخصيص اختياري للترويسة (يُخفى عند الطباعة إن تُرك فارغاً)</div>
+          <div class="card-block-title">بيانات ترويسة التقرير الاختيارية (تُخفى عند الطباعة إن تُركت فارغة)</div>
           <div class="summary-grid">
-            <input id="input-rep-researcher" class="text-input" type="text" placeholder="اسم الباحث / الطالب (اختياري)" value="${state.reportMeta.researcher}" />
-            <input id="input-rep-title" class="text-input" type="text" placeholder="عنوان التجربة (اختياري)" value="${state.reportMeta.title}" />
+            <input id="input-rep-researcher" class="text-input" type="text" placeholder="اسم المهندس / المشغّل (اختياري)" value="${state.reportMeta.researcher}" />
+            <input id="input-rep-title" class="text-input" type="text" placeholder="اسم المشروع / الموقع (اختياري)" value="${state.reportMeta.title}" />
           </div>
-          <input id="input-rep-notes" class="text-input" type="text" placeholder="ملاحظات مخبرية إضافية (اختياري)" value="${state.reportMeta.notes}" />
+          <input id="input-rep-notes" class="text-input" type="text" placeholder="ملاحظات هندسية أو تشغيلية إضافية (اختياري)" value="${state.reportMeta.notes}" />
         </div>
         <div id="report-preview-mount"></div>
       </div>

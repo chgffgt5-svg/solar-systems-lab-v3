@@ -15,27 +15,32 @@ export function createInitialState() {
   const defaultLon = 30.0;
   return {
     activeSystem: 'flatplate', // 'flatplate' | 'concentrator' | 'pv'
-    activeView: 'monitor', // 'monitor' | 'sunpath' | 'faults' | 'compare' | 'ar' | 'params' | 'report'
+    activeView: 'monitor', // 'monitor' | 'faults' | 'ar' | 'sizing' | 'audit' | 'sunpath' | 'compare' | 'params' | 'report'
     drawerOpen: false,
     secretOpen: false,
     secretPopupVisible: false,
-    secretMode: 'run_and_explain', // 'run_and_explain' | 'explain_only'
+    secretMode: 'run_and_explain',
     secretActiveKey: null,
     liveLabOpen: false,
     panelCompact: false,
+
+    // On-Demand Full-Size Charts Modal + Smart Prompt
+    chartsModalOpen: false,
+    chartsPromptVisible: false,
+    chartsPromptText: '',
 
     // Shared Location & Time (location-agnostic defaults)
     lat: defaultLat,
     lon: defaultLon,
     tzOffset: 2,
-    gpsStatus: 'manual', // 'manual' | 'detecting' | 'locked' | 'error'
+    gpsStatus: 'manual',
     gpsLabel: 'وضع يدوي عام (30.0°N)',
     dayOfYear: 172,
     civilHour: 12.2,
     playing24h: false,
     playSpeed: 4,
 
-    // Orientation (Flat Plate & PV tilt/azimuth; PTC uses automatic single-axis tracking + trackingErrorDeg)
+    // Orientation
     tiltDeg: annualOptimalTilt(defaultLat),
     azimuthDeg: equatorAzimuth(defaultLat),
     freeCompass: false,
@@ -45,21 +50,39 @@ export function createInitialState() {
     glassOpacity: 0.22,
     flirEnabled: false,
     flirSplit: 0.52,
-    activePopover: null, // 'explode' | null
+    activePopover: null,
 
-    // System 1: Flat Plate Thermal & Hydraulic Parameters + Faults
+    // System 1: Flat Plate
     params: { ...DEFAULT_COLLECTOR_PARAMS },
     faults: { ...DEFAULT_FAULTS },
 
-    // System 2: Parabolic Trough Concentrator (PTC) Parameters + Faults
+    // System 2: Parabolic Trough Concentrator (PTC)
     ptcParams: { ...DEFAULT_PTC_PARAMS },
     ptcFaults: { ...DEFAULT_PTC_FAULTS },
 
-    // System 3: 60-Cell Photovoltaic (PV) Parameters + Faults
+    // System 3: 60-Cell PV System
     pvParams: { ...DEFAULT_PV_PARAMS },
     pvFaults: { ...DEFAULT_PV_FAULTS, shadedCells: [] },
 
-    // Shared Live Lab Phone-as-Sensor State
+    // Enterprise Sizing & ROI Inputs
+    sizing: {
+      pvDemandKwh: 24,
+      ptcLoadKw: 35,
+      fpcLiters: 400,
+      tariffUsd: 0.14,
+      fuelPriceUsd: 0.95,
+      autonomyDays: 1.0
+    },
+
+    // Field Measurement Audit (IEC 61724) State
+    audit: {
+      measuredIrr: 880,
+      measuredOut: 0, // Auto-seeded cleanly when opened
+      measuredInitialized: false,
+      logs: []
+    },
+
+    // Shared Field Sensors State
     liveLab: {
       tiltActive: false,
       tiltLocked: false,
@@ -67,7 +90,7 @@ export function createInitialState() {
       tiltStatus: 'متوقف',
       camActive: false,
       camCalibrated: false,
-      camState: 'ambient', // 'dark' | 'ambient' | 'flash'
+      camState: 'ambient',
       camStatus: 'متوقف',
       irradiance: 850,
       micActive: false,
@@ -78,7 +101,7 @@ export function createInitialState() {
     // WebAR
     arCalibOffset: 0,
 
-    // Optional Report Metadata (auto-hidden on print if left blank)
+    // Optional Report Metadata (commercial enterprise terms)
     reportMeta: {
       researcher: '',
       title: '',
@@ -109,6 +132,7 @@ export class AppStore {
     if (this.state.activeSystem === systemId) return;
     this.state.activeSystem = systemId;
     this.state.activePopover = null;
+    this.state.audit.measuredInitialized = false;
     this.notify('system');
   }
 

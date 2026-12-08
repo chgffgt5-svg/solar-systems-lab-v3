@@ -825,3 +825,124 @@ input[type='range']::-moz-range-thumb {
   opacity: 1;
   transform: translate(50%, 0);
 }
+
+/* Categorized Drawer Section Headers */
+.drawer-group-title {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--copper-bright);
+  padding: 8px 6px 2px;
+  letter-spacing: 0.01em;
+  border-top: 1px solid var(--border-hairline);
+  margin-top: 4px;
+}
+
+.drawer-group-title:first-child {
+  border-top: none;
+  margin-top: 0;
+  padding-top: 2px;
+}
+
+/* Progressive Nested Sub-Control Card (Only shown when its parent fault is active) */
+.fault-sub-panel {
+  border: 1px solid rgba(217, 130, 69, 0.36);
+  background: rgba(217, 130, 69, 0.07);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Smart On-Demand Charts Prompt Pill (Slides up smoothly after any parameter/fault/playback change) */
+.charts-prompt-bar {
+  position: fixed;
+  bottom: calc(92px + var(--safe-bottom));
+  left: 50%;
+  transform: translate(-50%, 16px);
+  z-index: 65;
+  background: rgba(13, 19, 28, 0.96);
+  border: 1px solid var(--copper);
+  border-radius: var(--radius-pill);
+  padding: 7px 10px 7px 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.62);
+  backdrop-filter: blur(18px);
+  max-width: calc(100vw - 20px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 220ms ease, transform 220ms ease;
+}
+
+.charts-prompt-bar.open {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate(-50%, 0);
+}
+
+.charts-prompt-text {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Full-Size On-Demand Analytics & Charts Pop-Up Modal */
+.charts-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  background: rgba(5, 8, 13, 0.72);
+  backdrop-filter: blur(6px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 220ms ease;
+}
+
+.charts-modal-backdrop.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.charts-modal {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -48%) scale(0.97);
+  width: min(880px, calc(100vw - 20px));
+  max-height: calc(100dvh - 36px);
+  z-index: 72;
+  background: rgba(13, 18, 26, 0.98);
+  border: 1px solid var(--border-copper);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.75);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 220ms ease, transform 220ms ease;
+}
+
+.charts-modal.open {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate(-50%, -50%) scale(1);
+}
+
+.charts-modal-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 780px) {
+  .charts-modal-grid {
+    grid-template-columns: 1fr;
+  }
+}
+

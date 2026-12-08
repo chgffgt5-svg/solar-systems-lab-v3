@@ -149,7 +149,7 @@ export function renderLabReport(containerEl, { state, irr, twin, daily, sunEvent
       <p style="margin:4px 0 10px;font-size:0.8rem">${diagText}</p>
 
       <div class="${hasNotes ? '' : 'is-empty-optional'}" style="margin-bottom:10px;padding:8px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:6px">
-        <strong>ملاحظات مخبرية:</strong> ${escapeHtml(meta.notes)}
+        <strong>ملاحظات هندسية وتشغيلية:</strong> ${escapeHtml(meta.notes)}
       </div>
 
       <h3>4. المنحنيات البيانية القياسية</h3>
