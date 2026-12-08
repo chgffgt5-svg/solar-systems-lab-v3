@@ -1,9 +1,9 @@
 {
-  "name": "لوحة المجمّع الشمسي 3D — مجمّع حراري سطحي",
-  "short_name": "المجمّع الشمسي 3D",
-  "description": "لوحة مراقبة ومحاكاة ثلاثية الأبعاد لمجمّع حراري سطحي مع مختبر حي وكاميرا حرارية وواقع معزّز",
-  "start_url": "/solar-collector-3d-twin/",
-  "scope": "/solar-collector-3d-twin/",
+  "name": "منصة أنظمة الطاقة الشمسية 3D — مسطّح، مركّز، كهروضوئي",
+  "short_name": "الطاقة الشمسية 3D",
+  "description": "لوحة مراقبة ومحاكاة ثلاثية الأبعاد للمجمّع المسطّح والمركّز القطع المكافئ والنظام الكهروضوئي",
+  "start_url": "/solar-systems-lab-v3/",
+  "scope": "/solar-systems-lab-v3/",
   "display": "standalone",
   "orientation": "any",
   "dir": "rtl",
@@ -12,7 +12,7 @@
   "theme_color": "#0B0F14",
   "icons": [
     {
-      "src": "/solar-collector-3d-twin/icon.svg",
+      "src": "/solar-systems-lab-v3/icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"

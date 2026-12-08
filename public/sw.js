@@ -1,5 +1,5 @@
-const CACHE_NAME = 'solar-twin-v6';
-const BASE = '/solar-collector-3d-twin/';
+const CACHE_NAME = 'solar-suite-v1';
+const BASE = '/solar-systems-lab-v3/';
 const CORE_ASSETS = [
   BASE,
   `${BASE}index.html`,

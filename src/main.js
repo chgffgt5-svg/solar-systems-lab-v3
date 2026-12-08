@@ -61,7 +61,7 @@ import {
 // Register Offline PWA Service Worker scoped to Vite BASE_URL
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   window.addEventListener('load', () => {
-    const base = import.meta.env.BASE_URL || '/solar-collector-3d-twin/';
+    const base = import.meta.env.BASE_URL || '/solar-systems-lab-v3/';
     navigator.serviceWorker.register(`${base}sw.js`, { scope: base }).catch(() => {});
   });
 }
