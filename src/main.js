@@ -822,7 +822,7 @@ function updateActiveViewDynamics(computed) {
     document.getElementById('kpi-temp').textContent = sd.heatmap.safPct.toFixed(1);
     document.getElementById('kpi-power').textContent = elecPct > 0 ? `-${elecPct}` : '0';
     document.getElementById('kpi-eff').textContent = Math.round(sd.instant.gcrPct);
-    document.getElementById('kpi-irr').textContent = Math.round(sd.benefit.totalValueUsd).toLocaleString();
+    document.getElementById('kpi-irr').textContent = Math.round(sd.benefit.totalBenefitUsdYr || 0).toLocaleString('en-US');
     document.getElementById('kpi-card-temp').classList.toggle('alert', sd.heatmap.safPct < 80 || elecPct >= 20);
   } else if (sys === 'concentrator') {
     const a = ptcEval.actual;

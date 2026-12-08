@@ -244,14 +244,14 @@ export class ShadingStudioMesh {
       const sinR = Math.sin(rotY);
       const lx = wx * cosR - wz * sinR;
       const lz = wx * sinR + wz * cosR;
-      const halfW = 1.52;
-      const halfD = pitchScene + L * 0.54;
+      const halfW = 1.44;
+      const halfD = pitchScene + L * 0.48;
       const edgeDist = Math.min(
         Math.abs(lx) > 0.02 ? halfW / Math.abs(lx) : 9,
         Math.abs(lz) > 0.02 ? halfD / Math.abs(lz) : 9
       );
-      const minClearance = edgeDist + dScene * 0.52 + 0.28;
-      const distScene = clamp(minClearance + Math.max(0, obs.dist - 2.0) * 0.065, minClearance, 3.65);
+      const minClearance = edgeDist + dScene * 0.5 + 0.14;
+      const distScene = clamp(minClearance + Math.max(0, obs.dist - 2.0) * 0.04, minClearance, 3.25);
 
       // ENU -> Three.js World: x = E = dist*sin(az), z = -N = -dist*cos(az)
       this.obstacleMesh.position.set(wx * distScene, hScene * 0.5, wz * distScene);

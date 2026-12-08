@@ -231,11 +231,14 @@ export class CollectorScene {
 
     if (this.shadingMode) {
       // Architectural elevated 3/4 rooftop view showcasing all 3 rows, shadows & optional obstacle
-      const dist = aspect < 0.72 ? 8.8 : this.height < 480 ? 6.6 : 6.4;
-      const y = aspect < 0.72 ? 5.6 : 4.2;
+      const dist = aspect < 0.72 ? 9.8 : this.height < 480 ? 7.6 : 7.8;
+      const y = aspect < 0.72 ? 6.2 : 5.0;
       const viewAz = degToRad(azimuthDeg) + degToRad(42);
-      this.camera.position.set(Math.sin(viewAz) * dist, y, -Math.cos(viewAz) * dist);
-      this.controls.target.set(0, 0.35, 0);
+      const shift = aspect > 1.25 ? 0.9 : 0; // shift target toward camera-right so rooftop + obstacle sit left of desktop sheet
+      const rx = -Math.cos(viewAz) * shift;
+      const rz = -Math.sin(viewAz) * shift;
+      this.camera.position.set(Math.sin(viewAz) * dist + rx, y, -Math.cos(viewAz) * dist + rz);
+      this.controls.target.set(rx, 0.35, rz);
       this.controls.update();
       return;
     }
