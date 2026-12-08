@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { FlashlightAnalyzer } from '../src/sensors/cameraFlash.js';
 import { WindSignalProcessor } from '../src/sensors/micWind.js';
 import { computePhoneSurfaceTilt } from '../src/sensors/orientation.js';
+import { requestDeviceGPS } from '../src/sensors/gps.js';
 
 function makeFrame(width, height, bgLuma, hotspotRadius = 0, hotspotLuma = 255) {
   const buf = new Uint8ClampedArray(width * height * 4);
@@ -97,5 +98,15 @@ describe('Hardware Sensor Signal Processors', () => {
     expect(computePhoneSurfaceTilt(0, 45, 0)).toBeCloseTo(45, 1);
     expect(computePhoneSurfaceTilt(30, 30, 0)).toBeGreaterThan(40);
     expect(computePhoneSurfaceTilt(0, 35, 90)).toBeCloseTo(35, 1);
+  });
+
+  it('falls back seamlessly to network geolocation when native GPS times out indoors or on laptops', async () => {
+    const res = await requestDeviceGPS({
+      nativeFn: () => Promise.reject({ code: 3, message: 'timeout' }),
+      networkFn: async () => ({ lat: 32.88, lon: 13.19, tzOffset: 2, accuracy: 5000, source: 'network' })
+    });
+    expect(res.source).toBe('network');
+    expect(res.lat).toBeCloseTo(32.88, 2);
+    expect(res.lon).toBeCloseTo(13.19, 2);
   });
 });

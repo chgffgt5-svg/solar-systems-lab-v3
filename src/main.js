@@ -757,12 +757,18 @@ function applyLocation(lat, lon, tzOffset, fromGps = false) {
 
 async function triggerGPS() {
   store.state.gpsStatus = 'detecting';
-  showToast('جارٍ التقاط موقع الجهاز عبر GPS...');
+  showToast('جارٍ تحديد الموقع تلقائياً (GPS / الشبكة)...');
   try {
     const pos = await requestDeviceGPS();
     applyLocation(pos.lat, pos.lon, pos.tzOffset, true);
     if (store.state.activeView !== 'monitor') rebuildActiveSheet();
-    showToast(`تم تحديد الموقع (${pos.lat.toFixed(2)}°, ${pos.lon.toFixed(2)}°) وتوجيه المجمّع تلقائياً`);
+    const srcText =
+      pos.source === 'gps'
+        ? 'عبر GPS الجهاز'
+        : pos.source === 'network'
+        ? 'عبر الشبكة (لضعف إشارة GPS داخلياً)'
+        : 'من آخر موقع محفوظ';
+    showToast(`✓ تم تحديد الموقع ${srcText} (${pos.lat.toFixed(2)}°, ${pos.lon.toFixed(2)}°)`);
   } catch (err) {
     store.state.gpsStatus = 'error';
     showToast(err.message);

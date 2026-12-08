@@ -1,4 +1,4 @@
-const CACHE_NAME = 'solar-twin-v4';
+const CACHE_NAME = 'solar-twin-v5';
 const BASE = '/solar-collector-3d-twin/';
 const CORE_ASSETS = [
   BASE,
