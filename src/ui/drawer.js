@@ -26,6 +26,12 @@ export const DRAWER_GROUPS = [
     groupTitle: '2. التصميم والقياس الهندسي (للشركات)',
     items: [
       {
+        id: 'shading',
+        title: 'استوديو التظليل والتخطيط (Shading Studio)',
+        sub: 'صفوف 3D، مسح الظلال، مصفوفة 12×24، وتبريد المباني',
+        icon: '◩'
+      },
+      {
         id: 'sizing',
         title: 'التحجيم والجدوى والمسافة الآمنة',
         sub: 'عدد الألواح/المرايا + Row Pitch الشتوي + ROI وCO₂',

@@ -1,11 +1,10 @@
-# Implementation Tasks — Enterprise 3-in-1 Solar Engineering Suite (v4)
+# Implementation Tasks — Shading Studio & Planning Engine (v5)
 
-- [x] **T0:** Create safe git tag `v3-suite-baseline-backup` on both private `origin` and `v3`.
+- [x] **T0:** Push safe backup tag `v4-enterprise-backup` to `origin` and `v3`.
 - [x] **T1:** Update `.specify/spec.md` and `.specify/tasks.md`.
-- [ ] **T2:** Create `src/physics/engineeringTools.js` (PV/PTC/FPC Sizing & ROI, Winter Solstice Row-Pitch geometry, Tilt/Azimuth Loss, IEC 61724 PR Audit & RMSE, UTF-8 BOM Excel CSV generator) + `drawRowPitchSchematic()` in `src/charts/charts.js`.
-- [ ] **T3:** Refactor UI wording across `panels.js`, `drawer.js`, `report.js`, `main.js` to 100% commercial/industrial engineering terminology (zero academic terms outside `secretGuide.js`).
-- [ ] **T4:** Implement 3-Pillar Categorized Drawer (`drawer.js`), clean 3-tab Top Bar + `📊 المخططات` button, Progressive Disclosure Faults panel, Smart Charts Prompt (`#charts-prompt-bar`), and Full-Size On-Demand Charts Modal (`#charts-modal`) in `panels.js`, `layout.css`, `components.css`, `main.js`, and `secretGuide.js`.
-- [ ] **T5:** Wire new `sizing` and `audit` views + real `.csv` file download + bump PWA cache (`solar-suite-v2`).
-- [ ] **T6:** Add `tests/engineeringTools.test.js`, run full `npm test` + `npm run build` + terminology audit (`rg`).
-- [ ] **T7:** Run live browser interactive QA on Desktop (`1280×800`) and Mobile (`390×844`) verifying Sizing/Row-Pitch diagram, Field Audit PR%, Progressive Faults, Smart Charts Prompt -> Charts Modal, and 0 console errors.
-- [ ] **T8:** Commit, push to `v3` & `origin`, wait for GitHub Actions deploy, verify live `https://chgffgt5-svg.github.io/solar-systems-lab-v3/` (`HTTP 200`) and old link (`HTTP 404`), and deliver Evidence Report.
+- [x] **T2:** Build `src/physics/shadingStudio.js` (exact Solar Profile Angle inter-row shading, Portrait vs Landscape vs Half-Cut electrical loss, Winter 9–15h Safe Pitch, Auto-Optimize Pitch sweep, 3D Obstacle ray-box intersection, 12×24 Heatmap + Horizon Skyline, 4-Season Audit, and 3 Dual-Use Shade Benefit models).
+- [x] **T3:** Build lightweight 60fps `src/scene/ShadingStudioMesh.js` (3-row 3D array with Portrait⇄Landscape rotation, real-time amber/red shaded-strip highlight, cool blue under-roof thermal zone, toggleable 3D obstacle) + dynamic shadow frustum expansion in `SunDome.js` & `CollectorScene.js`.
+- [x] **T4:** Add 3 high-DPI scientific charts in `src/charts/shadingCharts.js`: `drawAnnualHeatmap12x24()`, `drawHorizonObstructionChart()`, and `drawGcrTradeoffChart()`.
+- [x] **T5:** Wire `shading` studio into `store.js`, `drawer.js`, `panels.js` (4th top tab `◩ التظليل` + 3 clean sub-tabs + Auto-Scan & Pause-on-Shadow intervention card + 4-Season Audit cards + Charts Modal support), `secretGuide.js`, `main.js`, and bump `sw.js` (`solar-suite-v3`).
+- [x] **T6:** Add `tests/shadingStudio.test.js`, run full `npm test` + `npm run build` + commercial terminology audit.
+- [ ] **T7:** Commit, push to `v3` & `origin`, wait for GitHub Actions deploy, and verify live on `https://chgffgt5-svg.github.io/solar-systems-lab-v3/` (Desktop & Mobile) with browser QA and visual inspection.

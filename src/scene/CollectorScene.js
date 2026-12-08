@@ -4,6 +4,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { CollectorMesh, ABSORBER_W, ABSORBER_L, PIVOT_Y } from './CollectorMesh.js';
 import { ConcentratorMesh } from './ConcentratorMesh.js';
 import { PvMesh } from './PvMesh.js';
+import { ShadingStudioMesh } from './ShadingStudioMesh.js';
 import { CollectorEffects } from './Effects.js';
 import { SunDome } from './SunDome.js';
 import { degToRad, clamp } from '../physics/solar.js';
@@ -13,6 +14,7 @@ export class CollectorScene {
     this.container = containerEl;
     this.onProbeSample = onProbeSample;
     this.activeSystem = 'flatplate'; // 'flatplate' | 'concentrator' | 'pv'
+    this.shadingMode = false;
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
@@ -59,7 +61,7 @@ export class CollectorScene {
     this.controls.maxPolarAngle = Math.PI * 0.49;
     this.controls.target.set(0, PIVOT_Y, 0);
 
-    // Pre-mount all 3 physical 3D rigs for instantaneous 0ms switching
+    // Pre-mount all 3 physical 3D rigs + lightweight Shading Studio rig for 0ms switching
     this.collectorMesh = new CollectorMesh();
     this.scene.add(this.collectorMesh.root);
 
@@ -70,6 +72,10 @@ export class CollectorScene {
     this.pvMesh = new PvMesh();
     this.pvMesh.root.visible = false;
     this.scene.add(this.pvMesh.root);
+
+    this.shadingMesh = new ShadingStudioMesh();
+    this.shadingMesh.root.visible = false;
+    this.scene.add(this.shadingMesh.root);
 
     this.effects = new CollectorEffects(this.collectorMesh);
     this.sunDome = new SunDome(this.scene);
@@ -86,12 +92,34 @@ export class CollectorScene {
     this.resetCameraToFront(180);
   }
 
+  _syncRigVisibility() {
+    this.collectorMesh.root.visible = !this.shadingMode && this.activeSystem === 'flatplate';
+    this.concentratorMesh.root.visible = !this.shadingMode && this.activeSystem === 'concentrator';
+    this.pvMesh.root.visible = !this.shadingMode && this.activeSystem === 'pv';
+    this.shadingMesh.root.visible = this.shadingMode;
+    const targetExtent = this.shadingMode ? 5.2 : 2.6;
+    if (this.sunDome._shadowExtent !== targetExtent) {
+      this.sunDome._shadowExtent = targetExtent;
+      const cam = this.sunDome.sunLight.shadow.camera;
+      cam.left = -targetExtent;
+      cam.right = targetExtent;
+      cam.top = targetExtent;
+      cam.bottom = -targetExtent;
+      cam.updateProjectionMatrix();
+    }
+  }
+
   setActiveSystem(systemId) {
-    if (this.activeSystem === systemId) return;
+    if (this.activeSystem === systemId && !this.shadingMode) return;
     this.activeSystem = systemId;
-    this.collectorMesh.root.visible = systemId === 'flatplate';
-    this.concentratorMesh.root.visible = systemId === 'concentrator';
-    this.pvMesh.root.visible = systemId === 'pv';
+    this._syncRigVisibility();
+    this.clearProbe();
+  }
+
+  setShadingMode(enabled) {
+    if (this.shadingMode === enabled) return;
+    this.shadingMode = !!enabled;
+    this._syncRigVisibility();
     this.clearProbe();
   }
 
@@ -201,6 +229,17 @@ export class CollectorScene {
   resetCameraToFront(azimuthDeg = 180) {
     const aspect = this.width / Math.max(1, this.height);
 
+    if (this.shadingMode) {
+      // Architectural elevated 3/4 rooftop view showcasing all 3 rows, shadows & optional obstacle
+      const dist = aspect < 0.72 ? 8.8 : this.height < 480 ? 6.6 : 6.4;
+      const y = aspect < 0.72 ? 5.6 : 4.2;
+      const viewAz = degToRad(azimuthDeg) + degToRad(42);
+      this.camera.position.set(Math.sin(viewAz) * dist, y, -Math.cos(viewAz) * dist);
+      this.controls.target.set(0, 0.35, 0);
+      this.controls.update();
+      return;
+    }
+
     if (this.activeSystem === 'concentrator') {
       // Classic 3/4 view showcasing parabolic mirror curvature, focal tube, and reflected golden rays
       const dist = aspect < 0.72 ? 4.85 : this.height < 480 ? 3.7 : 3.55;
@@ -252,6 +291,9 @@ export class CollectorScene {
   renderFrame(state) {
     const {
       activeSystem = 'flatplate',
+      shadingMode = false,
+      shadingCfg = null,
+      instantShading = null,
       dt,
       elapsed,
       lat,
@@ -280,6 +322,9 @@ export class CollectorScene {
       thermalDirty = true
     } = state;
 
+    if (this.shadingMode !== shadingMode) {
+      this.setShadingMode(shadingMode);
+    }
     if (this.activeSystem !== activeSystem) {
       this.setActiveSystem(activeSystem);
     }
@@ -288,7 +333,15 @@ export class CollectorScene {
     const vpW = this.width * dpr;
     const vpH = this.height * dpr;
 
-    if (activeSystem === 'flatplate') {
+    if (shadingMode && shadingCfg) {
+      this.shadingMesh.updateFromStudio({
+        tiltDeg,
+        azimuthDeg,
+        cfg: shadingCfg,
+        instantShading,
+        baseSystem: activeSystem
+      });
+    } else if (activeSystem === 'flatplate') {
       this.collectorMesh.setOrientation(tiltDeg, azimuthDeg);
       this.collectorMesh.updateFromSimulation({
         solver,

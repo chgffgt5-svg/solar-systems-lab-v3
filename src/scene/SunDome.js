@@ -145,6 +145,7 @@ export class SunDome {
     this.sunLight.shadow.camera.near = 0.5;
     this.sunLight.shadow.camera.far = 14;
     const d = 2.6;
+    this._shadowExtent = d;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;

@@ -35,6 +35,14 @@ import {
   buildHourlyScheduleCsv,
   buildAuditLogCsv
 } from './physics/engineeringTools.js';
+import {
+  evaluateInstantShading,
+  computeWinterWindowSafePitch,
+  computeAnnualHeatmap12x24,
+  computePitchOptimizationCurve,
+  computeFourSeasonAudit,
+  computePositiveShadeBenefit
+} from './physics/shadingStudio.js';
 
 import { CollectorScene } from './scene/CollectorScene.js';
 import { requestDeviceGPS, inferTimezoneFromLon } from './sensors/gps.js';
@@ -52,6 +60,11 @@ import {
   drawRowPitchSchematic
 } from './charts/charts.js';
 import { drawPvIvPvChart } from './charts/pvCurves.js';
+import {
+  drawAnnualHeatmap12x24,
+  drawHorizonObstructionChart,
+  drawGcrTradeoffChart
+} from './charts/shadingCharts.js';
 import { ScadaOscilloscope } from './charts/scada.js';
 import { renderEnergySankey } from './charts/sankey.js';
 
@@ -149,6 +162,17 @@ function trigger24hCsvDownload() {
 function drawActiveChartsModal(computed) {
   const s = store.state;
   if (!s.chartsModalOpen) return;
+
+  if (s.activeView === 'shading' && computed.shadingData) {
+    const cHm = document.getElementById('modal-sh-heatmap');
+    const cHz = document.getElementById('modal-sh-horizon');
+    const cTr = document.getElementById('modal-sh-tradeoff');
+    if (cHm) drawAnnualHeatmap12x24(cHm, computed.shadingData.heatmap, s.dayOfYear, s.civilHour);
+    if (cHz) drawHorizonObstructionChart(cHz, { lat: s.lat, lon: s.lon, tzOffset: s.tzOffset, cfg: s.shading });
+    if (cTr) drawGcrTradeoffChart(cTr, computed.shadingData.optCurve, s.shading.pitchM);
+    return;
+  }
+
   const sys = s.activeSystem;
 
   const cDaily = document.getElementById('modal-chart-daily');
@@ -532,9 +556,60 @@ function computeSnapshot(includeDaily = false) {
   });
   const orientLossPct = irrOpt.gtTotal > 20 ? clamp(((irrOpt.gtTotal - irrCur.gtTotal) / irrOpt.gtTotal) * 100, 0, 85) : 0;
 
+  let shadingData = null;
+  if (s.activeView === 'shading' || includeDaily) {
+    shadingData = getShadingData(s);
+  }
+
   return {
     irr, twin, ptcEval, pvEval, compareMetrics, sunEvents, daily, ptcDaily, pvDaily,
-    sizingRes, auditRes, orientLossPct, effectiveGT
+    sizingRes, auditRes, orientLossPct, shadingData, effectiveGT
+  };
+}
+
+let cachedShadingAnnualKey = '';
+let cachedShadingAnnual = null;
+
+function getShadingData(s) {
+  const sh = s.shading;
+  const instant = evaluateInstantShading({
+    lat: s.lat, lon: s.lon, tzOffset: s.tzOffset, dayOfYear: s.dayOfYear, civilHour: s.civilHour,
+    tiltDeg: s.tiltDeg, azimuthDeg: s.azimuthDeg, cfg: sh
+  });
+
+  const annualKey = [
+    s.lat.toFixed(2), s.lon.toFixed(2), s.tzOffset, s.tiltDeg.toFixed(1), Math.round(s.azimuthDeg),
+    sh.pitchM.toFixed(2), sh.orientationMode, sh.obstacleType, sh.obstacleHeightM.toFixed(1),
+    sh.obstacleDistM.toFixed(1), Math.round(sh.obstacleAzDeg)
+  ].join('|');
+
+  if (annualKey !== cachedShadingAnnualKey || !cachedShadingAnnual) {
+    cachedShadingAnnualKey = annualKey;
+    const heatmap = computeAnnualHeatmap12x24({
+      lat: s.lat, lon: s.lon, tzOffset: s.tzOffset, tiltDeg: s.tiltDeg, azimuthDeg: s.azimuthDeg, cfg: sh
+    });
+    const safePitchWinter = computeWinterWindowSafePitch({
+      lat: s.lat, lon: s.lon, tzOffset: s.tzOffset, tiltDeg: s.tiltDeg, azimuthDeg: s.azimuthDeg, orientationMode: sh.orientationMode
+    });
+    const optCurve = computePitchOptimizationCurve({
+      lat: s.lat, lon: s.lon, tzOffset: s.tzOffset, tiltDeg: s.tiltDeg, azimuthDeg: s.azimuthDeg, cfg: sh
+    });
+    const fourSeasons = computeFourSeasonAudit({
+      lat: s.lat, lon: s.lon, tzOffset: s.tzOffset, tiltDeg: s.tiltDeg, azimuthDeg: s.azimuthDeg, cfg: sh
+    });
+    cachedShadingAnnual = { heatmap, safePitchWinter, optCurve, fourSeasons };
+  }
+
+  const benefit = computePositiveShadeBenefit({
+    lat: s.lat,
+    cfg: sh,
+    safPct: cachedShadingAnnual.heatmap.safPct
+  });
+
+  return {
+    instant,
+    ...cachedShadingAnnual,
+    benefit
   };
 }
 
@@ -555,7 +630,8 @@ function syncSplitViewport(reframe = false) {
     s.activeView === 'params' ||
     s.activeView === 'compare' ||
     s.activeView === 'sizing' ||
-    s.activeView === 'audit';
+    s.activeView === 'audit' ||
+    s.activeView === 'shading';
   const hasDesktopSheet = s.activeView !== 'monitor';
   const isWideSheet =
     s.activeView === 'report' ||
@@ -570,7 +646,7 @@ function syncSplitViewport(reframe = false) {
   appEl.classList.toggle('split-desktop-livelab', s.liveLabOpen && s.activeView === 'monitor');
   appEl.classList.toggle('panel-compact', s.panelCompact);
 
-  const key = `${s.activeSystem}_${mobileSplit}_${hasDesktopSheet}_${isWideSheet}_${s.liveLabOpen}_${s.panelCompact}`;
+  const key = `${s.activeSystem}_${s.activeView === 'shading'}_${mobileSplit}_${hasDesktopSheet}_${isWideSheet}_${s.liveLabOpen}_${s.panelCompact}`;
   if (reframe || key !== lastSplitKey) {
     lastSplitKey = key;
     window.setTimeout(() => scene3D.resetCameraToFront(store.state.azimuthDeg), 280);
@@ -615,12 +691,15 @@ const SYSTEM_META = {
 
 function syncHeaderAndLanding() {
   const s = store.state;
+  const isShading = s.activeView === 'shading';
   const meta = SYSTEM_META[s.activeSystem] || SYSTEM_META.flatplate;
 
   const hemi = s.lat >= 0 ? 'N' : 'S';
   document.getElementById('gps-label').textContent = `${Math.abs(s.lat).toFixed(1)}°${hemi}`;
   document.getElementById('gps-dot').classList.toggle('live', s.gpsStatus === 'locked');
-  document.getElementById('brand-subtitle').textContent = meta.subtitle;
+  document.getElementById('brand-subtitle').textContent = isShading
+    ? 'استوديو التظليل والتخطيط الهندسي (Shading Studio)'
+    : meta.subtitle;
 
   const dockPill = document.getElementById('dock-status-pill');
   if (dockPill) dockPill.textContent = meta.dockHint;
@@ -628,8 +707,9 @@ function syncHeaderAndLanding() {
   if (windLbl) windLbl.textContent = meta.windLabel;
 
   document.querySelectorAll('#system-switcher .sys-tab[data-sys]').forEach((b) => {
-    b.classList.toggle('active', b.dataset.sys === s.activeSystem);
+    b.classList.toggle('active', !isShading && b.dataset.sys === s.activeSystem);
   });
+  document.getElementById('btn-sys-shading')?.classList.toggle('active', isShading);
   document.getElementById('btn-open-charts-modal')?.classList.toggle('active', s.chartsModalOpen);
 
   const ids = ['temp', 'power', 'eff', 'irr'];
@@ -855,6 +935,23 @@ function updateActiveViewDynamics(computed) {
           .join('');
       }
     }
+  } else if (s.activeView === 'shading' && !s.panelCompact && computed.shadingData) {
+    const sh = s.shading;
+    const sd = computed.shadingData;
+    const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    setTxt('val-sh-hour', formatHoursToClock(s.civilHour));
+    const hrSl = document.getElementById('slider-sh-hour');
+    if (hrSl && document.activeElement !== hrSl) hrSl.value = s.civilHour;
+    setTxt('sh-pitch-kpi', `${sh.pitchM.toFixed(2)}m | ${sd.safePitchWinter.toFixed(2)}m`);
+    setTxt('sh-gcr-kpi', `${sd.instant.gcrPct.toFixed(0)}%`);
+    setTxt('sh-saf-kpi', `${sd.heatmap.safPct.toFixed(1)}%`);
+    setTxt('sh-elec-kpi', `-${Math.round(sd.instant.arrayElecLoss * 100)}%`);
+    setTxt('sh-saf-val', `${sd.heatmap.safPct.toFixed(1)}%`);
+    setTxt('sh-loss-val', `-${sd.heatmap.annualShadingLossPct.toFixed(1)}% | ${sd.heatmap.shadedHoursYr}h`);
+    setTxt('sh-ben-gen', `${Math.round(sd.benefit.solarGenKwhYr).toLocaleString('en-US')} kWh/yr`);
+    setTxt('sh-ben-p1', sd.benefit.primaryMetricVal);
+    setTxt('sh-ben-p2', sd.benefit.secondaryMetricVal);
+    setTxt('sh-ben-roi', `$${Math.round(sd.benefit.totalBenefitUsdYr).toLocaleString('en-US')}/yr | ${sd.benefit.co2TonsYr.toFixed(1)} t`);
   } else if (s.activeView === 'sizing' && !s.panelCompact) {
     const cPitch = document.getElementById('chart-row-pitch');
     if (cPitch) drawRowPitchSchematic(cPitch, sizingRes.rowPitch);
@@ -1087,7 +1184,143 @@ function bindSheetEvents() {
     b.addEventListener('click', openChartsModal)
   );
 
-  if (s.activeView === 'sunpath') {
+  if (s.activeView === 'shading') {
+    const sh = s.shading;
+    sectionSheetEl.querySelectorAll('[data-sh-tab]').forEach((b) =>
+      b.addEventListener('click', () => {
+        sh.subTab = b.dataset.shTab;
+        rebuildActiveSheet();
+      })
+    );
+    sectionSheetEl.querySelector('#slider-sh-pitch')?.addEventListener('input', (e) => {
+      sh.pitchM = Number(e.target.value);
+      sh.scanPausedAlert = null;
+      document.getElementById('val-sh-pitch').textContent = `${sh.pitchM.toFixed(2)} m`;
+      updateActiveViewDynamics(computeSnapshot());
+    });
+    sectionSheetEl.querySelector('#slider-sh-hour')?.addEventListener('input', (e) => {
+      s.civilHour = Number(e.target.value);
+      sh.scanningDay = false;
+      sh.scanPausedAlert = null;
+      document.getElementById('val-sh-hour').textContent = formatHoursToClock(s.civilHour);
+      updateActiveViewDynamics(computeSnapshot());
+    });
+    sectionSheetEl.querySelectorAll('[data-sh-orient]').forEach((b) =>
+      b.addEventListener('click', () => {
+        sh.orientationMode = b.dataset.shOrient;
+        sh.scanPausedAlert = null;
+        rebuildActiveSheet();
+        promptShowCharts('📊 تم تغيير توجيه الصفوف — عرض أثره على مصفوفة 12×24؟');
+      })
+    );
+    sectionSheetEl.querySelector('#btn-sh-winter')?.addEventListener('click', () => {
+      s.dayOfYear = s.lat >= 0 ? 355 : 172;
+      s.civilHour = 9.0;
+      sh.scanningDay = false;
+      sh.scanPausedAlert = null;
+      rebuildActiveSheet();
+      showToast('تم ضبط التاريخ على الانقلاب الشتوي الساعة 09:00 صباحاً');
+    });
+    sectionSheetEl.querySelector('#btn-sh-optimize')?.addEventListener('click', () => {
+      const sd = getShadingData(s);
+      if (sd.optCurve?.bestPitch) {
+        sh.pitchM = Number(sd.optCurve.bestPitch.pitchM.toFixed(2));
+        sh.scanPausedAlert = null;
+        rebuildActiveSheet();
+        showToast(`✓ تم تطبيق المسافة المثالية للعائد (${sh.pitchM.toFixed(2)}m — SAF ${sd.optCurve.bestPitch.safPct.toFixed(1)}%)`);
+        promptShowCharts('📊 تم التحسين التلقائي — عرض منحنى المقايضة GCR ومصفوفة 12×24؟');
+      }
+    });
+    sectionSheetEl.querySelector('#btn-sh-scan')?.addEventListener('click', () => {
+      if (sh.scanningDay) {
+        sh.scanningDay = false;
+        rebuildActiveSheet();
+      } else {
+        sh.scanPausedAlert = null;
+        if (s.civilHour < 7.0 || s.civilHour > 16.8) s.civilHour = 7.2;
+        sh.scanningDay = true;
+        scanIgnoreUntilHour = s.civilHour + 0.05;
+        rebuildActiveSheet();
+        showToast('🔍 جارٍ مسح ساعات اليوم — سيتوقف الكاشف تلقائياً عند أول ظل...');
+      }
+    });
+    sectionSheetEl.querySelector('#btn-sh-autofix')?.addEventListener('click', () => {
+      const sd = getShadingData(s);
+      const alert = sh.scanPausedAlert;
+      if (alert && alert.isObs && !alert.isRow) {
+        // Move obstacle further or reduce height slightly for demonstration + notify
+        sh.obstacleDistM = clamp(sh.obstacleDistM + 3.5, 2.5, 16);
+        showToast(`✓ تم إبعاد العائق إلى ${sh.obstacleDistM.toFixed(1)}m لتقليل الظل`);
+      } else {
+        sh.pitchM = Number(Math.min(5.5, sd.safePitchWinter + 0.1).toFixed(2));
+        showToast(`✓ تمت المعالجة التلقائية: توسيع المسافة إلى ${sh.pitchM.toFixed(2)}m (صفر ظل!)`);
+      }
+      sh.scanPausedAlert = null;
+      rebuildActiveSheet();
+    });
+    sectionSheetEl.querySelector('#btn-sh-resume')?.addEventListener('click', () => {
+      sh.scanPausedAlert = null;
+      s.civilHour = Math.min(17.3, s.civilHour + 0.6);
+      scanIgnoreUntilHour = s.civilHour + 0.35;
+      sh.scanningDay = true;
+      rebuildActiveSheet();
+    });
+    sectionSheetEl.querySelector('#btn-sh-4seasons')?.addEventListener('click', () => {
+      sh.showFourSeasons = !sh.showFourSeasons;
+      rebuildActiveSheet();
+    });
+    sectionSheetEl.querySelector('#btn-sh-fix-all-seasons')?.addEventListener('click', () => {
+      const sd = getShadingData(s);
+      sh.pitchM = Number(Math.min(5.5, sd.safePitchWinter + 0.12).toFixed(2));
+      sh.scanPausedAlert = null;
+      rebuildActiveSheet();
+      showToast(`✓ تم التخلص من ظلال الصفوف في الفصول الأربعة (D = ${sh.pitchM.toFixed(2)}m)`);
+    });
+
+    // Tab 2: Obstacles
+    sectionSheetEl.querySelectorAll('[data-sh-obs]').forEach((b) =>
+      b.addEventListener('click', () => {
+        sh.obstacleType = b.dataset.shObs;
+        sh.scanPausedAlert = null;
+        rebuildActiveSheet();
+        if (sh.obstacleType !== 'none') {
+          promptShowCharts('📊 تم تفعيل العائق 3D — عرض إسقاطه على مخطط الأفق و12×24؟');
+        }
+      })
+    );
+    sectionSheetEl.querySelector('#slider-sh-obsh')?.addEventListener('input', (e) => {
+      sh.obstacleHeightM = Number(e.target.value);
+      document.getElementById('val-sh-obsh').textContent = `${sh.obstacleHeightM.toFixed(1)} m`;
+      updateActiveViewDynamics(computeSnapshot());
+    });
+    sectionSheetEl.querySelector('#slider-sh-obsd')?.addEventListener('input', (e) => {
+      sh.obstacleDistM = Number(e.target.value);
+      document.getElementById('val-sh-obsd').textContent = `${sh.obstacleDistM.toFixed(1)} m`;
+      updateActiveViewDynamics(computeSnapshot());
+    });
+    sectionSheetEl.querySelector('#slider-sh-obsaz')?.addEventListener('input', (e) => {
+      sh.obstacleAzDeg = Number(e.target.value);
+      document.getElementById('val-sh-obsaz').textContent = `${Math.round(sh.obstacleAzDeg)}°`;
+      updateActiveViewDynamics(computeSnapshot());
+    });
+
+    // Tab 3: Positive Dual-Use Shade Benefits
+    sectionSheetEl.querySelectorAll('[data-sh-benefit]').forEach((b) =>
+      b.addEventListener('click', () => {
+        sh.benefitMode = b.dataset.shBenefit;
+        rebuildActiveSheet();
+      })
+    );
+    sectionSheetEl.querySelector('#slider-sh-area')?.addEventListener('input', (e) => {
+      sh.roofAreaM2 = Number(e.target.value);
+      document.getElementById('val-sh-area').textContent = `${sh.roofAreaM2} m²`;
+      updateActiveViewDynamics(computeSnapshot());
+    });
+    sectionSheetEl.querySelector('#btn-sh-insul')?.addEventListener('click', () => {
+      sh.roofInsulated = !sh.roofInsulated;
+      rebuildActiveSheet();
+    });
+  } else if (s.activeView === 'sunpath') {
     sectionSheetEl.querySelector('#slider-hour')?.addEventListener('input', (e) => {
       s.civilHour = Number(e.target.value);
       s.playing24h = false;
@@ -1499,14 +1732,18 @@ document.addEventListener(
   true
 );
 
-// Wire Clean 3-System Switcher Bar
+// Wire Clean 3-System Switcher Bar + Shading Studio Tab
 document.querySelectorAll('#system-switcher .sys-tab[data-sys]').forEach((btn) => {
   btn.addEventListener('click', () => {
     const sys = btn.dataset.sys;
-    if (store.state.activeView === 'compare') store.state.activeView = 'monitor';
+    if (store.state.activeView === 'compare' || store.state.activeView === 'shading') {
+      store.state.activeView = 'monitor';
+    }
+    store.state.shading.scanningDay = false;
     store.state.activeSystem = sys;
     store.state.activePopover = null;
     store.state.audit.measuredInitialized = false;
+    scene3D.setShadingMode(false);
     scene3D.setActiveSystem(sys);
     scene3D.resetCameraToFront(store.state.azimuthDeg);
     if (store.state.chartsModalOpen) openChartsModal();
@@ -1519,6 +1756,29 @@ document.querySelectorAll('#system-switcher .sys-tab[data-sys]').forEach((btn) =
     };
     showToast(`تم التبديل إلى: ${labels[sys]}`);
   });
+});
+
+document.getElementById('btn-sys-shading')?.addEventListener('click', () => {
+  if (store.state.activeView === 'shading') {
+    store.state.shading.scanningDay = false;
+    scene3D.setShadingMode(false);
+    store.setView('monitor');
+    scene3D.resetCameraToFront(store.state.azimuthDeg);
+  } else {
+    store.state.flirEnabled = false;
+    store.state.activePopover = null;
+    store.state.shading.scanPausedAlert = null;
+    store.state.shading.scanningDay = false;
+    // Jump cleanly to Winter Solstice 09:30 on first entry if currently at midday summer so rows & shadows are immediately meaningful!
+    if (store.state.dayOfYear === 172 && Math.abs(store.state.civilHour - 12.2) < 0.2) {
+      store.state.dayOfYear = store.state.lat >= 0 ? 355 : 172;
+      store.state.civilHour = 9.5;
+    }
+    scene3D.setShadingMode(true);
+    store.setView('shading');
+    scene3D.resetCameraToFront(store.state.azimuthDeg);
+    showToast('استوديو التظليل والتخطيط 3D — 3 صفوف تفاعلية جاهزة للتحليل');
+  }
 });
 
 // Wire Static Chrome & Landing Events
@@ -1744,6 +2004,9 @@ function toggleSecretMode() {
 }
 
 store.subscribe((_, reason) => {
+  const isSh = store.state.activeView === 'shading';
+  if (!isSh) store.state.shading.scanningDay = false;
+  scene3D.setShadingMode(isSh);
   syncHeaderAndLanding();
   syncDrawer();
   if (reason === 'view' || reason === 'system') rebuildActiveSheet();
@@ -1755,10 +2018,11 @@ syncLiveLabBadges();
 syncDrawer();
 syncSecretAssistant();
 
-// Main 60fps Render Loop with 20Hz Thermal Solver Stepping
+// Main 60fps Render Loop with 20Hz Thermal Solver Stepping & Shading Auto-Scan
 let lastTime = performance.now();
 let thermalAccum = 0;
 let uiSyncAccum = 0;
+let scanIgnoreUntilHour = 0;
 
 function tick(now) {
   requestAnimationFrame(tick);
@@ -1771,21 +2035,59 @@ function tick(now) {
     s.civilHour = (s.civilHour + dt * 0.45 * s.playSpeed) % 24;
   }
 
+  // Shading Studio Auto-Scan & Pause-on-Shadow Inspector
+  if (s.activeView === 'shading' && s.shading.scanningDay) {
+    s.civilHour += dt * 1.85;
+    if (s.civilHour >= 17.3) {
+      s.civilHour = 17.3;
+      s.shading.scanningDay = false;
+      s.shading.scanPausedAlert = null;
+      rebuildActiveSheet();
+      showToast('✓ اكتمل مسح اليوم بالكامل — لم يُرصَد أي تظليل إضافي!');
+    }
+  }
+
   const computed = computeSnapshot(false);
   const perf = computed.twin.actual;
+
+  // Check if Auto-Scan hit a shadow >= 5% -> Auto-Pause and alert engineer!
+  if (
+    s.activeView === 'shading' &&
+    s.shading.scanningDay &&
+    s.civilHour >= scanIgnoreUntilHour &&
+    computed.shadingData?.instant?.totalGeom >= 0.05
+  ) {
+    const inst = computed.shadingData.instant;
+    s.shading.scanningDay = false;
+    s.shading.scanPausedAlert = {
+      hour: s.civilHour,
+      cause: inst.cause,
+      geomPct: Math.round(inst.totalGeom * 100),
+      elecPct: Math.round(inst.arrayElecLoss * 100),
+      isRow: inst.rowGeom >= 0.05,
+      isObs: inst.obsGeom >= 0.05
+    };
+    rebuildActiveSheet();
+    showToast(`⚠ توقّف الكاشف عند ${formatHoursToClock(s.civilHour)} — ${inst.cause}`);
+  }
 
   thermalAccum += dt;
   let thermalDirty = false;
   if (thermalAccum >= 0.05) {
-    if (s.activeSystem === 'flatplate') solver.step(thermalAccum, perf, s.params, s.faults, 4);
-    else if (s.activeSystem === 'concentrator') ptcSolver.step(thermalAccum, computed.ptcEval.actual, s.ptcParams, s.ptcFaults);
-    else if (s.activeSystem === 'pv') pvSolver.step(thermalAccum, computed.pvEval.actual, s.pvParams, s.pvFaults);
+    if (s.activeView !== 'shading') {
+      if (s.activeSystem === 'flatplate') solver.step(thermalAccum, perf, s.params, s.faults, 4);
+      else if (s.activeSystem === 'concentrator') ptcSolver.step(thermalAccum, computed.ptcEval.actual, s.ptcParams, s.ptcFaults);
+      else if (s.activeSystem === 'pv') pvSolver.step(thermalAccum, computed.pvEval.actual, s.pvParams, s.pvFaults);
+    }
     thermalAccum = 0;
     thermalDirty = true;
   }
 
   const frameOut = scene3D.renderFrame({
     activeSystem: s.activeSystem,
+    shadingMode: s.activeView === 'shading',
+    shadingCfg: s.shading,
+    instantShading: computed.shadingData?.instant || null,
     dt, elapsed, lat: s.lat, lon: s.lon, tzOffset: s.tzOffset, dayOfYear: s.dayOfYear, civilHour: s.civilHour,
     tiltDeg: s.tiltDeg, azimuthDeg: s.azimuthDeg,
     solver, perf, faults: s.faults, params: s.params,

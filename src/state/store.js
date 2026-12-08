@@ -1,6 +1,7 @@
 import { DEFAULT_COLLECTOR_PARAMS, DEFAULT_FAULTS } from '../physics/collector.js';
 import { DEFAULT_PTC_PARAMS, DEFAULT_PTC_FAULTS } from '../physics/concentrator.js';
 import { DEFAULT_PV_PARAMS, DEFAULT_PV_FAULTS } from '../physics/pv.js';
+import { DEFAULT_SHADING_CONFIG } from '../physics/shadingStudio.js';
 import { annualOptimalTilt, equatorAzimuth, clamp } from '../physics/solar.js';
 
 export function getTodayDayOfYear() {
@@ -15,7 +16,7 @@ export function createInitialState() {
   const defaultLon = 30.0;
   return {
     activeSystem: 'flatplate', // 'flatplate' | 'concentrator' | 'pv'
-    activeView: 'monitor', // 'monitor' | 'faults' | 'ar' | 'sizing' | 'audit' | 'sunpath' | 'compare' | 'params' | 'report'
+    activeView: 'monitor', // 'monitor' | 'faults' | 'ar' | 'shading' | 'sizing' | 'audit' | 'sunpath' | 'compare' | 'params' | 'report'
     drawerOpen: false,
     secretOpen: false,
     secretPopupVisible: false,
@@ -64,6 +65,9 @@ export function createInitialState() {
     pvParams: { ...DEFAULT_PV_PARAMS },
     pvFaults: { ...DEFAULT_PV_FAULTS, shadedCells: [] },
 
+    // Shading Studio & Site Planning State (Obstacle OFF by default!)
+    shading: { ...DEFAULT_SHADING_CONFIG, showFourSeasons: false },
+
     // Enterprise Sizing & ROI Inputs
     sizing: {
       pvDemandKwh: 24,
@@ -77,7 +81,7 @@ export function createInitialState() {
     // Field Measurement Audit (IEC 61724) State
     audit: {
       measuredIrr: 880,
-      measuredOut: 0, // Auto-seeded cleanly when opened
+      measuredOut: 0,
       measuredInitialized: false,
       logs: []
     },

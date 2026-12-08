@@ -1,0 +1,314 @@
+import { clamp, computeSolarPosition } from '../physics/solar.js';
+import { computeObstacleHorizonProfile } from '../physics/shadingStudio.js';
+
+function prepCanvas(canvas, minH = 185) {
+  const rect = canvas.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const cssW = Math.max(300, rect.width || canvas.width || 420);
+  const cssH = Math.max(minH, rect.height || canvas.height || minH);
+  const w = Math.round(cssW * dpr);
+  const h = Math.round(cssH * dpr);
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w;
+    canvas.height = h;
+  }
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { ctx, w: cssW, h: cssH };
+}
+
+/**
+ * 1) Draws the 12-Month x 24-Hour Annual Solar Access Heatmap (PVsyst / SunEye style).
+ * Colors:
+ * - Dark navy   : Night
+ * - Emerald     : Full unobstructed sun (Access >= 92%)
+ * - Amber/Gold  : Partial shading (Access 45–92%)
+ * - Crimson Red : Heavy electrical shading loss (Access < 45%)
+ */
+export function drawAnnualHeatmap12x24(canvas, heatmapData, activeDayOfYear = 355, activeHour = 12) {
+  if (!canvas || !heatmapData) return;
+  const { ctx, w, h } = prepCanvas(canvas, 200);
+  ctx.clearRect(0, 0, w, h);
+
+  const pad = { top: 26, right: 12, bottom: 26, left: 36 };
+  const plotW = w - pad.left - pad.right;
+  const plotH = h - pad.top - pad.bottom;
+
+  const cellW = plotW / 24;
+  const cellH = plotH / 12;
+  const months = ['ينا', 'فبر', 'مار', 'أبر', 'ماي', 'يون', 'يول', 'أغس', 'سبت', 'أكت', 'نوف', 'ديس'];
+
+  for (let m = 0; m < 12; m++) {
+    for (let hr = 0; hr < 24; hr++) {
+      const c = heatmapData.matrix[m][hr];
+      const x = pad.left + hr * cellW;
+      const y = pad.top + m * cellH;
+
+      if (!c.daylight) {
+        ctx.fillStyle = '#0d1420';
+      } else if (c.access >= 0.92) {
+        ctx.fillStyle = '#15803d'; // Clean unobstructed sun
+      } else if (c.access >= 0.65) {
+        ctx.fillStyle = '#ca8a04'; // Moderate partial shade
+      } else if (c.access >= 0.35) {
+        ctx.fillStyle = '#ea580c'; // Heavy partial shade
+      } else {
+        ctx.fillStyle = '#dc2626'; // Severe shading collapse
+      }
+      ctx.fillRect(x + 0.6, y + 0.6, Math.max(1, cellW - 1.2), Math.max(1, cellH - 1.2));
+    }
+  }
+
+  // Highlight active month & hour crosshair
+  const activeMonth = clamp(Math.floor((activeDayOfYear - 1) / 30.5), 0, 11);
+  const activeHrIdx = clamp(Math.floor(activeHour), 0, 23);
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 1.6;
+  ctx.strokeRect(
+    pad.left + activeHrIdx * cellW,
+    pad.top + activeMonth * cellH,
+    cellW,
+    cellH
+  );
+
+  // Month labels
+  ctx.font = '600 9px "IBM Plex Sans Arabic", sans-serif';
+  ctx.fillStyle = '#94a3b8';
+  ctx.textAlign = 'right';
+  for (let m = 0; m < 12; m++) {
+    ctx.fillText(months[m], pad.left - 4, pad.top + (m + 0.72) * cellH);
+  }
+
+  // Hour ticks
+  ctx.font = '500 9.5px "JetBrains Mono", monospace';
+  ctx.textAlign = 'center';
+  for (const hr of [0, 6, 9, 12, 15, 18, 23]) {
+    ctx.fillText(`${String(hr).padStart(2, '0')}`, pad.left + (hr + 0.5) * cellW, h - 8);
+  }
+
+  // Legend top
+  ctx.textAlign = 'left';
+  ctx.font = '600 10px "IBM Plex Sans Arabic", sans-serif';
+  ctx.fillStyle = '#4ade80';
+  ctx.fillText('■ شمس كاملة', pad.left, 15);
+  ctx.fillStyle = '#facc15';
+  ctx.fillText('■ ظل جزئي', pad.left + 80, 15);
+  ctx.fillStyle = '#f87171';
+  ctx.fillText('■ ظل حرج', pad.left + 152, 15);
+  ctx.fillStyle = '#ebb072';
+  ctx.fillText(`SAF: ${heatmapData.safPct.toFixed(1)}%`, w - 82, 15);
+}
+
+/**
+ * 2) Draws the iconic Horizon Sun-Path & Obstacle Skyline Chart (Altitude 0..90° vs Azimuth 60°..300°).
+ * Plots June 21, Equinox, and Dec 21 solar arcs + dark silhouette of the 3D surrounding building/wall!
+ */
+export function drawHorizonObstructionChart(canvas, { lat, lon, tzOffset, cfg }) {
+  if (!canvas) return;
+  const { ctx, w, h } = prepCanvas(canvas, 195);
+  ctx.clearRect(0, 0, w, h);
+
+  const pad = { top: 24, right: 16, bottom: 26, left: 36 };
+  const plotW = w - pad.left - pad.right;
+  const plotH = h - pad.top - pad.bottom;
+
+  // Grid
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 3; i++) {
+    const y = pad.top + (plotH * i) / 3;
+    ctx.beginPath();
+    ctx.moveTo(pad.left, y);
+    ctx.lineTo(w - pad.right, y);
+    ctx.stroke();
+  }
+
+  const xOfAz = (az) => pad.left + (clamp(az, 0, 360) / 360) * plotW;
+  const yOfAlt = (alt) => pad.top + plotH * (1 - clamp(alt, 0, 90) / 90);
+
+  // Plot 3 seasonal solar paths: June 21, Equinox, Dec 21
+  const curves = [
+    { doy: 172, color: '#fbbf24', label: 'يونيو' },
+    { doy: 80, color: '#38bdf8', label: 'الاعتدال' },
+    { doy: 355, color: '#d98245', label: 'ديسمبر' }
+  ];
+
+  for (const c of curves) {
+    ctx.strokeStyle = c.color;
+    ctx.lineWidth = 1.9;
+    ctx.beginPath();
+    let started = false;
+    let prevAz = -1;
+    for (let hr = 4; hr <= 20; hr += 0.25) {
+      const sun = computeSolarPosition({ lat, lon, tzOffset, dayOfYear: c.doy, civilHour: hr });
+      if (sun.altitudeDeg <= 0.5) {
+        started = false;
+        continue;
+      }
+      if (started && Math.abs(sun.azimuthDeg - prevAz) > 90) {
+        started = false;
+      }
+      const x = xOfAz(sun.azimuthDeg);
+      const y = yOfAlt(sun.altitudeDeg);
+      if (!started) {
+        ctx.moveTo(x, y);
+        started = true;
+      } else {
+        ctx.lineTo(x, y);
+      }
+      prevAz = sun.azimuthDeg;
+    }
+    ctx.stroke();
+  }
+
+  // Project 3D Obstacle Skyline Silhouette directly on top of the sun paths!
+  const horizon = computeObstacleHorizonProfile(cfg);
+  ctx.beginPath();
+  ctx.moveTo(xOfAz(0), yOfAlt(0));
+  for (let i = 0; i <= 72; i++) {
+    ctx.lineTo(xOfAz(i * 5), yOfAlt(horizon[i]));
+  }
+  ctx.lineTo(xOfAz(360), yOfAlt(0));
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(239, 68, 68, 0.34)';
+  ctx.fill();
+  ctx.strokeStyle = '#ef4444';
+  ctx.lineWidth = 1.8;
+  ctx.stroke();
+
+  // Axes ticks
+  ctx.font = '500 9.5px "JetBrains Mono", monospace';
+  ctx.fillStyle = '#94a3b8';
+  ctx.textAlign = 'right';
+  ctx.fillText('90°', pad.left - 4, pad.top + 8);
+  ctx.fillText('45°', pad.left - 4, pad.top + plotH * 0.5);
+  ctx.fillText('0°', pad.left - 4, pad.top + plotH);
+
+  ctx.textAlign = 'center';
+  for (const [az, lbl] of [[0, '0°N'], [90, '90°E'], [180, '180°S'], [270, '270°W'], [360, '360°N']]) {
+    ctx.fillText(lbl, xOfAz(az), h - 8);
+  }
+
+  ctx.textAlign = 'left';
+  ctx.font = '600 10px "IBM Plex Sans Arabic", sans-serif';
+  ctx.fillStyle = '#fbbf24';
+  ctx.fillText('— يونيو', pad.left + 4, 15);
+  ctx.fillStyle = '#38bdf8';
+  ctx.fillText('— الاعتدال', pad.left + 58, 15);
+  ctx.fillStyle = '#d98245';
+  ctx.fillText('— ديسمبر', pad.left + 122, 15);
+  ctx.fillStyle = '#fca5a5';
+  ctx.fillText('■ ظل العائق', pad.left + 184, 15);
+}
+
+/**
+ * 3) Draws the GCR% vs Annual Shading Loss% vs Roof Productivity Trade-off Curve
+ * marking both the user's current Pitch D and the mathematical Auto-Optimal sweet spot!
+ */
+export function drawGcrTradeoffChart(canvas, optCurve, currentPitchM) {
+  if (!canvas || !optCurve?.points?.length) return;
+  const { ctx, w, h } = prepCanvas(canvas, 185);
+  ctx.clearRect(0, 0, w, h);
+
+  const pad = { top: 24, right: 34, bottom: 26, left: 38 };
+  const plotW = w - pad.left - pad.right;
+  const plotH = h - pad.top - pad.bottom;
+
+  const pts = optCurve.points;
+  const minD = pts[0].pitchM;
+  const maxD = pts[pts.length - 1].pitchM;
+
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const y = pad.top + (plotH * i) / 4;
+    ctx.beginPath();
+    ctx.moveTo(pad.left, y);
+    ctx.lineTo(w - pad.right, y);
+    ctx.stroke();
+  }
+
+  const xOf = (d) => pad.left + (clamp((d - minD) / Math.max(0.1, maxD - minD), 0, 1)) * plotW;
+  const yOfPct = (pct) => pad.top + plotH * (1 - clamp(pct / 100, 0, 1));
+
+  // Curve 1: Annual Shading Loss % (Red/Orange)
+  ctx.strokeStyle = '#ef4444';
+  ctx.lineWidth = 2.0;
+  ctx.beginPath();
+  pts.forEach((p, i) => {
+    const x = xOf(p.pitchM);
+    const y = yOfPct(p.lossPct);
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+
+  // Curve 2: GCR % (Sky Blue dashed)
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 1.6;
+  ctx.setLineDash([4, 3]);
+  ctx.beginPath();
+  pts.forEach((p, i) => {
+    const x = xOf(p.pitchM);
+    const y = yOfPct(p.gcrPct);
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Curve 3: Net Roof Productivity Index (Copper/Gold)
+  ctx.strokeStyle = '#ebb072';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  pts.forEach((p, i) => {
+    const x = xOf(p.pitchM);
+    const y = yOfPct(p.roofYieldIndex);
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+
+  // Current Pitch vertical line
+  const cx = xOf(currentPitchM);
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(cx, pad.top);
+  ctx.lineTo(cx, pad.top + plotH);
+  ctx.stroke();
+
+  // Optimal sweet spot dot
+  if (optCurve.bestPitch) {
+    const bx = xOf(optCurve.bestPitch.pitchM);
+    const by = yOfPct(optCurve.bestPitch.roofYieldIndex);
+    ctx.fillStyle = '#22c55e';
+    ctx.beginPath();
+    ctx.arc(bx, by, 5.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+  }
+
+  ctx.font = '500 9.5px "JetBrains Mono", monospace';
+  ctx.fillStyle = '#94a3b8';
+  ctx.textAlign = 'right';
+  ctx.fillText('100%', pad.left - 4, pad.top + 8);
+  ctx.fillText('50%', pad.left - 4, pad.top + plotH * 0.5);
+  ctx.fillText('0%', pad.left - 4, pad.top + plotH);
+
+  ctx.textAlign = 'center';
+  ctx.fillText(`${minD.toFixed(1)}m`, xOf(minD), h - 8);
+  ctx.fillText(`${((minD + maxD) * 0.5).toFixed(1)}m`, xOf((minD + maxD) * 0.5), h - 8);
+  ctx.fillText(`${maxD.toFixed(1)}m`, xOf(maxD), h - 8);
+
+  ctx.textAlign = 'left';
+  ctx.font = '600 9.5px "IBM Plex Sans Arabic", sans-serif';
+  ctx.fillStyle = '#ebb072';
+  ctx.fillText('— عائد السطح', pad.left + 4, 15);
+  ctx.fillStyle = '#ef4444';
+  ctx.fillText('— فقد الظل%', pad.left + 84, 15);
+  ctx.fillStyle = '#38bdf8';
+  ctx.fillText('-- GCR%', pad.left + 162, 15);
+}

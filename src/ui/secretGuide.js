@@ -418,6 +418,24 @@ export const CONTROL_GUIDES = {
     what: 'رسم هندسي مقطعي يطبّق المعادلة D = L·cos(β) + L·sin(β)/tan(α_winter) عند أدنى ارتفاع للشمس في الانقلاب الشتوي لموقع GPS الحالي، بحيث يمرّ شعاع الشمس من أعلى الصف الأول إلى قاعدة الصف الثاني دون أي تظليل.',
     demo: 'غيّر خط العرض أو زاوية الميل ولاحظ كيف يتمدد الممر الآمن D وتتغيّر نسبة التغطية الأرضية GCR%.',
     say: '«حساب المسافة الآمنة بين الصفوف في الانقلاب الشتوي شرط أساسي في تصميم محطات الطاقة الشمسية لمنع التظليل المتبادل وفقد الإنتاج».'
+  },
+  'btn-sys-shading': {
+    name: 'استوديو التظليل والتخطيط الهندسي (Shading Studio)',
+    what: 'يحوّل المشهد الـ 3D إلى سطح تصميم هندسي كامل (3 صفوف متتالية + عوائق اختيارية + منطقة التبريد أسفل الألواح)، ويجمع بين محاكاة PVsyst لمسافات الصفوف والفرق الكهربائي بين الطولي والعرضي، وكاشف الظلال التلقائي الذي يتوقف عند أول ظل، ومصفوفة الوصول الشمسي 12×24، ومخطط الأفق، والفائدة المزدوجة من الظل!',
+    demo: 'جرّب «مسح اليوم والتوقف عند الظل» في 21 ديسمبر، ثم اقلب الصفوف من طولي (Portrait) إلى عرضي (Landscape) وشاهد الفقد الكهربائي يهبط من ~80% إلى ~30% فوراً!',
+    say: '«استوديو التظليل لا يعامل الظل كعطل فقط، بل كأداة تصميم وتخطيط متكاملة بمستوى PVsyst تحسّن المسافة بين الصفوف وتكشف عوائق الموقع وتستثمر الظل في تبريد المباني وتوفير التكييف».'
+  },
+  'route-shading': {
+    name: 'قسم استوديو التظليل والتخطيط (Shading Studio)',
+    what: 'يضم 3 محاور: مُحسِّن المسافات وكاشف الظلال التلقائي (1)، العوائق الـ 3D ومصفوفة 12×24 ومخطط الأفق (2)، والاستفادة الإيجابية من الظل في تبريد المباني ومواقف السيارات والزراعة الشمسية (3).',
+    demo: 'افتح التبويبات الثلاثة بالترتيب ثم اضغط «📊 المخططات» لعرض مصفوفة 12×24 ومخطط الأفق ومنحنى GCR دفعة واحدة.',
+    say: '«هذا الاستوديو يغطي دورة تخطيط الموقع بالكامل من منع التظليل بين الصفوف إلى حساب الفائدة المزدوجة للظل».'
+  },
+  'btn-sh-scan': {
+    name: 'كاشف الظلال التلقائي (المسح والتوقف عند الظل)',
+    what: 'يحرّك الشمس تلقائياً عبر ساعات اليوم (07:00–17:30) ويراقب سقوط أي ظل من الصف الأمامي أو المبنى المجاور؛ ولحظة اكتشاف ظل ≥ 5% يتوقف تلقائياً ويُظهر بطاقة تدخّل هندسي تعرض السبب ونسبة الفقد مع زر معالجة تلقائية فورية!',
+    demo: 'اختر «21 ديسمبر» مع مسافة ضيقة ثم اضغط «مسح اليوم والتوقف عند الظل»؛ بمجرد توقفه اضغط «معالجة تلقائية» ثم «متابعة المسح» ليتحقق من خلو بقية اليوم.',
+    say: '«الكاشف التلقائي يفحص المنظومة ساعة بساعة ويتوقف عند أي لحظة تظليل ليقترح التعديل الهندسي الأمثل مباشرة».'
   }
 };
 
@@ -425,7 +443,7 @@ export function resolveGuideKeyFromElement(el) {
   if (!el) return null;
 
   const directSpecial = el.closest(
-    '#chart-daily, #chart-ashrae, #chart-fault-ashrae, #chart-pv-ivpv, #chart-fault-pv-ivpv, #chart-compare-bars, #chart-row-pitch, #modal-chart-daily, #modal-chart-primary, #sunpath-sankey, #modal-sankey, #scada-canvas, #live-equations-box, #ar-canvas, .kpi-card'
+    '#chart-daily, #chart-ashrae, #chart-fault-ashrae, #chart-pv-ivpv, #chart-fault-pv-ivpv, #chart-compare-bars, #chart-row-pitch, #modal-chart-daily, #modal-chart-primary, #modal-sh-heatmap, #modal-sh-horizon, #modal-sh-tradeoff, #sunpath-sankey, #modal-sankey, #scada-canvas, #live-equations-box, #ar-canvas, .kpi-card'
   );
   if (directSpecial) {
     if (directSpecial.classList.contains('kpi-card')) {
@@ -437,16 +455,18 @@ export function resolveGuideKeyFromElement(el) {
     if (directSpecial.id === 'modal-chart-daily') return 'chart-daily';
     if (directSpecial.id === 'modal-chart-primary') return 'chart-pv-ivpv';
     if (directSpecial.id === 'modal-sankey') return 'sunpath-sankey';
+    if (directSpecial.id?.startsWith('modal-sh-')) return 'btn-sys-shading';
     if (CONTROL_GUIDES[directSpecial.id]) return directSpecial.id;
   }
 
   const target = el.closest(
-    '[data-guide], [data-block-idx], [data-sys], [data-ptc-fault], [data-pv-fault], [data-shade-preset], [data-action], button, input[type="range"], [data-route], [data-fault], [data-geo], [data-doy], [data-speed]'
+    '[data-guide], [data-block-idx], [data-sys], [data-ptc-fault], [data-pv-fault], [data-shade-preset], [data-sh-tab], [data-sh-orient], [data-sh-obs], [data-sh-benefit], [data-action], button, input[type="range"], [data-route], [data-fault], [data-geo], [data-doy], [data-speed]'
   );
   if (!target) return null;
 
   if (target.dataset?.blockIdx !== undefined) return 'btn-tube-select';
   if (target.dataset?.shadePreset !== undefined) return 'btn-pv-shade';
+  if (target.dataset?.shTab || target.dataset?.shOrient || target.dataset?.shObs || target.dataset?.shBenefit) return 'btn-sys-shading';
   if (target.dataset?.action === 'open-charts') return 'btn-open-charts-modal';
   if (target.dataset?.guide && CONTROL_GUIDES[target.dataset.guide]) return target.dataset.guide;
   if (target.id && CONTROL_GUIDES[target.id]) return target.id;
@@ -455,6 +475,7 @@ export function resolveGuideKeyFromElement(el) {
   if (target.dataset?.doy || target.dataset?.speed || target.id === 'slider-hour') return 'route-sunpath';
   if (target.dataset?.action === 'toggle-compact') return 'btn-livelab-compact';
   if (target.id?.startsWith('slider-')) {
+    if (target.id.includes('sh-')) return 'btn-sys-shading';
     if (target.id.includes('sz-')) return 'route-sizing';
     if (target.id.includes('ptc-err')) return 'btn-ptc-defocus';
     if (target.id.includes('cmp-')) return 'route-compare';

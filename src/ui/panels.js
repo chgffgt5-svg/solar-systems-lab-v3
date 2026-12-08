@@ -31,12 +31,13 @@ export function buildAppShellHTML() {
       </div>
     </header>
 
-    <!-- Clean 3-System Switcher + Instant Charts Modal Button -->
+    <!-- Clean 3-System Switcher + Shading Studio + Instant Charts Modal -->
     <nav id="system-switcher" class="system-switcher-bar" aria-label="اختيار النظام الشمسي">
-      <button id="btn-sys-flatplate" class="sys-tab active" data-sys="flatplate" type="button">مسطّح FPC</button>
+      <button id="btn-sys-flatplate" class="sys-tab active" data-sys="flatplate" type="button">مسطّح</button>
       <button id="btn-sys-concentrator" class="sys-tab" data-sys="concentrator" type="button">مركّز PTC</button>
       <button id="btn-sys-pv" class="sys-tab" data-sys="pv" type="button">كهروضوئي PV</button>
-      <button id="btn-open-charts-modal" class="sys-tab" type="button" title="عرض المخططات والقراءات الحية في نافذة كاملة">📊 المخططات</button>
+      <button id="btn-sys-shading" class="sys-tab" data-action="open-shading" type="button" title="استوديو التظليل والتخطيط الهندسي">◩ التظليل</button>
+      <button id="btn-open-charts-modal" class="sys-tab" type="button" title="عرض المخططات والقراءات الحية">📊</button>
     </nav>
 
     <!-- Floating Edge 3D Inspection & Zoom Tools -->
@@ -247,7 +248,44 @@ export function buildAppShellHTML() {
  */
 export function renderChartsModalHTML(modalEl, state, computed) {
   const sys = state.activeSystem;
-  const { sunEvents, twin, daily, ptcEval, ptcDaily, pvEval, pvDaily } = computed;
+  const { sunEvents, twin, daily, ptcEval, ptcDaily, pvEval, pvDaily, shadingData } = computed;
+
+  if (state.activeView === 'shading' && shadingData) {
+    const hm = shadingData.heatmap;
+    const inst = shadingData.instant;
+    const optD = shadingData.optCurve?.bestPitch?.pitchM || state.shading.pitchM;
+    modalEl.innerHTML = `
+      <div class="sheet-head">
+        <span class="sheet-title" style="color:#38bdf8">تحليلات التظليل السنوية الكاملة (PVsyst Suite — 12×24 & Horizon)</span>
+        <div class="btn-row">
+          <button id="btn-close-charts-modal" class="btn sm primary" type="button">إغلاق والعودة للـ 3D ×</button>
+        </div>
+      </div>
+      <div class="sheet-body" style="padding:14px;gap:12px">
+        <div class="summary-grid">
+          <div class="stat-mini"><span class="stat-mini-label">معامل الوصول الشمسي (SAF)</span><span class="stat-mini-val num" style="color:${hm.safPct >= 92 ? '#4ade80' : '#fbbf24'}">${hm.safPct.toFixed(1)}%</span></div>
+          <div class="stat-mini"><span class="stat-mini-label">فقد التظليل السنوي</span><span class="stat-mini-val num" style="color:#fca5a5">-${hm.annualShadingLossPct.toFixed(1)}%</span></div>
+          <div class="stat-mini"><span class="stat-mini-label">تغطية السطح (GCR) / المثالي</span><span class="stat-mini-val num">${inst.gcrPct.toFixed(0)}% | D*=${optD.toFixed(2)}m</span></div>
+          <div class="stat-mini"><span class="stat-mini-label">ساعات التظليل السنوية</span><span class="stat-mini-val num">${hm.shadedHoursYr} ساعة/سنة</span></div>
+        </div>
+        <div class="charts-modal-grid">
+          <div class="card-block">
+            <div class="card-block-title">مصفوفة الوصول الشمسي السنوية (12 شهراً × 24 ساعة)</div>
+            <canvas id="modal-sh-heatmap" class="chart-canvas" style="height:215px"></canvas>
+          </div>
+          <div class="card-block">
+            <div class="card-block-title">مخطط الأفق الفلكي وإسقاط العوائق (Sun-Path Horizon)</div>
+            <canvas id="modal-sh-horizon" class="chart-canvas" style="height:215px"></canvas>
+          </div>
+        </div>
+        <div class="card-block">
+          <div class="card-block-title">منحنى المقايضة الهندسية: المسافة D مقابل تغطية السطح (GCR%) وفقد التظليل وعائد السطح</div>
+          <canvas id="modal-sh-tradeoff" class="chart-canvas" style="height:190px"></canvas>
+        </div>
+      </div>
+    `;
+    return;
+  }
 
   let title = 'المخططات والقراءات الحية — المجمّع المسطّح (FPC)';
   let kpiStrip = '';
@@ -339,13 +377,192 @@ export function renderSectionSheet(sheetEl, state, computed) {
   }
 
   sheetEl.classList.add('open');
-  sheetEl.classList.toggle('wide', view === 'report' || view === 'compare' || view === 'sizing' || view === 'audit');
+  sheetEl.classList.toggle(
+    'wide',
+    view === 'report' || view === 'compare' || view === 'sizing' || view === 'audit'
+  );
   sheetEl.classList.toggle('full-overlay', view === 'report' || view === 'ar');
   sheetEl.classList.toggle('compact', state.panelCompact && view !== 'report' && view !== 'ar');
 
-  const { sunEvents, irr, twin, daily, ptcEval, ptcDaily, pvEval, pvDaily, compareMetrics, sizingRes, auditRes, orientLossPct } = computed;
+  const {
+    sunEvents, irr, twin, daily, ptcEval, ptcDaily, pvEval, pvDaily,
+    compareMetrics, sizingRes, auditRes, orientLossPct, shadingData
+  } = computed;
   const opt = dailyOptimalOrientation(state.lat, state.dayOfYear);
   const compactLabel = state.panelCompact ? 'توسيع ▴' : 'تصغير للـ 3D ▾';
+
+  if (view === 'shading' && shadingData) {
+    const sh = state.shading;
+    const inst = shadingData.instant;
+    const hm = shadingData.heatmap;
+    const ben = shadingData.benefit;
+    const safePitch = shadingData.safePitchWinter;
+    const optD = shadingData.optCurve?.bestPitch?.pitchM || safePitch;
+    const alert = sh.scanPausedAlert;
+
+    const pauseBannerHtml = alert
+      ? `<div class="fault-sub-panel" style="border-color:rgba(239,68,68,0.7);background:rgba(239,68,68,0.12)">
+          <div style="font-weight:700;font-size:0.84rem;color:#fca5a5">⚠ توقّف تلقائي — تم رصد تظليل عند الساعة ${formatHoursToClock(alert.hour)}!</div>
+          <div style="font-size:0.74rem;color:var(--ink-secondary)">
+            السبب: <strong>${alert.cause}</strong> · الظل الهندسي <span class="num">${alert.geomPct}%</span> ⇐ فقد كهربائي <strong class="num" style="color:#fca5a5">-${alert.elecPct}%</strong>
+          </div>
+          <div class="btn-row">
+            <button id="btn-sh-autofix" class="btn sm primary" type="button">✨ معالجة تلقائية الآن</button>
+            <button id="btn-sh-resume" class="btn sm" type="button">▶ متابعة المسح</button>
+          </div>
+        </div>`
+      : '';
+
+    let subBodyHtml = '';
+    if (sh.subTab === 'obstacles') {
+      const obsOn = sh.obstacleType !== 'none';
+      subBodyHtml = `
+        <div class="card-block">
+          <div class="card-block-title">إضافة عائق محيط 3D (مخفي افتراضياً — فعّله عند الحاجة فقط)</div>
+          <div class="btn-row">
+            <button class="btn sm ${sh.obstacleType === 'none' ? 'primary' : ''}" data-sh-obs="none" type="button">بدون عائق</button>
+            <button class="btn sm ${sh.obstacleType === 'parapet' ? 'primary' : ''}" data-sh-obs="parapet" type="button">+ جدار سطح</button>
+            <button class="btn sm ${sh.obstacleType === 'building' ? 'primary' : ''}" data-sh-obs="building" type="button">+ مبنى مجاور</button>
+            <button class="btn sm ${sh.obstacleType === 'tower' ? 'primary' : ''}" data-sh-obs="tower" type="button">+ برج/مدخنة</button>
+          </div>
+          ${
+            obsOn
+              ? `<div class="fault-sub-panel">
+                  <div class="field-group">
+                    <label class="field-label" for="slider-sh-obsh"><span>ارتفاع العائق (H)</span><span id="val-sh-obsh" class="num">${sh.obstacleHeightM.toFixed(1)} m</span></label>
+                    <input id="slider-sh-obsh" type="range" min="1.2" max="16" step="0.3" value="${sh.obstacleHeightM}" />
+                  </div>
+                  <div class="field-group">
+                    <label class="field-label" for="slider-sh-obsd"><span>المسافة عن الصفوف (Dist)</span><span id="val-sh-obsd" class="num">${sh.obstacleDistM.toFixed(1)} m</span></label>
+                    <input id="slider-sh-obsd" type="range" min="2.5" max="16" step="0.5" value="${sh.obstacleDistM}" />
+                  </div>
+                  <div class="field-group">
+                    <label class="field-label" for="slider-sh-obsaz"><span>اتجاه العائق (Azimuth — 180° جنوب)</span><span id="val-sh-obsaz" class="num">${Math.round(sh.obstacleAzDeg)}°</span></label>
+                    <input id="slider-sh-obsaz" type="range" min="0" max="355" step="5" value="${sh.obstacleAzDeg}" />
+                  </div>
+                </div>`
+              : `<div style="font-size:0.74rem;color:var(--ink-muted)">الموقع مفتوح حالياً بدون عوائق محيطة؛ اختر عائقاً بالأعلى لرؤية ظله 3D وتأثيره على مصفوفة 12×24.</div>`
+          }
+        </div>
+        <div class="summary-grid">
+          <div class="stat-mini"><span class="stat-mini-label">الوصول الشمسي السنوي (SAF)</span><span id="sh-saf-val" class="stat-mini-val num" style="color:${hm.safPct >= 92 ? '#4ade80' : '#fbbf24'}">${hm.safPct.toFixed(1)}%</span></div>
+          <div class="stat-mini"><span class="stat-mini-label">فقد التظليل / ساعات الظل</span><span id="sh-loss-val" class="stat-mini-val num" style="color:#fca5a5">-${hm.annualShadingLossPct.toFixed(1)}% | ${hm.shadedHoursYr}h</span></div>
+        </div>
+        <button class="btn primary" data-action="open-charts" type="button" style="width:100%">📊 فتح مصفوفة 12×24 ومخطط الأفق الفلكي الكامل</button>
+      `;
+    } else if (sh.subTab === 'benefit') {
+      subBodyHtml = `
+        <div class="card-block">
+          <div class="card-block-title">الاستفادة الإيجابية المزدوجة من الظل (Shade as an Asset)</div>
+          <div class="btn-row">
+            <button class="btn sm ${sh.benefitMode === 'cooling' ? 'primary' : ''}" data-sh-benefit="cooling" type="button">تبريد المباني</button>
+            <button class="btn sm ${sh.benefitMode === 'carport' ? 'primary' : ''}" data-sh-benefit="carport" type="button">مواقف سيارات EV</button>
+            <button class="btn sm ${sh.benefitMode === 'agrivoltaics' ? 'primary' : ''}" data-sh-benefit="agrivoltaics" type="button">زراعة شمسية</button>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="slider-sh-area"><span>مساحة السطح / الموقع الكلية</span><span id="val-sh-area" class="num">${sh.roofAreaM2} m²</span></label>
+            <input id="slider-sh-area" type="range" min="40" max="1000" step="20" value="${sh.roofAreaM2}" />
+          </div>
+          ${
+            sh.benefitMode === 'cooling'
+              ? `<div class="btn-row">
+                  <button id="btn-sh-insul" class="btn sm ${sh.roofInsulated ? 'active' : ''}" type="button">${sh.roofInsulated ? 'سقف معزول (U=0.72)' : 'سقف خرساني غير معزول (U=1.65)'}</button>
+                  <span style="font-size:0.73rem;color:var(--ink-muted)">COP المكيّف: <strong class="num">${sh.acCop.toFixed(1)}</strong></span>
+                </div>`
+              : ''
+          }
+        </div>
+        <div class="summary-grid">
+          <div class="stat-mini"><span class="stat-mini-label">الطاقة الشمسية المنتجة سنوياً</span><span id="sh-ben-gen" class="stat-mini-val num" style="color:var(--copper-bright)">${Math.round(ben.solarGenKwhYr).toLocaleString('en-US')} kWh/yr</span></div>
+          <div class="stat-mini"><span class="stat-mini-label">${ben.primaryMetricLabel}</span><span id="sh-ben-p1" class="stat-mini-val num" style="color:#4ade80">${ben.primaryMetricVal}</span></div>
+          <div class="stat-mini"><span class="stat-mini-label">${ben.secondaryMetricLabel}</span><span id="sh-ben-p2" class="stat-mini-val num">${ben.secondaryMetricVal}</span></div>
+          <div class="stat-mini"><span class="stat-mini-label">العائد المزدوج / خفض CO₂</span><span id="sh-ben-roi" class="stat-mini-val num" style="color:#4ade80">$${Math.round(ben.totalBenefitUsdYr).toLocaleString('en-US')}/yr | ${ben.co2TonsYr.toFixed(1)} t</span></div>
+        </div>
+      `;
+    } else {
+      // Tab 1: Row Spacing + Portrait/Landscape + Auto-Scan & 4-Season Audit
+      const fourSeasonsHtml = sh.showFourSeasons
+        ? `<div class="fault-sub-panel">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <strong style="font-size:0.78rem;color:var(--copper-bright)">نتائج مسح الفصول الأربعة (9:00 ص – 3:00 م)</strong>
+              <button id="btn-sh-fix-all-seasons" class="btn sm primary" type="button">تصفير كل الظلال ✓</button>
+            </div>
+            ${shadingData.fourSeasons
+              .map(
+                (fs) => `<div style="display:flex;justify-content:space-between;font-size:0.73rem;border-bottom:1px solid var(--border-hairline);padding:4px 0">
+                  <span>${fs.name}</span>
+                  <span style="color:${fs.clear ? '#4ade80' : '#fca5a5'};font-weight:700">${
+                    fs.clear ? '✓ سليم' : `⚠ ظل ${fs.worstHourStr} (-${fs.worstElecPct}%)`
+                  }</span>
+                </div>`
+              )
+              .join('')}
+          </div>`
+        : '';
+
+      subBodyHtml = `
+        <div class="summary-grid">
+          <div class="stat-mini"><span class="stat-mini-label">المسافة D / الآمنة شتاءً</span><span id="sh-pitch-kpi" class="stat-mini-val num">${sh.pitchM.toFixed(2)}m | ${safePitch.toFixed(2)}m</span></div>
+          <div class="stat-mini"><span class="stat-mini-label">تغطية السطح (GCR)</span><span id="sh-gcr-kpi" class="stat-mini-val num">${inst.gcrPct.toFixed(0)}%</span></div>
+          <div class="stat-mini"><span class="stat-mini-label">الوصول الشمسي (SAF)</span><span id="sh-saf-kpi" class="stat-mini-val num" style="color:${hm.safPct >= 92 ? '#4ade80' : '#fbbf24'}">${hm.safPct.toFixed(1)}%</span></div>
+          <div class="stat-mini"><span class="stat-mini-label">الفقد الكهربائي اللحظي</span><span id="sh-elec-kpi" class="stat-mini-val num" style="color:${inst.arrayElecLoss > 0.05 ? '#fca5a5' : '#4ade80'}">-${Math.round(inst.arrayElecLoss * 100)}%</span></div>
+        </div>
+
+        <div class="card-block">
+          <div class="field-group">
+            <label class="field-label" for="slider-sh-pitch">
+              <span>المسافة بين الصفوف (Pitch D)</span>
+              <span id="val-sh-pitch" class="num">${sh.pitchM.toFixed(2)} m</span>
+            </label>
+            <input id="slider-sh-pitch" type="range" min="1.35" max="5.5" step="0.05" value="${sh.pitchM}" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="slider-sh-hour">
+              <span>ساعة فحص الظل (اليوم ${state.dayOfYear === 355 ? '21 ديسمبر' : state.dayOfYear === 172 ? '21 يونيو' : `يوم ${state.dayOfYear}`})</span>
+              <span id="val-sh-hour" class="num">${formatHoursToClock(state.civilHour)}</span>
+            </label>
+            <input id="slider-sh-hour" type="range" min="6.5" max="17.5" step="0.1" value="${state.civilHour}" />
+          </div>
+          <div class="field-group">
+            <div class="field-label"><span>توجيه الألواح (لاحظ الفارق الكهربائي ضد الظل!)</span></div>
+            <div class="btn-row">
+              <button class="btn sm ${sh.orientationMode === 'portrait' ? 'primary' : ''}" data-sh-orient="portrait" type="button">طولي Portrait</button>
+              <button class="btn sm ${sh.orientationMode === 'landscape' ? 'primary' : ''}" data-sh-orient="landscape" type="button">عرضي Landscape</button>
+              <button class="btn sm ${sh.orientationMode === 'halfcut' ? 'primary' : ''}" data-sh-orient="halfcut" type="button">Half-Cut</button>
+            </div>
+          </div>
+          <div class="btn-row">
+            <button id="btn-sh-scan" class="btn sm primary" type="button">${sh.scanningDay ? '⏸ إيقاف المسح' : '🔍 مسح اليوم والتوقف عند الظل'}</button>
+            <button id="btn-sh-winter" class="btn sm" type="button">❄ 21 ديسمبر 9ص</button>
+            <button id="btn-sh-optimize" class="btn sm" type="button">⚡ تحسين تلقائي (${optD.toFixed(2)}m)</button>
+            <button id="btn-sh-4seasons" class="btn sm ${sh.showFourSeasons ? 'active' : ''}" type="button">✓ فحص الفصول الأربعة</button>
+          </div>
+          ${fourSeasonsHtml}
+        </div>
+      `;
+    }
+
+    sheetEl.innerHTML = `
+      <div class="sheet-head">
+        <span class="sheet-title" style="color:#38bdf8">استوديو التظليل والتخطيط (Shading Studio)</span>
+        <div class="btn-row">
+          <button class="btn sm primary" data-action="open-charts" type="button">📊 12×24</button>
+          <button class="btn sm" data-action="toggle-compact" type="button">${compactLabel}</button>
+          <button class="btn sm" data-action="close-sheet" type="button">إغلاق ×</button>
+        </div>
+      </div>
+      <div class="sheet-body">
+        ${pauseBannerHtml}
+        <div class="btn-row" style="justify-content:space-between">
+          <button class="btn sm ${sh.subTab === 'rows' ? 'primary' : ''}" data-sh-tab="rows" type="button" style="flex:1">1. الصفوف والمسح</button>
+          <button class="btn sm ${sh.subTab === 'obstacles' ? 'primary' : ''}" data-sh-tab="obstacles" type="button" style="flex:1">2. العوائق و12×24</button>
+          <button class="btn sm ${sh.subTab === 'benefit' ? 'primary' : ''}" data-sh-tab="benefit" type="button" style="flex:1">3. فائدة الظل</button>
+        </div>
+        ${subBodyHtml}
+      </div>
+    `;
+    return;
+  }
 
   if (view === 'sunpath') {
     const kwhVal =
