@@ -20,7 +20,7 @@
 }
 
 .kpi-card:active {
-  transform: scale(0.98);
+  border-color: var(--copper-bright);
 }
 
 .kpi-card.formula-active {

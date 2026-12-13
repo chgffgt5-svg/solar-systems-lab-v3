@@ -555,7 +555,10 @@ export function computeFullDayShadowScan({ lat, lon, tzOffset, dayOfYear, tiltDe
   let current = null;
   let hasAnyRowShade = false;
   let hasAnyObsShade = false;
+  let hasPeakRowShade = false;
+  let hasPeakObsShade = false;
   let shadedSlots = 0;
+  let peakShadedSlots = 0;
   let worstHour = null;
   let worstElecPct = 0;
   let reqPitchForDay = cfg.pitchM;
@@ -571,8 +574,14 @@ export function computeFullDayShadowScan({ lat, lon, tzOffset, dayOfYear, tiltDe
       shadedSlots++;
       const rowHit = ev.rowGeom >= 0.05;
       const obsHit = ev.obsGeom >= 0.05;
+      const inPeak = h >= 8.5 && h <= 15.5;
       if (rowHit) hasAnyRowShade = true;
       if (obsHit) hasAnyObsShade = true;
+      if (inPeak) {
+        peakShadedSlots++;
+        if (rowHit) hasPeakRowShade = true;
+        if (obsHit) hasPeakObsShade = true;
+      }
 
       const elecPct = Math.round(ev.arrayElecLoss * 100);
       if (worstHour === null || elecPct >= worstElecPct) {
@@ -580,7 +589,7 @@ export function computeFullDayShadowScan({ lat, lon, tzOffset, dayOfYear, tiltDe
         worstElecPct = elecPct;
       }
 
-      if (rowHit && h >= 8.5 && h <= 15.5 && ev.sun.U > 0.05) {
+      if (rowHit && inPeak && ev.sun.U > 0.05) {
         const projF = ev.sun.E * Math.sin(azRad) + ev.sun.N * Math.cos(azRad);
         if (projF > 0.05) {
           const tanAp = ev.sun.U / projF;
@@ -623,6 +632,7 @@ export function computeFullDayShadowScan({ lat, lon, tzOffset, dayOfYear, tiltDe
         peakElecPct: Math.round(current.peakElec * 100),
         hasRowShade: current.hasRowShade,
         hasObsShade: current.hasObsShade,
+        isEdgeSun: current.endHour <= 8.5 || current.startHour > 15.5,
         cause: current.hasRowShade && current.hasObsShade ? 'ظل الصف الأمامي + العائق' : current.cause
       });
       current = null;
@@ -641,23 +651,32 @@ export function computeFullDayShadowScan({ lat, lon, tzOffset, dayOfYear, tiltDe
       peakElecPct: Math.round(current.peakElec * 100),
       hasRowShade: current.hasRowShade,
       hasObsShade: current.hasObsShade,
+      isEdgeSun: current.endHour <= 8.5 || current.startHour > 15.5,
       cause: current.hasRowShade && current.hasObsShade ? 'ظل الصف الأمامي + العائق' : current.cause
     });
   }
 
+  const peakClear = peakShadedSlots === 0;
+  const peakShadedHoursDay = Number((peakShadedSlots * 0.25).toFixed(2));
+  const edgeOnly = intervals.length > 0 && peakClear;
+
   const winterSafePitch = computeWinterWindowSafePitch({
     lat, lon, tzOffset, tiltDeg, azimuthDeg, orientationMode: cfg.orientationMode
   });
-  const recommendedPitchM = Number(clamp(Math.max(reqPitchForDay, winterSafePitch + 0.08), cfg.pitchM, 5.8).toFixed(2));
+  const recommendedPitchM = hasPeakRowShade
+    ? Number(clamp(Math.max(reqPitchForDay, winterSafePitch + 0.08), cfg.pitchM, 5.8).toFixed(2))
+    : Number(cfg.pitchM.toFixed(2));
   const recommendedSetbackM = computeObstacleSetbackM({ lat, lon, tzOffset, dayOfYear, cfg });
+  const needsRowFix = hasPeakRowShade && recommendedPitchM > cfg.pitchM + 0.02;
+  const needsObsFix = hasPeakObsShade && recommendedSetbackM > (cfg.obstacleDistM || 0) + 0.1;
 
   const hmBefore = computeAnnualHeatmap12x24({ lat, lon, tzOffset, tiltDeg, azimuthDeg, cfg });
   const benBefore = computePositiveShadeBenefit({ lat, cfg, safPct: hmBefore.safPct });
 
   const fixedCfg = {
     ...cfg,
-    pitchM: hasAnyRowShade ? recommendedPitchM : cfg.pitchM,
-    obstacleDistM: hasAnyObsShade ? Math.max(cfg.obstacleDistM || 6, recommendedSetbackM) : cfg.obstacleDistM
+    pitchM: needsRowFix ? recommendedPitchM : cfg.pitchM,
+    obstacleDistM: needsObsFix ? Math.max(cfg.obstacleDistM || 6, recommendedSetbackM) : cfg.obstacleDistM
   };
   const hmAfter = computeAnnualHeatmap12x24({ lat, lon, tzOffset, tiltDeg, azimuthDeg, cfg: fixedCfg });
 
@@ -683,8 +702,13 @@ export function computeFullDayShadowScan({ lat, lon, tzOffset, dayOfYear, tiltDe
     dayOfYear,
     intervals,
     totalShadedHoursDay: Number((shadedSlots * 0.25).toFixed(2)),
+    peakShadedHoursDay,
+    peakClear,
+    edgeOnly,
     hasAnyRowShade,
     hasAnyObsShade,
+    needsRowFix,
+    needsObsFix,
     worstHour,
     worstElecPct,
     recommendedPitchM,

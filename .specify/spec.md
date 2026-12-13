@@ -26,7 +26,7 @@ Upgrade the 3-in-1 Solar Energy Platform (FPC + PTC + PV + Shading Studio) into 
 - **Full-Day Continuous Cycle Scan (`computeFullDayShadowScan`):**
   - Sweeps `06:30 → 17:30` continuously without pausing repeatedly on every shadow hit.
   - Produces a unified **Scan Report Card** listing all contiguous shaded intervals (`startStr – endStr`, cause, peak geometric & electrical loss%) with clickable jump-to-hour chips.
-  - Computes physics-based Auto-Fix (`recommendedPitchM` for rows, `recommendedSetbackM` for obstacles) with quantified **Before vs After** annual comparison (`SAF %`, `kWh/yr`, `$/yr`) and a Landscape orientation hint when in Portrait mode.
+  - Computes physics-based Auto-Fix (`recommendedPitchM` for rows, `recommendedSetbackM` for obstacles) with quantified **Before vs After** annual comparison (`SAF %`, `kWh/yr`, `$/yr`), preserves pre-fix `appliedFix` baseline gains, marks `peakClear` (`08:30–15:30`) vs sunrise/sunset `isEdgeSun` intervals, and shows a Landscape orientation hint when in Portrait mode.
 - **Isolated Obstacle Analytics (`computeObstacleSetbackM`, `computeObstacleIsolatedLoss`):**
   - Quantifies the isolated annual energy/financial impact (`%`, `h/yr`, `kWh/yr`, `$/yr`) of the active 3D obstacle (building/parapet/tower) and provides a 1-tap safe Setback (`Setback m`) applicator.
 - **Live Orientation I–V / P–V Contrast Canvas (`drawShadingIvPreview`):**
@@ -46,8 +46,8 @@ Upgrade the 3-in-1 Solar Energy Platform (FPC + PTC + PV + Shading Studio) into 
 - **PV:** Live 3-Substring Bypass Diode (`D1, D2, D3`) status chips (`سليم` / `تجاوز نشط` / `عطل Hot-Spot!`) + live Hot-Spot (`>=95°C`) alert banner.
 
 ## 6. Acceptance Criteria (v6)
-- [ ] Safe backup tag `v5-shading-backup` pushed to `origin` (`chgffgt5-svg/solar-systems-lab-v3`).
-- [ ] All Vitest suites pass 100% including new v6 tests in `tests/shadingStudio.test.js` and `tests/engineeringTools.test.js`.
-- [ ] `npm run build` succeeds with zero errors.
-- [ ] Commercial terminology audit (`rg -n "دكتور|أستاذ|طالب|باحث|مناقشة|توأم" index.html src/ --glob '!src/ui/secretGuide.js'`) returns zero matches.
-- [ ] Live browser verification on `https://chgffgt5-svg.github.io/solar-systems-lab-v3/` (Desktop `1280×800` & Mobile `390×844`) confirms zero console errors, zero mobile overlap, zero auto-popups, and all v6 features working smoothly.
+- [x] Safe backup tag `v5-shading-backup` pushed to `origin` (`chgffgt5-svg/solar-systems-lab-v3`).
+- [x] All Vitest suites pass 100% including new v6 tests in `tests/shadingStudio.test.js` and `tests/engineeringTools.test.js` (`8` files, `46/46` passed).
+- [x] `npm run build` succeeds with zero errors.
+- [x] Commercial terminology audit (`rg -n "دكتور|أستاذ|طالب|باحث|مناقشة|توأم" index.html src/ --glob '!src/ui/secretGuide.js'`) returns zero matches.
+- [x] Live browser verification on `https://chgffgt5-svg.github.io/solar-systems-lab-v3/` (Desktop `1280×800` & Mobile `390×844`) confirms zero console errors, zero mobile overlap, zero auto-popups, and all v6/v6.1 features working smoothly.

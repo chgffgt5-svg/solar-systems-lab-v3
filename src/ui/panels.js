@@ -445,29 +445,49 @@ export function renderSectionSheet(sheetEl, state, computed) {
       `;
     } else if (sh.scanReport) {
       const rep = sh.scanReport;
-      if (!rep.intervals.length) {
+      const af = rep.appliedFix;
+      const appliedFixHtml = af
+        ? `<div style="font-size:0.74rem;color:#bbf7d0;background:rgba(20,83,45,0.45);padding:7px 9px;border-radius:7px;border:1px solid rgba(74,222,128,0.45)">
+            <div><strong>✓ تم تطبيق الحل (${af.label}):</strong></div>
+            <div>ارتفع SAF من <span class="num">${af.fromSafPct.toFixed(1)}%</span> ← <strong class="num" style="color:#4ade80">${af.toSafPct.toFixed(1)}%</strong> · مكسب سنوي فعلي <strong class="num" style="color:#4ade80">+${Math.round(af.gainKwhYr).toLocaleString('en-US')} kWh/yr (+$${Math.round(af.gainUsdYr).toLocaleString('en-US')}/yr)</strong></div>
+          </div>`
+        : '';
+
+      const intervalsHtml = rep.intervals
+        .map(
+          (iv) => `
+          <button class="scan-interval-row" data-jump-hour="${iv.peakHour}" type="button" title="انقر للانتقال إلى هذه الساعة على المجسم 3D">
+            <span class="num" style="font-weight:700;color:${iv.isEdgeSun ? '#94a3b8' : '#fde68a'}">${iv.startStr} – ${iv.endStr}</span>
+            <span style="color:var(--ink-secondary);flex:1;text-align:right">${iv.cause}${iv.isEdgeSun ? ' (أطراف النهار)' : ''}</span>
+            <span class="num" style="color:${iv.isEdgeSun ? '#cbd5e1' : '#fca5a5'};font-weight:700">-${iv.peakElecPct}%</span>
+          </button>`
+        )
+        .join('');
+
+      if (!rep.intervals.length || rep.peakClear) {
+        const clearTitle = !rep.intervals.length
+          ? '✓ اكتمل المسح الكامل — صفر فترات تظليل طوال اليوم!'
+          : '✓ ساعات الذروة (08:30 – 15:30) خالية تماماً من الظلال!';
+        const edgeNote = rep.edgeOnly
+          ? `<div style="font-size:0.72rem;color:var(--ink-secondary)">توجد ${rep.intervals.length} فترة شمس منخفضة عند الشروق/الغروب فقط (خارج نافذة الذروة 08:30–15:30) وتأثيرها السنوي مهمل (SAF = <span class="num">${rep.beforeAfter.beforeSafPct.toFixed(1)}%</span>).</div>`
+          : '';
         scanBannerHtml = `
           <div class="fault-sub-panel" style="border-color:rgba(34,197,94,0.6);background:rgba(34,197,94,0.1)">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-              <span style="font-weight:700;font-size:0.82rem;color:#86efac">✓ اكتمل المسح الكامل — صفر فترات تظليل طوال اليوم!</span>
+              <span style="font-weight:700;font-size:0.82rem;color:#86efac">${clearTitle}</span>
               <button id="btn-sh-clear-report" class="btn sm" type="button" style="min-height:30px">إغلاق</button>
             </div>
-            <div style="font-size:0.74rem;color:var(--ink-secondary)">
-              الوصول الشمسي السنوي (SAF): <strong class="num" style="color:#4ade80">${rep.beforeAfter.beforeSafPct.toFixed(1)}%</strong> — التصميم خالٍ من الظلال خلال ساعات الذروة.
-            </div>
+            ${
+              appliedFixHtml ||
+              `<div style="font-size:0.74rem;color:var(--ink-secondary)">
+                الوصول الشمسي السنوي (SAF): <strong class="num" style="color:#4ade80">${rep.beforeAfter.beforeSafPct.toFixed(1)}%</strong> — التصميم خالٍ من الظلال خلال ساعات الذروة.
+              </div>`
+            }
+            ${edgeNote}
+            ${rep.edgeOnly ? `<div style="display:flex;flex-direction:column;gap:4px">${intervalsHtml}</div>` : ''}
           </div>
         `;
       } else {
-        const intervalsHtml = rep.intervals
-          .map(
-            (iv) => `
-            <button class="scan-interval-row" data-jump-hour="${iv.peakHour}" type="button" title="انقر للانتقال إلى هذه الساعة على المجسم 3D">
-              <span class="num" style="font-weight:700;color:#fde68a">${iv.startStr} – ${iv.endStr}</span>
-              <span style="color:var(--ink-secondary);flex:1;text-align:right">${iv.cause}</span>
-              <span class="num" style="color:#fca5a5;font-weight:700">-${iv.peakElecPct}%</span>
-            </button>`
-          )
-          .join('');
         const ba = rep.beforeAfter;
         const landHint =
           rep.landscapeBenefitHint && rep.landscapeBenefitHint.safGainPct >= 1.0
@@ -480,6 +500,7 @@ export function renderSectionSheet(sheetEl, state, computed) {
               <span style="font-weight:700;font-size:0.82rem;color:#fde68a">⚠ نتائج المسح الشامل: ${rep.intervals.length} فترة تظليل (${rep.totalShadedHoursDay.toFixed(1)} ساعة)</span>
               <button id="btn-sh-clear-report" class="btn sm" type="button" style="min-height:28px;padding:2px 8px">✕</button>
             </div>
+            ${appliedFixHtml}
             <div style="display:flex;flex-direction:column;gap:5px">${intervalsHtml}</div>
             <div style="font-size:0.73rem;color:var(--ink-secondary);background:rgba(8,12,18,0.6);padding:7px 9px;border-radius:7px;border:1px solid var(--border-hairline)">
               <div><strong>أثر الحل المقترح بالمعادلات (قبل ← بعد):</strong></div>
@@ -487,8 +508,8 @@ export function renderSectionSheet(sheetEl, state, computed) {
             </div>
             ${landHint}
             <div class="btn-row">
-              ${rep.hasAnyRowShade ? `<button id="btn-sh-autofix-rows" class="btn sm primary" type="button">✨ تصليح الصفوف (D=${rep.recommendedPitchM.toFixed(2)}m)</button>` : ''}
-              ${rep.hasAnyObsShade ? `<button id="btn-sh-autofix-obs" class="btn sm primary" type="button">↔ ارتداد العائق (${rep.recommendedSetbackM.toFixed(1)}m)</button>` : ''}
+              ${rep.needsRowFix ? `<button id="btn-sh-autofix-rows" class="btn sm primary" type="button">✨ تصليح الصفوف (D=${rep.recommendedPitchM.toFixed(2)}m)</button>` : ''}
+              ${rep.needsObsFix ? `<button id="btn-sh-autofix-obs" class="btn sm primary" type="button">↔ ارتداد العائق (${rep.recommendedSetbackM.toFixed(1)}m)</button>` : ''}
               ${sh.orientationMode === 'portrait' ? `<button id="btn-sh-switch-land" class="btn sm" type="button">⇄ تحويل للعرضي</button>` : ''}
             </div>
           </div>

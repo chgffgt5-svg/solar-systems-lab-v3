@@ -132,18 +132,28 @@ describe('Shading Studio Engine (Multi-Row, Portrait/Landscape, 3D Obstacles, 12
     });
 
     expect(scan.intervals.length).toBeGreaterThanOrEqual(1);
+    expect(scan.peakClear).toBe(false);
+    expect(scan.needsRowFix).toBe(true);
     expect(scan.hasAnyRowShade).toBe(true);
     expect(scan.recommendedPitchM).toBeGreaterThan(3.0);
     expect(scan.beforeAfter.afterSafPct).toBeGreaterThan(scan.beforeAfter.beforeSafPct);
     expect(scan.beforeAfter.gainKwhYr).toBeGreaterThan(0);
     expect(scan.landscapeBenefitHint.safGainPct).toBeGreaterThan(0);
 
-    // Applying recommendedPitchM eliminates row shading across the peak 09:00-15:00 window
+    // Applying recommendedPitchM eliminates row shading across the peak 08:30-15:30 window
     const fixedAudit = computeFourSeasonAudit({
       lat: 30, lon: 30, tzOffset: 2, tiltDeg: 30, azimuthDeg: 180,
       cfg: { ...tightCfg, pitchM: scan.recommendedPitchM }
     });
     expect(fixedAudit.every((s) => s.clear)).toBe(true);
+
+    const afterScan = computeFullDayShadowScan({
+      lat: 30, lon: 30, tzOffset: 2, dayOfYear: 355, tiltDeg: 30, azimuthDeg: 180,
+      cfg: { ...tightCfg, pitchM: scan.recommendedPitchM }
+    });
+    expect(afterScan.peakClear).toBe(true);
+    expect(afterScan.needsRowFix).toBe(false);
+    expect(afterScan.intervals.every((iv) => iv.isEdgeSun)).toBe(true);
   });
 
   it('quantifies isolated obstacle annual loss and computes safe Setback distance', () => {

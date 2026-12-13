@@ -102,7 +102,7 @@
 }
 
 .menu-btn:active {
-  transform: scale(0.95);
+  border-color: var(--copper-bright);
 }
 
 .brand-trigger {
@@ -596,5 +596,20 @@
 
 #app.hide-sun-pill .sun-control-pill {
   display: none !important;
+}
+
+/* Progressive degradation ONLY on software WebGL (SwiftShader/llvmpipe) to eliminate multi-second CPU compositor blurs */
+html.software-webgl .section-sheet,
+html.software-webgl .kpi-card,
+html.software-webgl .sun-control-pill,
+html.software-webgl .top-header *,
+html.software-webgl .tool-icon-btn,
+html.software-webgl .system-switcher-bar,
+html.software-webgl .nav-drawer,
+html.software-webgl .drawer-backdrop,
+html.software-webgl .scenarios-backdrop,
+html.software-webgl .kpi-formula-popover {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 

@@ -21,12 +21,24 @@ export class CollectorScene {
       powerPreference: 'high-performance',
       alpha: true
     });
-    const maxDpr = typeof window !== 'undefined' && window.innerWidth < 768 ? 1.5 : 2;
+    const gl = this.renderer.getContext();
+    const dbg = gl?.getExtension?.('WEBGL_debug_renderer_info');
+    const glRendererStr = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '') : '';
+    this.isSoftwareWebGL = /swiftshader|llvmpipe|software|mesa offscreen/i.test(glRendererStr);
+    if (this.isSoftwareWebGL && typeof document !== 'undefined') {
+      document.documentElement.classList.add('software-webgl');
+    }
+
+    const maxDpr = this.isSoftwareWebGL ? 1 : (typeof window !== 'undefined' && window.innerWidth < 768 ? 1.5 : 2);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.14;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = this.isSoftwareWebGL ? THREE.BasicShadowMap : THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = true;
+    this._lastShadowKey = '';
+    this._sceneDirty = true;
     this.container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
@@ -60,6 +72,9 @@ export class CollectorScene {
     this.controls.maxDistance = 24.0;
     this.controls.maxPolarAngle = Math.PI * 0.49;
     this.controls.target.set(0, PIVOT_Y, 0);
+    this.controls.addEventListener('change', () => {
+      this._sceneDirty = true;
+    });
 
     // Pre-mount all 3 physical 3D rigs + lightweight Shading Studio rig for 0ms switching
     this.collectorMesh = new CollectorMesh();
@@ -79,6 +94,9 @@ export class CollectorScene {
 
     this.effects = new CollectorEffects(this.collectorMesh);
     this.sunDome = new SunDome(this.scene);
+    if (this.isSoftwareWebGL) {
+      this.sunDome.sunLight.shadow.mapSize.set(256, 256);
+    }
 
     // Raycaster for Touch Thermal Probe & interactive PV cell tap
     this.raycaster = new THREE.Raycaster();
@@ -107,6 +125,8 @@ export class CollectorScene {
       cam.bottom = -targetExtent;
       cam.updateProjectionMatrix();
     }
+    this.renderer.shadowMap.needsUpdate = true;
+    this._sceneDirty = true;
   }
 
   setActiveSystem(systemId) {
@@ -132,6 +152,7 @@ export class CollectorScene {
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(w, h);
+      this._sceneDirty = true;
     };
     updateSize();
     this.ro = new ResizeObserver(updateSize);
@@ -224,10 +245,12 @@ export class CollectorScene {
     offset.setLength(nextLen);
     this.camera.position.copy(this.controls.target).add(offset);
     this.controls.update();
+    this._sceneDirty = true;
   }
 
   resetCameraToFront(azimuthDeg = 180) {
     const aspect = this.width / Math.max(1, this.height);
+    this._sceneDirty = true;
 
     if (this.shadingMode) {
       // Architectural elevated 3/4 rooftop view showcasing all 3 rows, shadows & optional obstacle
@@ -289,6 +312,7 @@ export class CollectorScene {
     this.camera.position.set(Math.sin(viewAz) * dist, y, -Math.cos(viewAz) * dist);
     this.controls.target.set(0, 1.35, 0);
     this.controls.update();
+    this._sceneDirty = true;
   }
 
   renderFrame(state) {
@@ -401,6 +425,24 @@ export class CollectorScene {
       civilHour,
       liveLabActive
     });
+
+    const shadowKey = [
+      activeSystem,
+      shadingMode ? 1 : 0,
+      lat.toFixed(1),
+      dayOfYear,
+      this.isSoftwareWebGL ? (Math.round(civilHour * 4) / 4).toFixed(2) : civilHour.toFixed(2),
+      tiltDeg.toFixed(1),
+      azimuthDeg.toFixed(1),
+      explode.toFixed(2),
+      shadingMode && shadingCfg
+        ? `${shadingCfg.pitchM}|${shadingCfg.orientationMode}|${shadingCfg.obstacleType}|${shadingCfg.obstacleHeightM}|${shadingCfg.obstacleDistM}|${shadingCfg.obstacleAzDeg}|${shadingCfg.obstacleWidthM}`
+        : ''
+    ].join('|');
+    if (shadowKey !== this._lastShadowKey) {
+      this._lastShadowKey = shadowKey;
+      this.renderer.shadowMap.needsUpdate = true;
+    }
 
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
