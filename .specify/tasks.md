@@ -13,11 +13,11 @@
 - [x] **T10:** Update `src/ui/panels.js`, `src/main.js`, `src/styles/components.css`, `src/styles/layout.css`, and `public/sw.js` (`solar-suite-v7-1`) with 3-button map toolbar, sticky footer, direct `#btn-sh-run-bench` handoff in Shading Studio 3D, and mobile header truncation.
 - [x] **T11:** Update `tests/sitePlanner.test.js` for v7.1, run `npm test`, `npm run build`, and commercial terminology audit (`rg`).
 - [x] **T12:** Deploy v7.1 to `chgffgt5-svg/solar-systems-lab-v3`, verify GitHub Actions `deploy.yml`, and execute Desktop (`1280×800`) + Mobile (`390×844`) Live Browser QA with screenshots.
-- [ ] **T13:** Implement `src/physics/roofLayout.js` (module presets, unified pitch/PTC spacing, directional winter setback, geometric usable area, Case A & Case B scenarios with source tags).
-- [ ] **T14:** Add multi-obstacle support (`getActiveObstacles`) to `src/physics/shadingStudio.js` and upgrade `src/scene/ShadingStudioMesh.js` to 6 dynamic rows + 4 obstacle meshes.
-- [ ] **T15:** Fix telemetry bugs (`tAmbient`/`windMs`), unify tariff/PSH/sun-days across `engineeringTools.js` & `sitePlanner.js`, and upgrade `src/state/store.js` (Tripoli startup + `localStorage` auto-save).
-- [ ] **T16:** Add `drawRoofLayoutBlueprint` in `src/charts/shadingCharts.js` and full connected chain in `src/ui/report.js`.
-- [ ] **T17:** Upgrade `src/ui/panels.js` & `src/ui/drawer.js` & `src/ui/roofMapModal.js` (stepper, unified Location/Time modal, zero duplicate buttons, calm Compare cards, Case A/B Shading Studio, unified O&M 3-tab view, 3-group drawer, floors & offline notice).
-- [ ] **T18:** Wire all v8 state, persistence, layout, O&M, and UI styles in `src/main.js`, `src/styles/layout.css`, `src/styles/components.css`, `index.html`, and `public/sw.js` (`solar-suite-v8`).
-- [ ] **T19:** Create `tests/roofLayout.test.js` and run `npm test`, `npm run build`, and terminology `rg` audit.
-- [ ] **T20:** Deploy v8 to `chgffgt5-svg/solar-systems-lab-v3`, watch `deploy.yml`, run Desktop & Mobile Live Browser QA, verify screenshots, and sync Spec Kit.
+- [x] **T13:** Implement `src/physics/roofLayout.js` (module presets, unified pitch/PTC spacing, directional winter setback, geometric usable area, Case A & Case B scenarios with source tags).
+- [x] **T14:** Add multi-obstacle support (`getActiveObstacles`) to `src/physics/shadingStudio.js` and upgrade `src/scene/ShadingStudioMesh.js` to 6 dynamic rows + 4 obstacle meshes.
+- [x] **T15:** Fix telemetry bugs (`tAmbient`/`windMs`), unify tariff/PSH/sun-days across `engineeringTools.js` & `sitePlanner.js`, and upgrade `src/state/store.js` (Tripoli startup + `localStorage` auto-save).
+- [x] **T16:** Add `drawRoofLayoutBlueprint` in `src/charts/shadingCharts.js` and full connected chain in `src/ui/report.js`.
+- [x] **T17:** Upgrade `src/ui/panels.js` & `src/ui/drawer.js` & `src/ui/roofMapModal.js` (stepper, unified Location/Time modal, zero duplicate buttons, calm Compare cards, Case A/B Shading Studio, unified O&M 3-tab view, 3-group drawer, floors & offline notice).
+- [x] **T18:** Wire all v8 state, persistence, layout, O&M, and UI styles in `src/main.js`, `src/styles/layout.css`, `src/styles/components.css`, `index.html`, and `public/sw.js` (`solar-suite-v8-1`).
+- [x] **T19:** Create `tests/roofLayout.test.js` and run `npm test` (`61/61`), `npm run build`, and terminology `rg` audit (`TERMINOLOGY_CLEAN`).
+- [x] **T20:** Deploy v8/v8.1 to `chgffgt5-svg/solar-systems-lab-v3`, verify `deploy.yml` & `solar-collector-3d-twin` isolation, run Desktop & Mobile Live Browser QA (`?v=8.1`), verify screenshots, and sync Spec Kit.
