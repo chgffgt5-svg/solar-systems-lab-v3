@@ -87,5 +87,5 @@ Upgrade the 3-in-1 Solar Energy Platform (FPC + PTC + PV + Shading Studio + Fina
 - [x] All Vitest suites pass 100% including `sceneLighting.test.js`, `referenceData.test.js`, `radiationApi.test.js`, updated `solar.test.js`, `shadingStudio.test.js`, `roofLayout.test.js`, and `sitePlanner.test.js` (including 3 academic test cases).
 - [x] `npm run validate-solar` passes `<= ±8%` against live PVGIS v5.3 across Tripoli, Sebha, Berlin, Kampala, and Sydney + academic facility cases + idempotency.
 - [x] `npm run build` succeeds cleanly; 0 forbidden terminology matches outside `src/ui/secretGuide.js`; 0 `backdrop-filter: blur` rules in `src/styles/`.
-- [ ] Live Browser QA (`?v=9`) verifies bright 3D lighting across all 3 systems AND after `visibilitychange` / `focus` tab return, `🛰️ المحلل الذكي` header popover, Tripoli College PV verdict with PTC excluded, idempotent `✨ حسّن الكل` with fixed obstacle, and editable Libya tariffs on Desktop & Mobile.
+- [x] Live Browser QA (`?v=9`) verifies bright 3D lighting across all 3 systems AND after `visibilitychange` / `focus` tab return, `🛰️ المحلل الذكي` header popover, Tripoli College PV verdict with PTC excluded, idempotent `✨ حسّن الكل` with fixed obstacle, and editable Libya tariffs on Desktop & Mobile.
 

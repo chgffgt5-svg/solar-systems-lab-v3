@@ -30,5 +30,5 @@
 - [x] **T27:** Overhaul UI with header `"🛰️ المحلل الذكي"` popover + floating `"التالي"` CTA (removing `#project-stepper`), delete dead code and deduplicate `om`/`params` templates in `panels.js`, fix relative `sw.js`/`manifest.webmanifest`, font fallback, and honest PWA copy.
 - [x] **T28:** Create persistent workspace customizations in `.agents/` (realism rules, `solar-engineering-review` skill, `validate-solar` skill).
 - [x] **T29:** Run full verification (`npm test`, `npm run validate-solar`, `npm run build`, `rg` terminology audit, `rg` CSS blur check).
-- [ ] **T30:** Commit & push to `chgffgt5-svg/solar-systems-lab-v3`, verify `solar-collector-3d-twin` isolation, run Desktop & Mobile Live Browser QA (`?v=9`) including tab-return lighting check, and mark Spec Kit complete.
+- [x] **T30:** Commit & push to `chgffgt5-svg/solar-systems-lab-v3`, verify `solar-collector-3d-twin` isolation, run Desktop & Mobile Live Browser QA (`?v=9`) including tab-return lighting check, and mark Spec Kit complete.
 
