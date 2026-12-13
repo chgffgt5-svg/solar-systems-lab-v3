@@ -361,7 +361,8 @@ export class PvMesh {
     this.cellMat = new THREE.MeshStandardMaterial({
       map: createSolarCellMatrixTexture(),
       metalness: 0.38,
-      roughness: 0.16
+      roughness: 0.16,
+      envMapIntensity: 1.05
     });
     injectPvFlirShader(this.cellMat, this.flirUniforms, false);
     this.cellMesh = new THREE.Mesh(cellGeo, this.cellMat);

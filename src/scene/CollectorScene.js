@@ -9,15 +9,37 @@ import { CollectorEffects } from './Effects.js';
 import { SunDome } from './SunDome.js';
 import { degToRad, clamp } from '../physics/solar.js';
 
+export const STUDIO_LIGHT_DEFAULTS = {
+  toneMappingExposure: 1.16,
+  environmentIntensity: 0.84,
+  hemiIntensity: 0.72,
+  ambientIntensity: 0.28,
+  coolRimIntensity: 0.85,
+  warmBounceIntensity: 0.55
+};
+
 export class CollectorScene {
   constructor(containerEl, onProbeSample) {
     this.container = containerEl;
     this.onProbeSample = onProbeSample;
     this.activeSystem = 'flatplate'; // 'flatplate' | 'concentrator' | 'pv'
     this.shadingMode = false;
+    this._contextLost = false;
+    this._lastSunArgs = {
+      lat: 32.852,
+      lon: 13.2196,
+      tzOffset: 2,
+      dayOfYear: 172,
+      civilHour: 12.2,
+      liveLabActive: false,
+      effectiveGT: 800,
+      liveIrradiance: 850
+    };
+
+    const isMobileViewport = typeof window !== 'undefined' && window.innerWidth < 768;
 
     this.renderer = new THREE.WebGLRenderer({
-      antialias: true,
+      antialias: !isMobileViewport,
       powerPreference: 'high-performance',
       alpha: true
     });
@@ -29,12 +51,16 @@ export class CollectorScene {
       document.documentElement.classList.add('software-webgl');
     }
 
-    const maxDpr = this.isSoftwareWebGL ? 1 : (typeof window !== 'undefined' && window.innerWidth < 768 ? 1.5 : 2);
+    const maxDpr = this.isSoftwareWebGL ? 1 : (isMobileViewport ? 1.5 : 1.75);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.14;
+    this.renderer.toneMappingExposure = STUDIO_LIGHT_DEFAULTS.toneMappingExposure;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = this.isSoftwareWebGL ? THREE.BasicShadowMap : THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = this.isSoftwareWebGL
+      ? THREE.BasicShadowMap
+      : isMobileViewport
+      ? THREE.PCFShadowMap
+      : THREE.PCFSoftShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = true;
     this._lastShadowKey = '';
@@ -44,21 +70,23 @@ export class CollectorScene {
     this.scene = new THREE.Scene();
 
     // High-craft procedural studio reflections for copper, silvered parabolic mirror, anodized aluminum, and tempered glass
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.envRT = pmrem.fromScene(new RoomEnvironment(), 0.035);
-    this.scene.environment = this.envRT.texture;
-    this.scene.environmentIntensity = 0.78;
-    pmrem.dispose();
+    this.envRT = null;
+    this.rebuildEnvironment();
 
-    // Layered architectural studio lighting
-    this.scene.add(new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 0.62));
-    const coolRim = new THREE.DirectionalLight(0x93c5fd, 0.8);
-    coolRim.position.set(-3.2, 3.6, -2.8);
-    this.scene.add(coolRim);
+    // Layered architectural studio lighting stored explicitly so context/visibility recovery restores every channel
+    this.hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, STUDIO_LIGHT_DEFAULTS.hemiIntensity);
+    this.scene.add(this.hemiLight);
 
-    const warmBounce = new THREE.PointLight(0xd98245, 0.55, 8);
-    warmBounce.position.set(1.8, 0.6, 2.2);
-    this.scene.add(warmBounce);
+    this.ambientLight = new THREE.AmbientLight(0xdbeafe, STUDIO_LIGHT_DEFAULTS.ambientIntensity);
+    this.scene.add(this.ambientLight);
+
+    this.coolRim = new THREE.DirectionalLight(0x93c5fd, STUDIO_LIGHT_DEFAULTS.coolRimIntensity);
+    this.coolRim.position.set(-3.2, 3.6, -2.8);
+    this.scene.add(this.coolRim);
+
+    this.warmBounce = new THREE.PointLight(0xd98245, STUDIO_LIGHT_DEFAULTS.warmBounceIntensity, 8);
+    this.warmBounce.position.set(1.8, 0.6, 2.2);
+    this.scene.add(this.warmBounce);
 
     this.camera = new THREE.PerspectiveCamera(42, 1, 0.08, 120);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
@@ -107,7 +135,107 @@ export class CollectorScene {
 
     this._setupResize();
     this._setupProbePointer();
+    this._setupContextLifecycle();
     this.resetCameraToFront(180);
+  }
+
+  rebuildEnvironment() {
+    try {
+      if (this.envRT) {
+        this.envRT.dispose();
+        this.envRT = null;
+      }
+      const pmrem = new THREE.PMREMGenerator(this.renderer);
+      this.envRT = pmrem.fromScene(new RoomEnvironment(), 0.035);
+      this.scene.environment = this.envRT.texture;
+      this.scene.environmentIntensity = STUDIO_LIGHT_DEFAULTS.environmentIntensity;
+      pmrem.dispose();
+    } catch {
+      this.scene.environmentIntensity = STUDIO_LIGHT_DEFAULTS.environmentIntensity;
+    }
+  }
+
+  _markAllSceneMaterialsAndTexturesDirty() {
+    this.sunDome?.markTexturesNeedsUpdate?.();
+    if (this.collectorMesh?.thermalTexture) this.collectorMesh.thermalTexture.needsUpdate = true;
+    if (this.concentratorMesh?.thermalTex) this.concentratorMesh.thermalTex.needsUpdate = true;
+    if (this.pvMesh?.thermalTex) this.pvMesh.thermalTex.needsUpdate = true;
+    if (this.pvMesh?.shadeTex) this.pvMesh.shadeTex.needsUpdate = true;
+
+    const texKeys = ['map', 'emissiveMap', 'roughnessMap', 'metalnessMap', 'normalMap', 'alphaMap'];
+    this.scene.traverse((obj) => {
+      if (!obj.material) return;
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const m of mats) {
+        if (!m) continue;
+        for (const k of texKeys) {
+          if (m[k]) m[k].needsUpdate = true;
+        }
+        m.needsUpdate = true;
+      }
+    });
+  }
+
+  restoreLightingAndMaterials(lightState = null, { rebuildEnv = false } = {}) {
+    if (this._contextLost) return false;
+    const isMobileViewport = typeof window !== 'undefined' && window.innerWidth < 768;
+    const maxDpr = this.isSoftwareWebGL ? 1 : (isMobileViewport ? 1.5 : 1.75);
+    if (typeof window !== 'undefined') {
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
+    }
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = STUDIO_LIGHT_DEFAULTS.toneMappingExposure;
+
+    if (rebuildEnv || !this.envRT || !this.scene.environment) {
+      this.rebuildEnvironment();
+    } else {
+      this.scene.environment = this.envRT.texture;
+      this.scene.environmentIntensity = STUDIO_LIGHT_DEFAULTS.environmentIntensity;
+    }
+
+    if (this.hemiLight) {
+      this.hemiLight.visible = true;
+      this.hemiLight.intensity = STUDIO_LIGHT_DEFAULTS.hemiIntensity;
+    }
+    if (this.ambientLight) {
+      this.ambientLight.visible = true;
+      this.ambientLight.intensity = STUDIO_LIGHT_DEFAULTS.ambientIntensity;
+    }
+    if (this.coolRim) {
+      this.coolRim.visible = true;
+      this.coolRim.intensity = STUDIO_LIGHT_DEFAULTS.coolRimIntensity;
+    }
+    if (this.warmBounce) {
+      this.warmBounce.visible = true;
+      this.warmBounce.intensity = STUDIO_LIGHT_DEFAULTS.warmBounceIntensity;
+    }
+
+    const sunArgs = lightState || this._lastSunArgs;
+    if (sunArgs) {
+      this._lastSunArgs = { ...this._lastSunArgs, ...sunArgs };
+      this.sunDome.update(this._lastSunArgs);
+    }
+
+    this._lastShadowKey = '';
+    this.renderer.shadowMap.needsUpdate = true;
+    this._sceneDirty = true;
+    return true;
+  }
+
+  _setupContextLifecycle() {
+    const dom = this.renderer.domElement;
+    this._onContextLost = (e) => {
+      e.preventDefault();
+      this._contextLost = true;
+    };
+    this._onContextRestored = () => {
+      this._contextLost = false;
+      this.rebuildEnvironment();
+      this._markAllSceneMaterialsAndTexturesDirty();
+      this.restoreLightingAndMaterials(this._lastSunArgs, { rebuildEnv: false });
+    };
+    dom.addEventListener('webglcontextlost', this._onContextLost, false);
+    dom.addEventListener('webglcontextrestored', this._onContextRestored, false);
   }
 
   _syncRigVisibility() {
@@ -316,6 +444,10 @@ export class CollectorScene {
   }
 
   renderFrame(state) {
+    if (this._contextLost) {
+      return { probeScreen: null, probeUV: null, probeHitName: null };
+    }
+
     const {
       activeSystem = 'flatplate',
       shadingMode = false,
@@ -346,6 +478,7 @@ export class CollectorScene {
       flirSplit,
       liveLabActive,
       liveIrradiance,
+      effectiveGT = 0,
       thermalDirty = true
     } = state;
 
@@ -355,6 +488,13 @@ export class CollectorScene {
     if (this.activeSystem !== activeSystem) {
       this.setActiveSystem(activeSystem);
     }
+
+    if (!this.scene.environment) {
+      this.rebuildEnvironment();
+    }
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = STUDIO_LIGHT_DEFAULTS.toneMappingExposure;
+    this.scene.environmentIntensity = STUDIO_LIGHT_DEFAULTS.environmentIntensity;
 
     const dpr = this.renderer.getPixelRatio();
     const vpW = this.width * dpr;
@@ -417,14 +557,17 @@ export class CollectorScene {
       this.pvMesh.updateStateVisuals(dt, pvPerf, pvFaults);
     }
 
-    this.sunDome.update({
+    this._lastSunArgs = {
       lat,
       lon,
       tzOffset,
       dayOfYear,
       civilHour,
-      liveLabActive
-    });
+      liveLabActive,
+      effectiveGT,
+      liveIrradiance
+    };
+    this.sunDome.update(this._lastSunArgs);
 
     const shadowKey = [
       activeSystem,
@@ -436,7 +579,7 @@ export class CollectorScene {
       azimuthDeg.toFixed(1),
       explode.toFixed(2),
       shadingMode && shadingCfg
-        ? `${shadingCfg.pitchM}|${shadingCfg.orientationMode}|${shadingCfg.obstacleType}|${shadingCfg.obstacleHeightM}|${shadingCfg.obstacleDistM}|${shadingCfg.obstacleAzDeg}|${shadingCfg.obstacleWidthM}`
+        ? `${shadingCfg.pitchM}|${shadingCfg.arraySetbackM || 0}|${shadingCfg.orientationMode}|${shadingCfg.obstacleType}|${shadingCfg.obstacleHeightM}|${shadingCfg.obstacleDistM}|${shadingCfg.obstacleAzDeg}|${shadingCfg.obstacleWidthM}`
         : ''
     ].join('|');
     if (shadowKey !== this._lastShadowKey) {
@@ -484,6 +627,11 @@ export class CollectorScene {
   }
 
   dispose() {
+    const dom = this.renderer?.domElement;
+    if (dom) {
+      if (this._onContextLost) dom.removeEventListener('webglcontextlost', this._onContextLost, false);
+      if (this._onContextRestored) dom.removeEventListener('webglcontextrestored', this._onContextRestored, false);
+    }
     this.ro.disconnect();
     this.controls.dispose();
     this.envRT?.dispose();

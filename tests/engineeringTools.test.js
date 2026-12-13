@@ -11,8 +11,8 @@ import {
 
 describe('Enterprise Solar Engineering Tools (Sizing, Row-Pitch, IEC 61724 Audit & CSV)', () => {
   it('computes larger shadow-free Winter Row Pitch at higher latitudes and steeper tilt', () => {
-    const lowLat = computeWinterRowPitch({ lat: 15, tiltDeg: 25, moduleLengthM: 1.81 });
-    const highLat = computeWinterRowPitch({ lat: 45, tiltDeg: 35, moduleLengthM: 1.81 });
+    const lowLat = computeWinterRowPitch({ lat: 15, tiltDeg: 25, moduleLengthM: 1.722 });
+    const highLat = computeWinterRowPitch({ lat: 45, tiltDeg: 35, moduleLengthM: 1.722 });
 
     expect(lowLat.alphaWinterDeg).toBeCloseTo(51.56, 1);
     expect(highLat.alphaWinterDeg).toBeCloseTo(21.56, 1);
@@ -24,6 +24,7 @@ describe('Enterprise Solar Engineering Tools (Sizing, Row-Pitch, IEC 61724 Audit
     const pv = computeSystemSizing({
       activeSystem: 'pv',
       lat: 30,
+      lon: 13.2,
       tiltDeg: 30,
       dailyKwhPerUnit: 2.1,
       demandValue: 24,
@@ -45,6 +46,7 @@ describe('Enterprise Solar Engineering Tools (Sizing, Row-Pitch, IEC 61724 Audit
     const ptc = computeSystemSizing({
       activeSystem: 'concentrator',
       lat: 30,
+      lon: 13.2,
       tiltDeg: 30,
       dailyKwhPerUnit: 22,
       demandValue: 40,
@@ -58,6 +60,7 @@ describe('Enterprise Solar Engineering Tools (Sizing, Row-Pitch, IEC 61724 Audit
     const fpc = computeSystemSizing({
       activeSystem: 'flatplate',
       lat: 30,
+      lon: 13.2,
       tiltDeg: 30,
       dailyKwhPerUnit: 7.5,
       demandValue: 500
@@ -83,14 +86,13 @@ describe('Enterprise Solar Engineering Tools (Sizing, Row-Pitch, IEC 61724 Audit
     expect(ok.prPct).toBeCloseTo(95.0, 1);
     expect(warn.status).toBe('warn');
     expect(crit.status).toBe('critical');
-    // RMSE of errors [-100, -300] = sqrt((10000 + 90000) / 2) = sqrt(50000) ≈ 223.6
     expect(crit.rmse).toBeCloseTo(223.6, 0);
   });
 
   it('evaluates Smart Maintenance Decision across none / scheduled / urgent levels with checklists', () => {
-    const healthy = evaluateMaintenanceDecision({ activeSystem: 'pv', prPct: 95, expectedW: 350, measuredW: 332, systemUnits: 12 });
-    const sched = evaluateMaintenanceDecision({ activeSystem: 'concentrator', prPct: 81, expectedW: 2500, measuredW: 2025, systemUnits: 6 });
-    const urgent = evaluateMaintenanceDecision({ activeSystem: 'flatplate', prPct: 62, expectedW: 1200, measuredW: 744, systemUnits: 10 });
+    const healthy = evaluateMaintenanceDecision({ activeSystem: 'pv', prPct: 95, expectedW: 440, measuredW: 418, systemUnits: 12, tariffUsd: 0.14 });
+    const sched = evaluateMaintenanceDecision({ activeSystem: 'concentrator', prPct: 81, expectedW: 2500, measuredW: 2025, systemUnits: 6, tariffUsd: 0.14 });
+    const urgent = evaluateMaintenanceDecision({ activeSystem: 'flatplate', prPct: 62, expectedW: 1200, measuredW: 744, systemUnits: 10, tariffUsd: 0.14 });
 
     expect(healthy.level).toBe('none');
     expect(healthy.badge).toContain('لا يحتاج صيانة');

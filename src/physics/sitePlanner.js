@@ -1,5 +1,26 @@
-import { clamp, degToRad, radToDeg } from './solar.js';
-import { computeWinterRowPitch, evaluateSiteSuitability } from './engineeringTools.js';
+import { annualOptimalTilt, clamp, degToRad, radToDeg } from './solar.js';
+import {
+  CAPEX_BENCHMARKS,
+  COMMERCIAL_FPC_COLLECTOR,
+  COMMERCIAL_PTC_COLLECTOR,
+  DATA_TAGS,
+  ENERGY_NEEDS,
+  ENERGY_TARIFF_PROFILES,
+  FACILITY_TYPES,
+  PTC_QUALIFICATION,
+  SYSTEM_DEFAULTS,
+  getCommercialPvModule,
+  getTariffProfile,
+  sanitizeFuelPriceUsd,
+  sanitizeTariffUsd
+} from './referenceData.js';
+import {
+  buildClearSkyFallbackClimatology,
+  simulateAnnualFpcYield,
+  simulateAnnualPtcYield,
+  simulateAnnualPvYield
+} from './radiationApi.js';
+import { computeRoofLayoutScenarios } from './roofLayout.js';
 
 export const TILE_SIZE = 256;
 export const MAX_MERCATOR_LAT = 85.05112878;
@@ -93,7 +114,7 @@ export function createDefaultRoofRectangle(lat, lon, lengthM = 14, widthM = 10, 
 /**
  * Compute Shoelace rooftop area, usable area, bounding dimensions, edges, and equator-facing azimuth.
  */
-export function computeRoofPolygonMetrics(points = [], refLat = null, utilizationRatio = 0.78) {
+export function computeRoofPolygonMetrics(points = [], refLat = null, utilizationRatio = null) {
   if (!Array.isArray(points) || points.length < 3) {
     return {
       valid: false,
@@ -155,8 +176,6 @@ export function computeRoofPolygonMetrics(points = [], refLat = null, utilizatio
   }
 
   const areaM2 = Math.abs(signedSum) * 0.5;
-  const util = clamp(utilizationRatio, 0.45, 0.92);
-  const usableAreaM2 = areaM2 * util;
 
   // Compute oriented bounding dimensions along longest edge axis
   const normBase = Math.max(1e-6, Math.hypot(longestVec.x, longestVec.y));
@@ -183,6 +202,17 @@ export function computeRoofPolygonMetrics(points = [], refLat = null, utilizatio
   const spanV = maxV - minV;
   const lengthM = Math.max(spanU, spanV);
   const widthM = Math.min(spanU, spanV);
+
+  // Geometric usable area from perimeter safety edge (0.5-0.9m) + maintenance corridor (0.8m if >= 120m²)
+  const marginM = areaM2 >= 200 ? 0.9 : areaM2 >= 100 ? 0.7 : 0.5;
+  const walkwayM = areaM2 >= 120 ? 0.8 : 0;
+  const innerL = Math.max(1.5, lengthM - 2 * marginM);
+  const innerW = Math.max(1.5, widthM - 2 * marginM - walkwayM);
+  const geomUsableM2 = Math.min(areaM2 * 0.94, innerL * innerW);
+  const usableAreaM2 =
+    utilizationRatio != null && Number.isFinite(utilizationRatio)
+      ? areaM2 * clamp(utilizationRatio, 0.45, 0.94)
+      : Number(geomUsableM2.toFixed(1));
 
   // Determine equator-facing azimuth perpendicular to the major roof axis
   const hemLat = refLat ?? centroidLat;
@@ -265,6 +295,9 @@ export const ROOF_MAP_PRESETS = {
     id: 'engineering_tripoli',
     label: 'كلية الهندسة — جامعة طرابلس',
     shortLabel: 'كلية الهندسة',
+    facilityType: 'educational',
+    energyNeed: 'electricity_dhw',
+    targetTempC: 55,
     lat: 32.8520,
     lon: 13.2196,
     tzOffset: 2,
@@ -282,6 +315,9 @@ export const ROOF_MAP_PRESETS = {
     id: 'tripoli_home',
     label: 'طرابلس — منزل سكني',
     shortLabel: 'طرابلس',
+    facilityType: 'residential',
+    energyNeed: 'electricity_dhw',
+    targetTempC: 55,
     lat: 32.8872,
     lon: 13.1913,
     tzOffset: 2,
@@ -299,6 +335,9 @@ export const ROOF_MAP_PRESETS = {
     id: 'benghazi_commercial',
     label: 'بنغازي — مبنى تجاري',
     shortLabel: 'بنغازي',
+    facilityType: 'commercial',
+    energyNeed: 'electricity',
+    targetTempC: 50,
     lat: 32.1194,
     lon: 20.0868,
     tzOffset: 2,
@@ -316,6 +355,9 @@ export const ROOF_MAP_PRESETS = {
     id: 'sebha_industrial',
     label: 'سبها — مجمع صناعي',
     shortLabel: 'سبها (صناعي)',
+    facilityType: 'industrial',
+    energyNeed: 'industrial_heat',
+    targetTempC: 140,
     lat: 27.0377,
     lon: 14.4283,
     tzOffset: 2,
@@ -353,6 +395,9 @@ export function buildPresetSiteRoof(presetId = 'engineering_tripoli') {
   return {
     presetId: preset.id,
     label: preset.label,
+    facilityType: preset.facilityType,
+    energyNeed: preset.energyNeed,
+    targetTempC: preset.targetTempC,
     lat: preset.lat,
     lon: preset.lon,
     tzOffset: preset.tzOffset,
@@ -689,23 +734,38 @@ export async function searchMapLocation(queryText = '') {
   return merged.slice(0, 6);
 }
 
-function calcSimpleLifecycle({ capexUsd, annualKwh, annualSavingsUsd, tariffBenchmark }) {
-  const omUsd = capexUsd * 0.015;
+function calcSimpleLifecycle({
+  capexUsd,
+  annualKwh,
+  annualSavingsUsd,
+  economicSavingsUsd = annualSavingsUsd,
+  omPctYr = 0.015,
+  tariffBenchmark
+}) {
+  const omUsd = capexUsd * omPctYr;
   let npvEnergy = 0;
   let npvOm = 0;
   const yearlyNets = [];
-  for (let yr = 1; yr <= 25; yr++) {
+  for (let yr = 1; yr <= SYSTEM_DEFAULTS.projectLifetimeYrs; yr++) {
     const deg = Math.pow(0.995, yr - 1);
     const yrKwh = annualKwh * deg;
     const yrNet = annualSavingsUsd * deg - omUsd;
-    const disc = Math.pow(1.06, yr);
+    const disc = Math.pow(1 + SYSTEM_DEFAULTS.discountRate, yr);
     npvEnergy += yrKwh / disc;
     npvOm += omUsd / disc;
     yearlyNets.push(yrNet);
   }
   const lcoeUsdKwh = Number(((capexUsd + npvOm) / Math.max(1, npvEnergy)).toFixed(3));
-  const netAnnualYr1 = Math.max(1, annualSavingsUsd - omUsd);
-  const paybackYears = Number(clamp(capexUsd / netAnnualYr1, 1.5, 25).toFixed(1));
+  const netAnnualYr1 = annualSavingsUsd - omUsd;
+  const rawPayback = netAnnualYr1 > 1 ? capexUsd / netAnnualYr1 : 99.9;
+  const paybackYears = Number(clamp(rawPayback, 1.0, 99.9).toFixed(1));
+  const paybackLabel = paybackYears > 30 ? '> 30 سنة (تأثير الدعم الحكومي)' : `${paybackYears} سنة`;
+
+  const econNetYr1 = economicSavingsUsd - omUsd;
+  const economicPaybackYears = Number(
+    clamp(econNetYr1 > 1 ? capexUsd / econNetYr1 : 99.9, 1.0, 99.9).toFixed(1)
+  );
+
   let irrPct = 0;
   const totalNet = yearlyNets.reduce((a, b) => a + b, 0);
   if (totalNet > capexUsd && capexUsd > 0) {
@@ -723,129 +783,350 @@ function calcSimpleLifecycle({ capexUsd, annualKwh, annualSavingsUsd, tariffBenc
     irrPct = Number((((lo + hi) * 0.5) * 100).toFixed(1));
   }
   const parityGap = tariffBenchmark - lcoeUsdKwh;
-  return { lcoeUsdKwh, paybackYears, irrPct, parityGap };
+  return { lcoeUsdKwh, paybackYears, paybackLabel, economicPaybackYears, irrPct, parityGap };
 }
 
 /**
- * Evaluate FPC, PTC, and PV simultaneously on the mapped real rooftop & microclimate,
- * enforce spatial/DNI eligibility for concentrators, rank all 3 systems, and produce transparent justification.
+ * Evaluate FPC, PTC, and PV using:
+ * 1) Facility Type + Energy Need + Operating Temperature gating (PTC excluded from schools/homes/offices/DHW)
+ * 2) Real 12-month solar radiation climatology (NASA POWER or tagged local fallback)
+ * 3) Exact unified computeRoofLayoutScenarios geometry (identical to Shading Studio & Sizing)
+ * 4) LCOE/LCOH comparison, Why / Why-Not explanations, closeness detection & preliminary disclaimer
  */
 export function evaluateRoofThreeSystemBenchmark({
-  lat = 30,
-  lon = 31,
+  lat = 32.852,
+  lon = 13.2196,
   roofAreaM2 = 140,
   usableAreaM2 = null,
   lengthM = 14,
   widthM = 10,
-  roofAzimuthDeg = 180,
+  roofAzimuthDeg = null,
   roofHeightM = 9,
+  tiltDeg = null,
   safPct = 95,
-  tAmb = 27,
-  windSpeed = 3.0,
+  tAmb = null,
+  windSpeed = null,
   cloudFactor = 0.94,
-  tariffUsd = 0.14,
-  fuelPriceUsd = 0.95,
+  tariffUsd = null,
+  fuelPriceUsd = null,
+  co2GridKgPerKwh = null,
+  tariffProfileId = null,
+  facilityType = 'educational',
+  energyNeed = null,
+  targetTempC = null,
+  modulePresetId = 'jinko_440',
+  orientationMode = 'portrait',
+  obstacles = [],
+  selectedLayoutOption = 'option1',
+  arraySetbackM = 0,
+  monthlyRadiation = null,
+  roofSource = DATA_TAGS.ASSUMPTION,
   label = ''
 } = {}) {
-  const safeArea = clamp(roofAreaM2 || 140, 12, 30000);
-  const safeUsable = clamp(usableAreaM2 ?? safeArea * 0.78, 8, safeArea);
-  const maxDimM = Math.max(lengthM || Math.sqrt(safeArea), widthM || Math.sqrt(safeArea));
-  const saf = clamp(safPct ?? 95, 30, 100);
-  const safFactor = saf / 100;
+  const safeArea = clamp(Number(roofAreaM2) || 140, 12, 30000);
+  const L_roof = lengthM && lengthM > 3 ? clamp(Number(lengthM), 3.5, 400) : Math.sqrt(safeArea * 1.22);
+  const W_roof = widthM && widthM > 3 ? clamp(Number(widthM), 3.5, 400) : safeArea / L_roof;
+  const maxDimM = Math.max(L_roof, W_roof);
+  const saf = clamp(Number(safPct ?? 95), 30, 100);
 
-  const siteSuit = evaluateSiteSuitability({
+  const facSpec = FACILITY_TYPES[facilityType] || FACILITY_TYPES.educational;
+  const resolvedNeed =
+    energyNeed && ENERGY_NEEDS[energyNeed]
+      ? energyNeed
+      : facSpec.allowIndustrialPtc
+      ? 'industrial_heat'
+      : 'electricity_dhw';
+  const resolvedTempC =
+    targetTempC != null && Number.isFinite(Number(targetTempC))
+      ? clamp(Number(targetTempC), 35, 250)
+      : resolvedNeed === 'industrial_heat'
+      ? 140
+      : 55;
+
+  const rad =
+    monthlyRadiation && Array.isArray(monthlyRadiation.ghi) && monthlyRadiation.ghi.length === 12
+      ? monthlyRadiation
+      : buildClearSkyFallbackClimatology(lat, lon, {
+          windMs: windSpeed ?? 3.0,
+          tAmbBase: tAmb,
+          cloudFactor
+        });
+
+  const effTempC = tAmb != null ? Number(tAmb) : rad.meanTempC;
+  const effWindMs = windSpeed != null ? Number(windSpeed) : rad.meanWindMs;
+  const { pshDay, dniSharePct, annualGhiKwhM2, annualDniKwhM2 } = rad;
+
+  const tariffProf = getTariffProfile(tariffProfileId, lat, lon);
+  const effTariff = tariffUsd != null ? sanitizeTariffUsd(tariffUsd, tariffProf.tariffUsd) : tariffProf.tariffUsd;
+  const effFuel = fuelPriceUsd != null ? sanitizeFuelPriceUsd(fuelPriceUsd, tariffProf.fuelPriceUsd) : tariffProf.fuelPriceUsd;
+  const effCo2Grid = co2GridKgPerKwh ?? tariffProf.co2GridKgPerKwh;
+  const econRefProf =
+    ENERGY_TARIFF_PROFILES.libya_unsubsidized && tariffProf.id === 'libya_subsidized'
+      ? ENERGY_TARIFF_PROFILES.libya_unsubsidized
+      : tariffProf;
+
+  const optAz = roofAzimuthDeg != null ? roofAzimuthDeg : lat >= 0 ? 180 : 0;
+  const optTilt = tiltDeg != null ? clamp(Number(tiltDeg), 5, 65) : annualOptimalTilt(lat);
+
+  // 1. Specific 12-Month Unit Yields from Real/Tagged Radiation Engine
+  const pvMod = getCommercialPvModule(modulePresetId);
+  const pvUnitYield = simulateAnnualPvYield({
     lat,
-    lon,
-    cloudFactor,
-    windSpeed,
-    tAmb,
-    compareMetrics: { fpcKwh: 3.1, ptcKwh: 12.0, pvKwh: 2.1 }
+    tiltDeg: optTilt,
+    azimuthDeg: optAz,
+    monthly: rad,
+    kWp: pvMod.wp / 1000,
+    systemLoss: SYSTEM_DEFAULTS.pvSystemLoss,
+    safPct: 100,
+    gammaPmp: pvMod.gammaPmp
   });
 
-  const { pshDay, dniSharePct, annualGhiKwhM2 } = siteSuit;
-  const optAz = lat >= 0 ? 180 : 0;
-  const dAz = Math.abs((((roofAzimuthDeg - optAz) % 360) + 540) % 360 - 180);
-  const orientFactor = clamp(0.88 + 0.12 * Math.cos(degToRad(dAz)), 0.76, 1.0);
-  const pitchInfo = computeWinterRowPitch({ lat, tiltDeg: clamp(Math.abs(lat) * 0.9, 10, 48), moduleLengthM: 1.81 });
+  const fpcUnitYield = simulateAnnualFpcYield({
+    lat,
+    tiltDeg: optTilt,
+    azimuthDeg: optAz,
+    monthly: rad,
+    apertureAreaM2: COMMERCIAL_FPC_COLLECTOR.apertureAreaM2,
+    count: 1,
+    collector: COMMERCIAL_FPC_COLLECTOR,
+    tInletC: 20,
+    tTargetC: clamp(resolvedTempC, 40, 95),
+    safPct: 100
+  });
 
-  // 1. PV Array on mapped rooftop (2.95 m² roof footprint per 400 Wp module)
-  const pvCount = Math.max(2, Math.floor(safeUsable / 2.95));
-  const pvKwp = Number((pvCount * 0.4).toFixed(1));
-  const pvCellTempC = tAmb + 24;
-  const pvTempDerate = clamp(1 - 0.0038 * Math.max(0, pvCellTempC - 25), 0.78, 1.02);
-  const pvPr = 0.84 * pvTempDerate * orientFactor * safFactor;
-  const pvAnnualKwh = Math.round(pvKwp * pshDay * 335 * pvPr);
-  const pvCapex = Math.round(pvKwp * 880);
-  const pvSavingsYr = Math.round(pvAnnualKwh * tariffUsd);
+  const ptcUnitYield = simulateAnnualPtcYield({
+    lat,
+    monthly: rad,
+    apertureAreaM2: COMMERCIAL_PTC_COLLECTOR.apertureAreaM2,
+    count: 1,
+    collector: COMMERCIAL_PTC_COLLECTOR,
+    tOperatingC: Math.max(100, resolvedTempC),
+    safPct: 100
+  });
+
+  // 2. Unified Rooftop Layouts (100% consistent with Shading Studio & Sizing!)
+  const commonRoofArgs = {
+    lat,
+    roofAreaM2: safeArea,
+    roofLengthM: L_roof,
+    roofWidthM: W_roof,
+    roofSource,
+    obstacles,
+    arraySetbackM,
+    tariffUsd: effTariff,
+    useEconomicPitchCap: Math.abs(lat) > 42
+  };
+
+  const pvLayout = computeRoofLayoutScenarios({
+    ...commonRoofArgs,
+    activeSystem: 'pv',
+    tiltDeg: optTilt,
+    orientationMode,
+    modulePresetId: pvMod.id,
+    unitAnnualKwh: pvUnitYield.annualKwh
+  });
+  const fpcLayout = computeRoofLayoutScenarios({
+    ...commonRoofArgs,
+    activeSystem: 'flatplate',
+    tiltDeg: optTilt,
+    orientationMode,
+    modulePresetId: pvMod.id,
+    unitAnnualKwh: fpcUnitYield.annualKwhTh
+  });
+  const ptcLayout = computeRoofLayoutScenarios({
+    ...commonRoofArgs,
+    activeSystem: 'concentrator',
+    tiltDeg: Math.min(45, Math.abs(lat)),
+    orientationMode: 'portrait',
+    modulePresetId: pvMod.id,
+    unitAnnualKwh: ptcUnitYield.annualKwhTh
+  });
+
+  const pickScenario = (layout) =>
+    !layout.hasObstacle
+      ? layout.caseA
+      : selectedLayoutOption === 'option2'
+      ? layout.caseB.option2
+      : layout.caseB.option1;
+
+  const pvScen = pickScenario(pvLayout);
+  const fpcScen = pickScenario(fpcLayout);
+  const ptcScen = pickScenario(ptcLayout);
+
+  const safeUsable = usableAreaM2 != null ? clamp(Number(usableAreaM2), 6, safeArea) : pvLayout.usableAreaNoObsM2;
+
+  // Apply site saf when layout has no internal shade reduction already lower than saf
+  const scaleSaf = (scen) => {
+    const effFactor = Math.min(saf, scen.safPct) / Math.max(1, scen.safPct);
+    return Math.round(scen.annualKwh * effFactor);
+  };
+
+  // PV Metrics
+  const pvAnnualKwh = scaleSaf(pvScen);
+  const pvCapex = Math.round(pvScen.kwp * CAPEX_BENCHMARKS.pvUsdPerKw.value);
+  const pvSavingsYr = Math.round(pvAnnualKwh * effTariff);
+  const pvEconSavingsYr = Math.round(pvAnnualKwh * econRefProf.tariffUsd);
   const pvFin = calcSimpleLifecycle({
     capexUsd: pvCapex,
     annualKwh: pvAnnualKwh,
     annualSavingsUsd: pvSavingsYr,
-    tariffBenchmark: tariffUsd
+    economicSavingsUsd: pvEconSavingsYr,
+    omPctYr: CAPEX_BENCHMARKS.pvUsdPerKw.opexPctYr,
+    tariffBenchmark: effTariff
   });
-  const pvHeatPenalty = Math.max(0, tAmb - 28) * 0.85;
-  const pvCompactBonus = safeUsable < 230 ? 7.5 : 1.0;
-  const pvDiffuseBonus = cloudFactor < 0.75 ? 6.5 : 0;
-  const pvPaybackScore = clamp((10 - pvFin.paybackYears) * 1.4, 0, 10);
-  const pvScore = Math.round(
-    clamp(42 + pshDay * 4.4 + safFactor * 14 + pvCompactBonus + pvDiffuseBonus + pvPaybackScore - pvHeatPenalty, 25, 97)
-  );
 
-  // 2. Flat Plate Thermal Collector (FPC — 3.2 m² per 2 m² collector)
-  const fpcCount = Math.max(1, Math.min(80, Math.floor(safeUsable / 3.2)));
-  const fpcApertureM2 = fpcCount * 2.0;
-  const fpcEff = clamp(0.66 - 0.012 * windSpeed + (tAmb - 20) * 0.002, 0.45, 0.72) * orientFactor * (0.93 * safFactor + 0.07);
-  const fpcAnnualKwhTh = Math.round(fpcApertureM2 * pshDay * 335 * fpcEff);
-  const fpcCapex = Math.round(fpcCount * 620 + fpcCount * 95 * 1.4);
-  const fpcSavingsYr = Math.round(fpcAnnualKwhTh * (tariffUsd * 0.72));
+  // FPC Metrics
+  const fpcAnnualKwhTh = scaleSaf(fpcScen);
+  const fpcApertureM2 = Number((fpcScen.count * COMMERCIAL_FPC_COLLECTOR.apertureAreaM2).toFixed(1));
+  const fpcCapex = Math.round(fpcApertureM2 * CAPEX_BENCHMARKS.fpcUsdPerM2.value);
+  // Displaced heating equivalent (either electricity tariff/COP or diesel boiler)
+  const fpcDisplacedUsdPerKwhTh = Math.max(
+    effTariff * 0.85,
+    effFuel / (SYSTEM_DEFAULTS.dieselLowerHeatingKwhPerL * SYSTEM_DEFAULTS.boilerEfficiency)
+  );
+  const fpcEconUsdPerKwhTh = Math.max(
+    econRefProf.tariffUsd * 0.85,
+    econRefProf.fuelPriceUsd / (SYSTEM_DEFAULTS.dieselLowerHeatingKwhPerL * SYSTEM_DEFAULTS.boilerEfficiency)
+  );
+  const fpcSavingsYr = Math.round(fpcAnnualKwhTh * fpcDisplacedUsdPerKwhTh);
   const fpcFin = calcSimpleLifecycle({
     capexUsd: fpcCapex,
     annualKwh: fpcAnnualKwhTh,
     annualSavingsUsd: fpcSavingsYr,
-    tariffBenchmark: tariffUsd * 0.72
+    economicSavingsUsd: Math.round(fpcAnnualKwhTh * fpcEconUsdPerKwhTh),
+    omPctYr: CAPEX_BENCHMARKS.fpcUsdPerM2.opexPctYr,
+    tariffBenchmark: fpcDisplacedUsdPerKwhTh
   });
-  const fpcWarmBonus = clamp((tAmb - 16) * 0.45, 0, 7.5);
-  const fpcScalePenalty = safeUsable > 135 ? 6.5 : 0;
-  const fpcWindPenalty = Math.max(0, windSpeed - 3.5) * 1.8;
-  const fpcPaybackScore = clamp((10 - fpcFin.paybackYears) * 1.3, 0, 9);
-  const fpcScore = Math.round(
-    clamp(38 + pshDay * 3.9 + safFactor * 12 + fpcWarmBonus + fpcPaybackScore - fpcScalePenalty - fpcWindPenalty, 20, 93)
-  );
 
-  // 3. Parabolic Trough Concentrator (PTC — strict spatial + DNI + clear sky eligibility)
-  const ptcIneligibleReasons = [];
-  if (safeArea < 120) ptcIneligibleReasons.push(`مساحة السطح (${Math.round(safeArea)} m²) أقل من الحد التشغيلي للمركزات (120 m²)`);
-  if (maxDimM < 10) ptcIneligibleReasons.push(`أطول ضلع (${maxDimM.toFixed(1)} m) أقل من الطول المطلوب لمحور التتبع (10 m)`);
-  if (dniSharePct < 52) ptcIneligibleReasons.push(`نسبة الإشعاع المباشر (${dniSharePct}%) أقل من حد التركيز البصري (52%)`);
-  if (cloudFactor < 0.72) ptcIneligibleReasons.push(`معامل صفاء السماء (${Math.round(cloudFactor * 100)}%) منخفض ومشتّت للأشعة`);
-
-  const ptcEligible = ptcIneligibleReasons.length === 0;
-  const ptcUnits = Math.max(1, Math.floor(safeUsable / 19.2));
-  const ptcApertureM2 = Number((ptcUnits * 7.68).toFixed(1));
-  const ptcTrackEff = 0.68 * (0.85 + 0.15 * safFactor);
-  const ptcAnnualKwhTh = Math.round(
-    ptcApertureM2 * pshDay * (dniSharePct / 68) * 1.18 * cloudFactor * ptcTrackEff * 335
-  );
-  const ptcCapex = Math.round(ptcApertureM2 * 310);
-  const ptcSavingsYr = Math.round((ptcAnnualKwhTh / 8.2) * fuelPriceUsd);
+  // PTC Metrics
+  const ptcAnnualKwhTh = scaleSaf(ptcScen);
+  const ptcApertureM2 = Number((ptcScen.count * COMMERCIAL_PTC_COLLECTOR.apertureAreaM2).toFixed(1));
+  const ptcCapex = Math.round(ptcApertureM2 * CAPEX_BENCHMARKS.ptcUsdPerM2.value);
+  const dieselThermalKwhPerL = SYSTEM_DEFAULTS.dieselLowerHeatingKwhPerL * SYSTEM_DEFAULTS.boilerEfficiency;
+  const ptcLitersSaved = ptcAnnualKwhTh / dieselThermalKwhPerL;
+  const ptcSavingsYr = Math.round(ptcLitersSaved * effFuel);
+  const ptcEconSavingsYr = Math.round(ptcLitersSaved * econRefProf.fuelPriceUsd);
   const ptcFin = calcSimpleLifecycle({
     capexUsd: ptcCapex,
     annualKwh: ptcAnnualKwhTh,
     annualSavingsUsd: ptcSavingsYr,
-    tariffBenchmark: fuelPriceUsd / 8.2
+    economicSavingsUsd: ptcEconSavingsYr,
+    omPctYr: CAPEX_BENCHMARKS.ptcUsdPerM2.opexPctYr,
+    tariffBenchmark: effFuel / dieselThermalKwhPerL
   });
 
-  let ptcScore;
-  if (!ptcEligible) {
-    ptcScore = Math.round(clamp(16 + (safeArea >= 120 ? 7 : 0) + dniSharePct * 0.18, 12, 34));
-  } else {
-    const dniBonus = clamp((dniSharePct - 50) * 0.95, 0, 26);
-    const scaleBonus = clamp((safeUsable - 110) / 14, 0, 19);
-    const safBonus = safFactor * 12;
-    const paybackBonus = clamp((10 - ptcFin.paybackYears) * 1.8, 0, 12);
-    const trackingOverhead = safeUsable < 210 ? 5.5 : 1.0;
-    ptcScore = Math.round(clamp(35 + dniBonus + scaleBonus + safBonus + paybackBonus - trackingOverhead, 40, 98));
+  // 3. Strict Need + Facility + Physical Resource Eligibility Gates
+  const pvIneligibleReasons = [];
+  if (safeUsable < 8) {
+    pvIneligibleReasons.push(`المساحة المفيدة (${safeUsable.toFixed(1)} m²) أصغر من الحد العملي لتركيب صفين.`);
   }
+
+  const fpcIneligibleReasons = [];
+  if (resolvedNeed === 'electricity') {
+    fpcIneligibleReasons.push('المجمّع المسطّح ينتج حرارة/ماءً ساخناً فقط ولا يولّد كهرباء.');
+  }
+  if (resolvedNeed === 'industrial_heat' && resolvedTempC > 95) {
+    fpcIneligibleReasons.push(`الحرارة المطلوبة (${resolvedTempC}°C) تتجاوز النطاق الكفؤ للمجمّع المسطّح (≤ 85–95°C).`);
+  }
+
+  const ptcIneligibleReasons = [];
+  if (!facSpec.allowIndustrialPtc) {
+    ptcIneligibleReasons.push(
+      `غير مناسب لـ (${facSpec.label}): يتطلب منشأة صناعية وبنية سطح تتحمل ~27 kg/m² ومراقبة تتبّع.`
+    );
+  }
+  if (resolvedNeed === 'electricity') {
+    ptcIneligibleReasons.push('الحاجة كهرباء فقط؛ المركّز مخصّص للبخار والحرارة الصناعية.');
+  } else if (resolvedNeed === 'dhw' || resolvedNeed === 'electricity_dhw') {
+    ptcIneligibleReasons.push('الماء الساخن الصحي (< 80°C) يخدمه السخان المسطّح (FPC) بكفاءة وتكلفة أقل دون تتبّع.');
+  } else if (resolvedTempC < PTC_QUALIFICATION.minTargetTempC) {
+    ptcIneligibleReasons.push(`درجة الحرارة المطلوبة (${resolvedTempC}°C) أقل من حد جدوى التركيز (≥ 90°C).`);
+  }
+  if (annualDniKwhM2 < PTC_QUALIFICATION.minAnnualDniKwhM2) {
+    ptcIneligibleReasons.push(
+      `الإشعاع المباشر السنوي (${annualDniKwhM2} kWh/m²/yr) دون الحد المرجعي 1,800 kWh/m²/yr (IEA SolarPACES / NREL).`
+    );
+  }
+  if (safeArea < PTC_QUALIFICATION.minUsableAreaM2) {
+    ptcIneligibleReasons.push(`مساحة السطح (${Math.round(safeArea)} m²) أقل من الحد التشغيلي للمركّز (120 m²).`);
+  }
+  if (maxDimM < PTC_QUALIFICATION.minSpanM) {
+    ptcIneligibleReasons.push(`أطول ضلع للسطح (${maxDimM.toFixed(1)} m) أقل من الطول المطلوب لمحور التتبع (10 m).`);
+  }
+  if (saf < PTC_QUALIFICATION.minSafPct) {
+    ptcIneligibleReasons.push(`معامل الوصول الشمسي (${Math.round(saf)}% SAF) منخفض؛ المركّز يفقد التركيز مع التظليل.`);
+  }
+  if (effWindMs > PTC_QUALIFICATION.maxOperatingWindMs) {
+    ptcIneligibleReasons.push(`سرعة الرياح (${effWindMs.toFixed(1)} m/s) تتجاوز حد التشغيل الآمن للمرايا.`);
+  }
+
+  const pvEligible = pvIneligibleReasons.length === 0;
+  const fpcEligible = fpcIneligibleReasons.length === 0;
+  const ptcEligible = ptcIneligibleReasons.length === 0;
+
+  // Transparent Engineering Suitability Index (strictly reflects need-match + climate + LCOE + SAF, NO area bias!)
+  const pvNeedWeight =
+    resolvedNeed === 'electricity' || resolvedNeed === 'electricity_dhw'
+      ? 34
+      : resolvedNeed === 'compare_lcoe'
+      ? 26
+      : 12;
+  const pvScore = !pvEligible
+    ? 22
+    : Math.round(
+        clamp(
+          pvNeedWeight +
+            clamp(pvUnitYield.specificYieldKwhPerKwp / 55, 14, 34) +
+            (saf / 100) * 18 +
+            clamp((0.18 - pvFin.lcoeUsdKwh) * 80, 0, 14) -
+            Math.max(0, effTempC - 30) * 0.4,
+          35,
+          96
+        )
+      );
+
+  const fpcNeedWeight =
+    resolvedNeed === 'dhw'
+      ? 38
+      : resolvedNeed === 'industrial_heat' && resolvedTempC <= 95
+      ? 34
+      : resolvedNeed === 'electricity_dhw'
+      ? 24
+      : resolvedNeed === 'compare_lcoe'
+      ? 25
+      : 10;
+  const fpcScore = !fpcEligible
+    ? 20
+    : Math.round(
+        clamp(
+          fpcNeedWeight +
+            clamp(fpcUnitYield.specificYieldKwhM2 / 48, 12, 30) +
+            (saf / 100) * 14 +
+            clamp((0.14 - fpcFin.lcoeUsdKwh) * 70, 0, 12) -
+            Math.max(0, effWindMs - 4.5) * 2.0,
+          25,
+          95
+        )
+      );
+
+  const ptcNeedWeight =
+    resolvedNeed === 'industrial_heat' && resolvedTempC >= 90
+      ? 38
+      : resolvedNeed === 'compare_lcoe'
+      ? 24
+      : 12;
+  const ptcScore = !ptcEligible
+    ? Math.round(clamp(16 + (annualDniKwhM2 >= 1800 ? 6 : 0) + (safeArea >= 120 ? 4 : 0), 12, 30))
+    : Math.round(
+        clamp(
+          ptcNeedWeight +
+            clamp((annualDniKwhM2 - 1400) / 30, 8, 30) +
+            (saf / 100) * 16 +
+            clamp((0.12 - ptcFin.lcoeUsdKwh) * 85, 0, 12),
+          45,
+          97
+        )
+      );
 
   const candidates = [
     {
@@ -853,42 +1134,68 @@ export function evaluateRoofThreeSystemBenchmark({
       nameAr: 'الألواح الكهروضوئية (PV)',
       shortAr: 'PV كهروضوئي',
       badgeColor: '#38bdf8',
-      eligible: true,
-      eligibilityLabel: 'مؤهل بالكامل',
-      ineligibleReasons: [],
+      eligible: pvEligible,
+      eligibilityLabel: pvEligible ? 'مؤهل بالكامل' : 'غير مناسب لهذه المساحة',
+      ineligibleReasons: pvIneligibleReasons,
       score: pvScore,
-      unitCount: pvCount,
-      unitLabel: `${pvCount} لوح (${pvKwp} kWp)`,
-      capacityValue: `${pvKwp} kWp`,
+      unitCount: pvScen.count,
+      panelsCount: pvScen.count,
+      unitLabel: `${pvScen.count} لوح (${pvScen.kwp} kWp)`,
+      capacityValue: `${pvScen.kwp} kWp`,
+      installedKw: pvScen.kwp,
       annualKwh: pvAnnualKwh,
+      unitAnnualKwh: pvUnitYield.annualKwh,
+      specificYield: `${pvUnitYield.specificYieldKwhPerKwp} kWh/kWp`,
       energyUnit: 'kWh_e',
       annualSavingsUsd: pvSavingsYr,
       capexUsd: pvCapex,
       paybackYears: pvFin.paybackYears,
+      paybackLabel: pvFin.paybackLabel,
+      economicPaybackYears: pvFin.economicPaybackYears,
       lcoeUsdKwh: pvFin.lcoeUsdKwh,
       irrPct: pvFin.irrPct,
-      co2TonsYr: Number(((pvAnnualKwh * 0.48) / 1000).toFixed(1))
+      co2TonsYr: Number(((pvAnnualKwh * effCo2Grid) / 1000).toFixed(2)),
+      safPct: pvScen.safPct,
+      pitchM: pvLayout.pitchM,
+      rowCount: pvLayout.rowCount,
+      usableAreaM2: selectedLayoutOption === 'option2' ? pvLayout.usableAreaNoObsM2 : pvLayout.clearUsableAreaM2,
+      layoutSummary: pvLayout
     },
     {
       id: 'flatplate',
       nameAr: 'السخان الشمسي المسطّح (FPC)',
       shortAr: 'FPC مسطّح',
       badgeColor: '#fb923c',
-      eligible: true,
-      eligibilityLabel: 'مؤهل للتسخين',
-      ineligibleReasons: [],
+      eligible: fpcEligible,
+      eligibilityLabel: fpcEligible
+        ? resolvedNeed === 'electricity_dhw'
+          ? 'موصى به داعم للماء الساخن'
+          : 'مؤهل للتسخين'
+        : 'غير مناسب لهذا الطلب',
+      ineligibleReasons: fpcIneligibleReasons,
       score: fpcScore,
-      unitCount: fpcCount,
-      unitLabel: `${fpcCount} مجمّع (${fpcApertureM2.toFixed(0)} m²)`,
-      capacityValue: `${fpcApertureM2.toFixed(0)} m²`,
+      unitCount: fpcScen.count,
+      panelsCount: fpcScen.count,
+      unitLabel: `${fpcScen.count} مجمّع (${fpcApertureM2} m²)`,
+      capacityValue: `${fpcApertureM2} m²`,
+      installedKw: fpcScen.kwp,
       annualKwh: fpcAnnualKwhTh,
+      unitAnnualKwh: fpcUnitYield.annualKwhTh,
+      specificYield: `${fpcUnitYield.specificYieldKwhM2} kWh_th/m²`,
       energyUnit: 'kWh_th',
       annualSavingsUsd: fpcSavingsYr,
       capexUsd: fpcCapex,
       paybackYears: fpcFin.paybackYears,
+      paybackLabel: fpcFin.paybackLabel,
+      economicPaybackYears: fpcFin.economicPaybackYears,
       lcoeUsdKwh: fpcFin.lcoeUsdKwh,
       irrPct: fpcFin.irrPct,
-      co2TonsYr: Number(((fpcAnnualKwhTh * 0.45) / 1000).toFixed(1))
+      co2TonsYr: Number((((fpcAnnualKwhTh / dieselThermalKwhPerL) * tariffProf.co2DieselKgPerL) / 1000).toFixed(2)),
+      safPct: fpcScen.safPct,
+      pitchM: fpcLayout.pitchM,
+      rowCount: fpcLayout.rowCount,
+      usableAreaM2: selectedLayoutOption === 'option2' ? fpcLayout.usableAreaNoObsM2 : fpcLayout.clearUsableAreaM2,
+      layoutSummary: fpcLayout
     },
     {
       id: 'concentrator',
@@ -896,59 +1203,112 @@ export function evaluateRoofThreeSystemBenchmark({
       shortAr: 'PTC مركز حراري',
       badgeColor: '#a78bfa',
       eligible: ptcEligible,
-      eligibilityLabel: ptcEligible ? 'مؤهل صناعياً' : 'غير مؤهل للسطح',
+      eligibilityLabel: ptcEligible ? 'مؤهل صناعياً' : 'غير مناسب لهذا السطح',
       ineligibleReasons: ptcIneligibleReasons,
       score: ptcScore,
-      unitCount: ptcUnits,
-      unitLabel: ptcEligible ? `${ptcUnits} وحدة (${ptcApertureM2} m²)` : 'غير ملائم',
+      unitCount: ptcScen.count,
+      panelsCount: ptcScen.count,
+      unitLabel: ptcEligible ? `${ptcScen.count} وحدة (${ptcApertureM2} m²)` : 'غير مناسب لهذا السطح',
       capacityValue: `${ptcApertureM2} m²`,
+      installedKw: ptcScen.kwp,
       annualKwh: ptcAnnualKwhTh,
+      unitAnnualKwh: ptcUnitYield.annualKwhTh,
+      specificYield: `${ptcUnitYield.specificYieldKwhM2} kWh_th/m²`,
       energyUnit: 'kWh_th',
       annualSavingsUsd: ptcSavingsYr,
       capexUsd: ptcCapex,
       paybackYears: ptcFin.paybackYears,
+      paybackLabel: ptcFin.paybackLabel,
+      economicPaybackYears: ptcFin.economicPaybackYears,
       lcoeUsdKwh: ptcFin.lcoeUsdKwh,
       irrPct: ptcFin.irrPct,
-      co2TonsYr: Number((((ptcAnnualKwhTh / 8.2) * 2.68) / 1000).toFixed(1))
+      co2TonsYr: Number(((ptcLitersSaved * tariffProf.co2DieselKgPerL) / 1000).toFixed(2)),
+      safPct: ptcScen.safPct,
+      pitchM: ptcLayout.pitchM,
+      rowCount: ptcLayout.rowCount,
+      usableAreaM2: selectedLayoutOption === 'option2' ? ptcLayout.usableAreaNoObsM2 : ptcLayout.clearUsableAreaM2,
+      layoutSummary: ptcLayout
     }
   ];
 
-  // Rank candidates by score descending
-  const ranked = [...candidates].sort((a, b) => b.score - a.score);
+  // Rank strictly: Eligible first, then Need match / lowest LCOE / score
+  const ranked = [...candidates].sort((a, b) => {
+    if (a.eligible !== b.eligible) return a.eligible ? -1 : 1;
+    if (resolvedNeed === 'compare_lcoe') {
+      return a.lcoeUsdKwh - b.lcoeUsdKwh || b.score - a.score;
+    }
+    return b.score - a.score || a.lcoeUsdKwh - b.lcoeUsdKwh;
+  });
+
   const winner = ranked[0];
   const runnersUp = ranked.slice(1);
 
-  // Build 4 quantitative Arabic reasons tailored to the winner & mapped roof
+  const companionRecommendationAr =
+    resolvedNeed === 'electricity_dhw' && winner.id === 'pv' && fpcEligible
+      ? `💡 توصية مزدوجة: اعتمد PV للكهرباء وأضف ${Math.min(6, Math.max(2, Math.round(fpcScen.count * 0.15)))} مجمّعات مسطّحة (FPC) لتغطية الماء الساخن بكفاءة أعلى من السخانات الكهربائية.`
+      : '';
+
+  const eligiblePair = ranked.filter((c) => c.eligible);
+  let closenessNoteAr = '';
+  if (eligiblePair.length >= 2) {
+    const lcoeGap =
+      Math.abs(eligiblePair[0].lcoeUsdKwh - eligiblePair[1].lcoeUsdKwh) /
+      Math.max(0.01, Math.min(eligiblePair[0].lcoeUsdKwh, eligiblePair[1].lcoeUsdKwh));
+    const scoreGap = Math.abs(eligiblePair[0].score - eligiblePair[1].score);
+    if (lcoeGap <= 0.08 || scoreGap <= 4) {
+      closenessNoteAr = `ملاحظة تقارب: النتيجتان بين ${eligiblePair[0].shortAr} و${eligiblePair[1].shortAr} متقاربتان (فارق تكلفة الوحدة ضمن ~${Math.round(lcoeGap * 100)}%)، ويمكن اختيار الأنسب وفق أولوية التشغيل.`;
+    }
+  }
+
   const reasons = buildWinnerReasons({
     winner,
-    runnersUp,
+    facSpec,
+    resolvedNeed,
+    resolvedTempC,
+    annualDniKwhM2,
+    annualGhiKwhM2,
     safeArea,
     safeUsable,
-    maxDimM,
     saf,
     dniSharePct,
     pshDay,
-    tAmb,
-    cloudFactor,
-    roofHeightM
+    effTariff,
+    tariffProf
   });
 
-  const runnerUpTradeoffs = runnersUp.map((r) => buildRunnerUpTradeoff(r, winner, { safeArea, dniSharePct, cloudFactor }));
+  const runnerUpTradeoffs = runnersUp.map((r) =>
+    buildRunnerUpTradeoff(r, winner, { safeArea, annualDniKwhM2, facSpec, resolvedNeed })
+  );
 
   return {
     locationLabel: label || `${lat.toFixed(3)}°, ${lon.toFixed(3)}°`,
     lat,
     lon,
+    facilityType: facSpec.id,
+    facilityLabel: facSpec.label,
+    energyNeed: resolvedNeed,
+    energyNeedLabel: (ENERGY_NEEDS[resolvedNeed] || ENERGY_NEEDS.electricity_dhw).label,
+    targetTempC: resolvedTempC,
     roofAreaM2: Math.round(safeArea),
     usableAreaM2: Math.round(safeUsable),
-    lengthM: Number((lengthM || Math.sqrt(safeArea)).toFixed(1)),
-    widthM: Number((widthM || Math.sqrt(safeArea)).toFixed(1)),
+    lengthM: Number(L_roof.toFixed(1)),
+    widthM: Number(W_roof.toFixed(1)),
     roofHeightM,
     safPct: Math.round(saf),
     pshDay: Number(pshDay.toFixed(2)),
     dniSharePct,
     annualGhiKwhM2,
-    rowPitchM: Number(pitchInfo.pitchM.toFixed(2)),
+    annualDniKwhM2,
+    radiationSource: rad.source,
+    radiationDate: rad.sourceDate,
+    radiationTag: rad.dataTag,
+    isRadiationEstimate: !!rad.isEstimate,
+    tariffProfileId: tariffProf.id,
+    tariffProfileLabel: tariffProf.shortLabel,
+    tariffUsd: effTariff,
+    fuelPriceUsd: effFuel,
+    co2GridKgPerKwh: effCo2Grid,
+    rowPitchM: Number(pvLayout.pitchM.toFixed(2)),
     winnerId: winner.id,
     winner,
     candidatesById: {
@@ -958,62 +1318,90 @@ export function evaluateRoofThreeSystemBenchmark({
     },
     ranked,
     reasons,
-    runnerUpTradeoffs
+    runnerUpTradeoffs,
+    companionRecommendationAr,
+    closenessNoteAr,
+    isPreliminaryEstimate: true,
+    disclaimerAr:
+      'تقدير أولي مبني على بيانات إشعاعية ومعايير تأهيل أولية — لا يغني عن دراسة تفصيلية للموقع والأحمال الإنشائية.'
   };
 }
 
-function buildWinnerReasons({ winner, safeArea, safeUsable, maxDimM, saf, dniSharePct, pshDay, tAmb, cloudFactor, roofHeightM }) {
+function buildWinnerReasons({
+  winner,
+  facSpec,
+  resolvedNeed,
+  resolvedTempC,
+  annualDniKwhM2,
+  annualGhiKwhM2,
+  safeArea,
+  safeUsable,
+  saf,
+  dniSharePct,
+  pshDay,
+  effTariff,
+  tariffProf
+}) {
   if (winner.id === 'concentrator') {
     return [
-      `المساحة القابلة للاستغلال (${Math.round(safeUsable)} m²) وبُعد السطح (${maxDimM.toFixed(1)} m) يكفيان لنشر ${winner.unitCount} وحدة PTC مع مسارات صيانة كاملة.`,
-      `الإشعاع المباشر المرتفع (${dniSharePct}% DNI وصفاء سماء ${Math.round(cloudFactor * 100)}%) يحقق تركيزاً بصرياً وتتبعاً شمسياً بأعلى كثافة طاقة حرارية.`,
-      `عائد التنافس الاقتصادي يتفوق باستبدال وقود الغلايات الصناعية: توفير سنوي $${winner.annualSavingsUsd.toLocaleString('en-US')} واسترداد خلال ${winner.paybackYears} سنة (IRR ${winner.irrPct}%).`,
-      `نفاذية شمسية عالية على السطح (${Math.round(saf)}% SAF) وارتفاع مبنى ${roofHeightM} m تمنع فقدان التركيز بسبب العوائق المجاورة.`
+      `تطابق الحاجة الصناعية: منشأة (${facSpec.label}) بحمل حراري ${resolvedTempC}°C تتطلّب مركّزاً بخارياً (Absolicon T160، ISO 9806).`,
+      `أهلية الموارد والأبعاد محقَّقة: DNI سنوي ${annualDniKwhM2.toLocaleString('en-US')} kWh/m²/yr (≥ 1,800)، ومساحة ${Math.round(safeArea)} m² تتسع لـ ${winner.unitCount} وحدة (${winner.capacityValue}).`,
+      `إنتاج حراري سنوي ${winner.annualKwh.toLocaleString('en-US')} kWh_th بتكلفة LCOH قدرها ${winner.lcoeUsdKwh} $/kWh_th وخفض انبعاثات ${winner.co2TonsYr} طن CO₂/سنة.`,
+      `الاسترداد بالتسعيرة الحالية ${winner.paybackLabel} (وعند التكلفة الاقتصادية غير المدعومة: ${winner.economicPaybackYears} سنة).`
     ];
   }
   if (winner.id === 'flatplate') {
     return [
-      `المساحة المحددة (${Math.round(safeUsable)} m²) مثالية لتركيب ${winner.unitCount} مجمّعات حرارية بكفاءة تحويل حراري مباشر تفوق الأنظمة الكهربائية.`,
-      `درجة حرارة المحيط (${tAmb.toFixed(0)}°C) تقلّل الفقد الحملِي وتمنح تكلفة طاقة متساوية منخفضة (${winner.lcoeUsdKwh} $/kWh).`,
-      `الاستثمار المبدئي المنخفض ($${winner.capexUsd.toLocaleString('en-US')}) يسرّع فترة الاسترداد إلى ${winner.paybackYears} سنة فقط.`,
-      `معامل الوصول الشمسي للسطح (${Math.round(saf)}% SAF) يحافظ على إنتاجية حرارية مستقرة طوال السنة.`
+      `لماذا FPC؟ الحاجة الأساسية تسخين مياه (${resolvedTempC}°C)، والمجمّع المسطّح (Viessmann 200-FM) يحقّق كفاءة ضوئية 82.3% دون تعقيد تتبّع.`,
+      `المساحة المفيدة (${Math.round(safeUsable)} m²) تستوعب ${winner.unitCount} مجمّعاً (${winner.capacityValue}) بإنتاج ${winner.annualKwh.toLocaleString('en-US')} kWh_th/yr.`,
+      `تكلفة الطاقة الحرارية المتساوية LCOH = ${winner.lcoeUsdKwh} $/kWh_th عند إشعاع سنوي GHI = ${annualGhiKwhM2.toLocaleString('en-US')} kWh/m²/yr.`,
+      `معامل الوصول الشمسي (${Math.round(saf)}% SAF) يحافظ على إنتاج مستقر ويوفر ${winner.co2TonsYr} طن CO₂/سنة.`
     ];
   }
   return [
-    `مرونة التوزيع المعيارية تستغل ${Math.round(safeUsable)} m² من السطح الفعلي لتركيب ${winner.unitCount} لوح بقدرة ${winner.capacityValue} وأعلى عائد كهربائي مباشر (${winner.annualKwh.toLocaleString('en-US')} kWh/yr).`,
-    `الإنتاجية المالية المتفوقة تحقق توفيراً سنوياً $${winner.annualSavingsUsd.toLocaleString('en-US')} مع تكلفة LCOE قدرها ${winner.lcoeUsdKwh} $/kWh وعائد داخلي ${winner.irrPct}%.`,
-    cloudFactor < 0.8
-      ? `استفادة ممتازة من الإشعاع المشتّت في الأجواء الغائمة (${Math.round(cloudFactor * 100)}% صفاء و ${dniSharePct}% DNI) حيث يتراجع أداء المركزات.`
-      : `توازن مثالي بين السطوع اليومي (${pshDay.toFixed(1)} PSH/day) ومعامل الوصول الشمسي (${Math.round(saf)}% SAF) وتكلفة صيانة أقل من الأنظمة المتتبّعة.`,
-    `مساحة السطح (${Math.round(safeArea)} m² على ارتفاع ${roofHeightM} m) تتوافق مع خطوط التباعد الشتوية وتمنع خسائر الظلال الحرجة.`
+    `لماذا PV؟ متوافق تماماً مع طبيعة المنشأة (${facSpec.label}) وطلب الكهرباء المباشر باستخدام ${winner.unitCount} لوح (${winner.capacityValue}) على مساحة ${Math.round(safeUsable)} m².`,
+    `إنتاجية سنوية ${winner.annualKwh.toLocaleString('en-US')} kWh_e/yr (${winner.specificYield}) بتكلفة LCOE قدرها ${winner.lcoeUsdKwh} $/kWh_e ومعامل وصول شمسي ${Math.round(saf)}% SAF.`,
+    `بيانات الموقع (${annualGhiKwhM2.toLocaleString('en-US')} GHI و${dniSharePct}% حصة مباشرة، ${pshDay.toFixed(1)} PSH/day) تمنح استقراراً تشغيلياً وتخفّض الانبعاثات بـ ${winner.co2TonsYr} طن CO₂/سنة.`,
+    `بالتعرفة المختارة ($${effTariff}/kWh — ${tariffProf.shortLabel}) يبلغ التوفير $${winner.annualSavingsUsd.toLocaleString('en-US')}/yr (${winner.paybackLabel}؛ المرجع غير المدعوم ${winner.economicPaybackYears} سنة).`
   ];
 }
 
-function buildRunnerUpTradeoff(runner, winner, { safeArea, dniSharePct, cloudFactor }) {
+function buildRunnerUpTradeoff(runner, winner, { annualDniKwhM2, facSpec, resolvedNeed }) {
   if (runner.id === 'concentrator') {
     if (!runner.eligible) {
       return {
         id: runner.id,
-        title: `${runner.nameAr} — مستبعد فنياً (${runner.score}/100)`,
-        detail: runner.ineligibleReasons.join('؛ ')
+        title: `${runner.nameAr} — غير مناسب لهذا السطح (${runner.score}/100)`,
+        detail: `لماذا ليس PTC؟ ${runner.ineligibleReasons.join('؛ ')}`
       };
     }
     return {
       id: runner.id,
-      title: `${runner.nameAr} — المركز الثاني/الثالث (${runner.score}/100)`,
-      detail: `يحتاج صيانة تتبع أعلى ومساحات أوسع لتبرير تكلفته مقارنة بتفوق ${winner.shortAr} على مساحة ${Math.round(safeArea)} m² وDNI ${dniSharePct}%.`
+      title: `${runner.nameAr} — البديل (${runner.score}/100)`,
+      detail: `لماذا ليس هو الأول؟ يتطلب صيانة تتبع وأنظمة موازنة بخارية أعلى مقارنة بـ ${winner.shortAr} عند DNI ${annualDniKwhM2} kWh/m²/yr.`
     };
   }
   if (runner.id === 'flatplate') {
+    if (!runner.eligible) {
+      return {
+        id: runner.id,
+        title: `${runner.nameAr} — غير مناسب لنوع الطلب (${runner.score}/100)`,
+        detail: `لماذا ليس FPC؟ ${runner.ineligibleReasons.join('؛ ')}`
+      };
+    }
     return {
       id: runner.id,
       title: `${runner.nameAr} — (${runner.score}/100)`,
-      detail: `ممتاز للتسخين المباشر لكنه محدود بالطلب الحراري للمبنى ولا ينتج كهرباء مباشرة للشبكة أو الأحمال المتنوعة مثل ${winner.shortAr}.`
+      detail: `لماذا ليس هو الأول؟ يعطي حرارة مياه ممتازة (${runner.lcoeUsdKwh} $/kWh_th) لكنه لا يغذي الأحمال الكهربائية للمبنى (${facSpec.label}) مقارنة بـ ${winner.shortAr}.`
     };
   }
   return {
     id: runner.id,
     title: `${runner.nameAr} — (${runner.score}/100)`,
-    detail: `يعاني من فقدان حراري طفيف بارتفاع درجة الحرارة وتقل مساحة اللوح الواحد على السطح المفتوح (${Math.round(safeArea)} m² بنسبة صفاء ${Math.round(cloudFactor * 100)}%) مقارنة بعائد ${winner.shortAr}.`
+    detail:
+      resolvedNeed === 'industrial_heat' || resolvedNeed === 'dhw'
+        ? `لماذا ليس PV؟ التحويل الحراري المباشر لـ ${winner.shortAr} أعلى كفاءة مساحة (> 60% مقابل ~22% للكهربائي) عند طلب الحرارة المباشرة.`
+        : `لماذا ليس PV؟ كفاءة السطح أو التكلفة تمنح أفضلية نسبية لـ ${winner.shortAr}.`
   };
 }
+

@@ -60,3 +60,32 @@ Upgrade the 3-in-1 Solar Energy Platform (FPC + PTC + PV + Shading Studio + Fina
 - [x] All Vitest suites pass (`10` files, `61/61` tests) including `tests/roofLayout.test.js` (geometric usable area, Case A vs B, directional setback, multi-obstacles, SH winter Jun 21, PTC tracking pitch, module presets, live PSH maintenance, reconciled Compare reasons, and `localStorage` persistence).
 - [x] `npm run build` succeeds cleanly with zero new npm dependencies and zero forbidden terminology matches outside `src/ui/secretGuide.js`.
 - [x] Live Browser QA (`https://chgffgt5-svg.github.io/solar-systems-lab-v3/?v=8.1`) verifies Desktop & Mobile non-overlapping layout, unblocked unified Location/Time bar (`⏱️ الآن`), calm Compare (`54 لوح / 21.6 kWp`), Shading Case A/B (`27 لوح / 10.8 kWp`) + 2D blueprint + Quick mode, Sizing roof-sync (`27 لوح / 10.8 kWp`), O&M 3-tab view, persistence across reload, and `0` uncaught JS errors.
+
+## 8. v9 Upgrade — Scientific Realism, Global Validation, 3D Lighting Fix & UI Lightness
+- **3D Lighting Persistence, Render Pause & Visual Fairness:**
+  - Decouple `sunLight` from `arcGroup` so Live Lab / mode switches never extinguish sunlight; illuminate all 3 rigs (`flatplate`, `concentrator`, `pv`) fairly across daytime, low sun with irradiance, night ambient floor, and Live Lab.
+  - Handle `webglcontextlost` / `webglcontextrestored`, `visibilitychange`, `focus`, and `pageshow`: pause `requestAnimationFrame` while tab is hidden, rebuild `PMREMGenerator` environment + mark materials/textures dirty on context restore, and always restore `sunLight`, `hemiLight`, `ambientLight`, `coolRim`, `warmBounce`, and `toneMappingExposure`.
+  - Cap DPR (`<= 1.5` mobile, `<= 1.75` desktop, `1.0` software WebGL), remove heavy `backdrop-filter: blur(...)` rules from CSS surfaces for fluid mobile GPU performance.
+- **Unified Reference Data (`src/physics/referenceData.js`) & Global Radiation Engine (`src/physics/radiationApi.js`):**
+  - Single Source of Truth with `{ value, unit, source, date, url, tag }` metadata: Jinko Tiger Neo `440 Wp` & `580 Wp`, Viessmann Vitosol 200-FM (`SV2F`), Absolicon `T160` PTC, Libya/Global energy tariff & CO₂ profiles (`0.011 $/kWh` & `0.023 $/L` subsidized vs `0.10 $/kWh` & `0.90 $/L` economic cost vs `0.18 $/kWh` & `1.45 $/L` global; `0.827` vs `0.459 kg CO₂/kWh`), and IRENA/NREL CAPEX benchmarks.
+  - Live browser monthly radiation (`GHI`, `DNI`, `T2M`, `WS10M`) from **NASA POWER Climatology API** (`CORS: *`) with 30-day `localStorage` cache and explicit `تقدير` clear-sky fallback offline, integrated over Klein's 12 representative days (Hay-Davies + Martin-Ruiz + Faiman + Huld for PV, ISO 9806 for FPC/PTC).
+- **Need-First & Facility-Type System Selection (`evaluateRoofThreeSystemBenchmark`):**
+  - Mandatory Facility Type (`educational` / `residential` / `commercial` / `industrial`) + Energy Need (`electricity` / `dhw` / `industrial_heat` / `electricity_dhw` / `compare_lcoe`) gating: excludes PTC on educational/residential/commercial roofs, low-temp DHW, or `DNI < 1800 kWh/m²/yr`; compares eligible systems by LCOE/LCOH, yield, SAF, and explicit `"لماذا؟ ولماذا ليس غيره؟"` reasoning + Libya editable tariff/fuel controls.
+- **Unified Row-Pitch, System-Specific Shading & Idempotent Full-Year Optimizer:**
+  - Single unified `09:00–15:00` Winter Solstice row-pitch formula (Dec 21 NH / Jun 21 SH) with hemisphere-aware seasonal labels and global latitude verification table; no arbitrary `5.5/5.8/6.2 m` false-clear caps.
+  - System-specific shading models: PV bypass-diode curves (`Jinko` dims), FPC linear beam-fraction loss (no bypass diodes), PTC single-axis tracking `cos(ρ) < GCR` DNI-only loss.
+  - True array setback (`arraySetbackM`) moving panels/rows back on the roof slab instead of mutating neighbor `obstacle.distM`.
+  - Full-year scan (21st of all 12 months) and idempotent `optimizeFullYearShading` (`✨ حسّن الكل`) bounded by real roof depth, showing lost panels/kWp, honest ceiling messages, landscape/tilt alternatives, and an **Economic Optimum** card.
+- **Smart Analyzer UI, Dead-Code Cleanup & Honest PWA:**
+  - Replace fixed `#project-stepper` bar with a single header **`🛰️ المحلل الذكي`** button + checklist popover (`✓`) + floating **`التالي: ...`** CTA; keep free navigation; add manual Libya tariff & fuel controls + preset pills.
+  - Remove dead legacy code and duplicate templates in `src/ui/panels.js`, make `sw.js` and `manifest.webmanifest` relative (`./`), add native Arabic font fallbacks, and replace misleading `"Offline PWA"` wording.
+- **Global Verification (`/validate-solar`) & Workspace Customizations:**
+  - CLI/CI benchmark `npm run validate-solar` comparing model annual PV yield vs live **PVGIS v5.3 `PVcalc`** across 5 global zones (`<= ±8%` threshold) plus 3 academic facility cases and optimizer idempotency.
+  - Persistent workspace rule, `solar-engineering-review` skill, and `validate-solar` skill in `.agents/`.
+
+### Acceptance Criteria (v9)
+- [x] All Vitest suites pass 100% including `sceneLighting.test.js`, `referenceData.test.js`, `radiationApi.test.js`, updated `solar.test.js`, `shadingStudio.test.js`, `roofLayout.test.js`, and `sitePlanner.test.js` (including 3 academic test cases).
+- [x] `npm run validate-solar` passes `<= ±8%` against live PVGIS v5.3 across Tripoli, Sebha, Berlin, Kampala, and Sydney + academic facility cases + idempotency.
+- [x] `npm run build` succeeds cleanly; 0 forbidden terminology matches outside `src/ui/secretGuide.js`; 0 `backdrop-filter: blur` rules in `src/styles/`.
+- [ ] Live Browser QA (`?v=9`) verifies bright 3D lighting across all 3 systems AND after `visibilitychange` / `focus` tab return, `🛰️ المحلل الذكي` header popover, Tripoli College PV verdict with PTC excluded, idempotent `✨ حسّن الكل` with fixed obstacle, and editable Libya tariffs on Desktop & Mobile.
+

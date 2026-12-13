@@ -502,6 +502,27 @@ export function drawRoofLayoutBlueprint(canvas, layoutData, selectedOption = 'op
     ctx.fillText('ممر صيانة 0.8م', cx(wr.x + wr.w * 0.5), cy(wr.y, wr.h * 0.35));
   }
 
+  // Inward Array Setback Band (Obstacle stays fixed; solar rows shift inward!)
+  const setbackM = Number(layoutData.arraySetbackM) || 0;
+  if (setbackM > 0.05) {
+    const sbH = Math.min(bp.innerDepthM * 0.75, setbackM) * scale;
+    const sbY = cy(bp.marginM, Math.min(bp.innerDepthM * 0.75, setbackM));
+    ctx.fillStyle = 'rgba(16, 185, 129, 0.14)';
+    ctx.fillRect(ox + m, sbY, drawW - 2 * m, sbH);
+    ctx.save();
+    ctx.strokeStyle = '#34d399';
+    ctx.lineWidth = 1.1;
+    ctx.setLineDash([3, 3]);
+    ctx.strokeRect(ox + m, sbY, drawW - 2 * m, sbH);
+    ctx.restore();
+    if (sbH >= 13) {
+      ctx.font = '600 8.5px "IBM Plex Sans Arabic", sans-serif';
+      ctx.fillStyle = '#6ee7b7';
+      ctx.textAlign = 'center';
+      ctx.fillText(`ارتداد الصفوف للداخل (${setbackM.toFixed(1)}م)`, ox + drawW * 0.5, sbY + sbH * 0.55);
+    }
+  }
+
   // Directional Keepout Shadow Zones (exact side of obstacles!)
   for (const kr of bp.keepoutRects || []) {
     const rx = cx(kr.x);

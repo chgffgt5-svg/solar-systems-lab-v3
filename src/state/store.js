@@ -3,6 +3,14 @@ import { DEFAULT_PTC_PARAMS, DEFAULT_PTC_FAULTS } from '../physics/concentrator.
 import { DEFAULT_PV_PARAMS, DEFAULT_PV_FAULTS } from '../physics/pv.js';
 import { DEFAULT_SHADING_CONFIG } from '../physics/shadingStudio.js';
 import { annualOptimalTilt, equatorAzimuth, clamp } from '../physics/solar.js';
+import {
+  DATA_TAGS,
+  ENERGY_TARIFF_PROFILES,
+  getDefaultTariffProfileForLocation,
+  getTariffProfile,
+  sanitizeFuelPriceUsd,
+  sanitizeTariffUsd
+} from '../physics/referenceData.js';
 
 export function getTodayDayOfYear() {
   const now = new Date();
@@ -14,11 +22,13 @@ export function getTodayDayOfYear() {
 export function createInitialState() {
   const defaultLat = 32.8520;
   const defaultLon = 13.2196;
+  const defaultProfile = getDefaultTariffProfileForLocation(defaultLat, defaultLon);
   return {
     activeSystem: 'flatplate', // 'flatplate' | 'concentrator' | 'pv'
     activeView: 'monitor', // 'monitor' | 'om' | 'ar' | 'shading' | 'sizing' | 'sunpath' | 'compare' | 'params' | 'report'
     omTab: 'diag', // 'diag' | 'audit' | 'maint'
     drawerOpen: false,
+    smartAnalyzerOpen: false,
     secretOpen: false,
     secretPopupVisible: false,
     secretMode: 'run_and_explain',
@@ -31,13 +41,16 @@ export function createInitialState() {
     activeKpiFormula: null,
     scenariosOpen: false,
     locTimeOpen: false,
-    locationSource: 'افتراض', // 'GPS' | 'من الخريطة' | 'يدوي' | 'افتراض'
-    timeSource: 'افتراض',     // 'الآن' | 'شتاء' | 'صيف' | 'اعتدال' | 'يدوي' | 'افتراض'
+    locationSource: DATA_TAGS.ASSUMPTION, // 'GPS' | 'من الخريطة' | 'يدوي' | 'افتراض'
+    timeSource: DATA_TAGS.ASSUMPTION,     // 'الآن' | 'شتاء' | 'صيف' | 'اعتدال' | 'يدوي' | 'افتراض'
 
-    // Satellite Roof Picker & Calm Morphing Benchmark State (v8)
+    // Satellite Roof Picker, Facility & Energy Need Context (v9)
     roofMapOpen: false,
     siteRoof: null,
-    modulePresetId: 'std_400',
+    modulePresetId: 'jinko_440',
+    facilityType: 'educational', // 'educational' | 'residential' | 'commercial' | 'industrial'
+    energyNeed: 'electricity_dhw', // 'electricity' | 'dhw' | 'industrial_heat' | 'electricity_dhw' | 'compare_lcoe'
+    targetTempC: 55,
     pinObstacles: false,
     selectedLayoutOption: 'option1', // 'option1' | 'option2'
     benchmark: {
@@ -58,6 +71,7 @@ export function createInitialState() {
     civilHour: 12.2,
     playing24h: false,
     playSpeed: 4,
+    climateData: null, // Populated asynchronously by NASA POWER radiationApi
 
     // Orientation
     tiltDeg: annualOptimalTilt(defaultLat),
@@ -79,20 +93,27 @@ export function createInitialState() {
     ptcParams: { ...DEFAULT_PTC_PARAMS },
     ptcFaults: { ...DEFAULT_PTC_FAULTS },
 
-    // System 3: 60-Cell PV System
+    // System 3: PV System
     pvParams: { ...DEFAULT_PV_PARAMS },
     pvFaults: { ...DEFAULT_PV_FAULTS, shadedCells: [] },
 
     // Shading Studio & Site Planning State (Obstacle OFF by default!)
-    shading: { ...DEFAULT_SHADING_CONFIG, showFourSeasons: false },
+    shading: {
+      ...DEFAULT_SHADING_CONFIG,
+      tariffUsd: defaultProfile.tariffUsd,
+      showFourSeasons: false
+    },
 
-    // Enterprise Sizing & ROI Inputs
+    // Enterprise Sizing, Tariff & Fuel Inputs
     sizing: {
       pvDemandKwh: 24,
       ptcLoadKw: 35,
       fpcLiters: 400,
-      tariffUsd: 0.14,
-      fuelPriceUsd: 0.95,
+      tariffProfileId: defaultProfile.id,
+      tariffUsd: defaultProfile.tariffUsd,
+      fuelPriceUsd: defaultProfile.fuelPriceUsd,
+      co2GridKgPerKwh: defaultProfile.co2GridKgPerKwh,
+      tariffManual: false,
       autonomyDays: 1.0
     },
 
@@ -173,6 +194,7 @@ export class AppStore {
     this.state.activeView = mapped.view;
     this.state.omTab = mapped.omTab;
     this.state.drawerOpen = false;
+    this.state.smartAnalyzerOpen = false;
     this.state.panelCompact = false;
     this.state.activeKpiFormula = null;
     this.state.scenariosOpen = false;
@@ -199,10 +221,37 @@ export class AppStore {
     this.notify('omTab');
   }
 
-  setTariffUsd(val) {
-    const clean = clamp(Number(val) || 0.14, 0.02, 1.5);
+  setTariffUsd(val, manual = true) {
+    const clean = sanitizeTariffUsd(val, this.state.sizing.tariffUsd);
     this.state.sizing.tariffUsd = clean;
     this.state.shading.tariffUsd = clean;
+    if (manual) {
+      this.state.sizing.tariffProfileId = 'manual';
+      this.state.sizing.tariffManual = true;
+    }
+  }
+
+  setFuelPriceUsd(val, manual = true) {
+    const clean = sanitizeFuelPriceUsd(val, this.state.sizing.fuelPriceUsd);
+    this.state.sizing.fuelPriceUsd = clean;
+    if (manual) {
+      this.state.sizing.tariffProfileId = 'manual';
+      this.state.sizing.tariffManual = true;
+    }
+  }
+
+  applyTariffProfile(profileId, { preserveManual = false } = {}) {
+    if (preserveManual && this.state.sizing.tariffManual) return;
+    const prof = profileId
+      ? getTariffProfile(profileId, this.state.lat, this.state.lon)
+      : getDefaultTariffProfileForLocation(this.state.lat, this.state.lon);
+    if (!prof) return;
+    this.state.sizing.tariffProfileId = prof.id;
+    this.state.sizing.tariffUsd = prof.tariffUsd;
+    this.state.shading.tariffUsd = prof.tariffUsd;
+    this.state.sizing.fuelPriceUsd = prof.fuelPriceUsd;
+    this.state.sizing.co2GridKgPerKwh = prof.co2GridKgPerKwh;
+    this.state.sizing.tariffManual = false;
   }
 
   saveToStorage() {
@@ -210,7 +259,7 @@ export class AppStore {
       if (typeof window === 'undefined' || !window.localStorage) return;
       const s = this.state;
       const payload = {
-        v: 8,
+        v: 9,
         activeSystem: s.activeSystem,
         activeView: s.activeView,
         omTab: s.omTab,
@@ -226,6 +275,9 @@ export class AppStore {
         tiltDeg: s.tiltDeg,
         azimuthDeg: s.azimuthDeg,
         modulePresetId: s.modulePresetId,
+        facilityType: s.facilityType,
+        energyNeed: s.energyNeed,
+        targetTempC: s.targetTempC,
         pinObstacles: s.pinObstacles,
         selectedLayoutOption: s.selectedLayoutOption,
         siteRoof: s.siteRoof,
@@ -245,7 +297,7 @@ export class AppStore {
       const raw = window.localStorage.getItem(PROJECT_STORAGE_KEY);
       if (!raw) return false;
       const saved = JSON.parse(raw);
-      if (!saved || saved.v !== 8) return false;
+      if (!saved || (saved.v !== 8 && saved.v !== 9)) return false;
       const s = this.state;
       if (['flatplate', 'concentrator', 'pv'].includes(saved.activeSystem)) s.activeSystem = saved.activeSystem;
       if (typeof saved.activeView === 'string') {
@@ -265,6 +317,9 @@ export class AppStore {
       if (Number.isFinite(saved.tiltDeg)) s.tiltDeg = clamp(saved.tiltDeg, 0, 80);
       if (Number.isFinite(saved.azimuthDeg)) s.azimuthDeg = ((saved.azimuthDeg % 360) + 360) % 360;
       if (typeof saved.modulePresetId === 'string') s.modulePresetId = saved.modulePresetId;
+      if (typeof saved.facilityType === 'string') s.facilityType = saved.facilityType;
+      if (typeof saved.energyNeed === 'string') s.energyNeed = saved.energyNeed;
+      if (Number.isFinite(saved.targetTempC)) s.targetTempC = clamp(saved.targetTempC, 35, 250);
       if (typeof saved.pinObstacles === 'boolean') s.pinObstacles = saved.pinObstacles;
       if (saved.selectedLayoutOption === 'option1' || saved.selectedLayoutOption === 'option2') {
         s.selectedLayoutOption = saved.selectedLayoutOption;
@@ -275,6 +330,14 @@ export class AppStore {
       }
       if (saved.sizing && typeof saved.sizing === 'object') {
         s.sizing = { ...s.sizing, ...saved.sizing };
+        if (saved.v === 8) {
+          // Migrate old hardcoded 0.14/0.95 defaults to location-appropriate v9 profile
+          const prof = getDefaultTariffProfileForLocation(s.lat, s.lon);
+          if (Math.abs((s.sizing.tariffUsd ?? 0.14) - 0.14) < 0.005) s.sizing.tariffUsd = prof.tariffUsd;
+          if (Math.abs((s.sizing.fuelPriceUsd ?? 0.95) - 0.95) < 0.01) s.sizing.fuelPriceUsd = prof.fuelPriceUsd;
+          s.sizing.tariffProfileId = prof.id;
+          s.sizing.co2GridKgPerKwh = prof.co2GridKgPerKwh;
+        }
         s.shading.tariffUsd = s.sizing.tariffUsd;
       }
       if (saved.reportMeta && typeof saved.reportMeta === 'object') {
@@ -303,3 +366,4 @@ export class AppStore {
     this.notify('reset');
   }
 }
+

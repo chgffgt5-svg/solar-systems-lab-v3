@@ -21,3 +21,14 @@
 - [x] **T18:** Wire all v8 state, persistence, layout, O&M, and UI styles in `src/main.js`, `src/styles/layout.css`, `src/styles/components.css`, `index.html`, and `public/sw.js` (`solar-suite-v8-1`).
 - [x] **T19:** Create `tests/roofLayout.test.js` and run `npm test` (`61/61`), `npm run build`, and terminology `rg` audit (`TERMINOLOGY_CLEAN`).
 - [x] **T20:** Deploy v8/v8.1 to `chgffgt5-svg/solar-systems-lab-v3`, verify `deploy.yml` & `solar-collector-3d-twin` isolation, run Desktop & Mobile Live Browser QA (`?v=8.1`), verify screenshots, and sync Spec Kit.
+- [x] **T21:** Urgent 3D lighting persistence (`SunDome.js`, `CollectorScene.js`, `main.js` pause/resume + `webglcontextlost/restored`), fair 3-rig lighting, capped DPR/shadows, remove heavy `backdrop-filter: blur` CSS, and add `tests/sceneLighting.test.js`.
+- [x] **T22:** Create `src/physics/referenceData.js` (single source of truth datasheets, Libya/Global tariffs & CO₂, CAPEX) and `src/physics/radiationApi.js` (NASA POWER 12-month climatology + 30-day cache + offline fallback + Huld/ISO 9806 integrators) + tests.
+- [x] **T23:** Update `src/physics/solar.js`, `src/state/store.js`, and remove hardcoded constants across physics modules.
+- [x] **T24:** Rebuild `evaluateRoofThreeSystemBenchmark` (`src/physics/sitePlanner.js`) with mandatory `facilityType` + `energyNeed` gating, unified layout & 12-month yield, LCOE/LCOH, `"لماذا؟ ولماذا ليس غيره؟"`, and pass all 3 academic test cases in `tests/sitePlanner.test.js`.
+- [x] **T25:** Unify row pitch (`09:00–15:00` Winter Solstice NH/SH + SH labels), add system-specific shading (`PV`/`FPC`/`PTC`), implement true `arraySetbackM` without moving obstacles (`shadingStudio.js`, `roofLayout.js`, `ShadingStudioMesh.js`), and build idempotent 12-month `optimizeFullYearShading` + tests.
+- [x] **T26:** Synchronize roof-to-report pipeline, add editable Libya tariff/fuel controls + presets & source badges across Compare/Shading/Sizing/Report, and build `scripts/validate-solar.mjs` (`npm run validate-solar`, `<= ±8%` vs PVGIS v5.3).
+- [x] **T27:** Overhaul UI with header `"🛰️ المحلل الذكي"` popover + floating `"التالي"` CTA (removing `#project-stepper`), delete dead code and deduplicate `om`/`params` templates in `panels.js`, fix relative `sw.js`/`manifest.webmanifest`, font fallback, and honest PWA copy.
+- [x] **T28:** Create persistent workspace customizations in `.agents/` (realism rules, `solar-engineering-review` skill, `validate-solar` skill).
+- [x] **T29:** Run full verification (`npm test`, `npm run validate-solar`, `npm run build`, `rg` terminology audit, `rg` CSS blur check).
+- [ ] **T30:** Commit & push to `chgffgt5-svg/solar-systems-lab-v3`, verify `solar-collector-3d-twin` isolation, run Desktop & Mobile Live Browser QA (`?v=9`) including tab-return lighting check, and mark Spec Kit complete.
+

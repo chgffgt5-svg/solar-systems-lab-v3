@@ -284,6 +284,7 @@ export class ConcentratorMesh {
       color: 0xe2e8f0,
       metalness: 0.90,
       roughness: 0.10,
+      envMapIntensity: 1.05,
       side: THREE.FrontSide
     });
     injectPtcFlirShader(this.mirrorMat, this.flirUniforms, 'mirror');

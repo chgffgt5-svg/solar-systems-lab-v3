@@ -2,10 +2,10 @@
   /* Obsidian Graphite & Burnished Copper Palette */
   --bg-canvas: #0b0f14;
   --bg-elevated: #111720;
-  --bg-surface: rgba(18, 24, 33, 0.82);
-  --bg-surface-strong: rgba(16, 22, 30, 0.94);
-  --bg-surface-hover: rgba(27, 36, 48, 0.9);
-  --bg-inset: rgba(8, 11, 16, 0.68);
+  --bg-surface: rgba(16, 22, 31, 0.93);
+  --bg-surface-strong: rgba(13, 18, 26, 0.97);
+  --bg-surface-hover: rgba(27, 36, 48, 0.96);
+  --bg-inset: rgba(8, 11, 16, 0.78);
 
   --border-hairline: rgba(255, 255, 255, 0.08);
   --border-subtle: rgba(255, 255, 255, 0.13);
@@ -29,7 +29,7 @@
   --status-danger: #ef4444;
 
   /* Typography */
-  --font-sans: 'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, system-ui, -apple-system, sans-serif;
+  --font-sans: 'IBM Plex Sans Arabic', 'Noto Sans Arabic', 'Segoe UI', Tahoma, system-ui, -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* Radii & Shadows */

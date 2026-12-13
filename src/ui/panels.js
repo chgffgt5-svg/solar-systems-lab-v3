@@ -1,10 +1,17 @@
 import { formatHoursToClock, dailyOptimalOrientation, annualOptimalTilt } from '../physics/solar.js';
+import {
+  FACILITY_TYPES,
+  ENERGY_NEEDS,
+  ENERGY_TARIFF_PROFILES,
+  COMMERCIAL_PV_MODULES,
+  DATA_TAGS
+} from '../physics/referenceData.js';
 
 export function buildAppShellHTML() {
   return `
     <div id="viewport-stage" class="viewport-stage" aria-label="عرض ثلاثي الأبعاد لمنظومة الطاقة الشمسية"></div>
 
-    <!-- Slim Top Header (Unified Location/Time + Single Reset) -->
+    <!-- Slim Top Header (Unified Location/Time + Smart Analyzer + Single Reset) -->
     <header class="top-header">
       <div class="header-start">
         <button id="btn-menu" class="menu-btn" type="button" aria-label="فتح القائمة الجانبية">
@@ -21,6 +28,10 @@ export function buildAppShellHTML() {
       </div>
 
       <div class="header-end">
+        <button id="btn-smart-analyzer" class="smart-analyzer-btn" type="button" title="المحلل الذكي — المسار الهندسي المترابط">
+          <span>🛰️</span><span class="analyzer-label">المحلل الذكي</span>
+          <span id="smart-analyzer-badge" class="analyzer-badge num">1/5</span>
+        </button>
         <button id="btn-open-loc-time" class="gps-chip loctime-chip" type="button" title="شريط الموقع والسطح والتاريخ والوقت الموحد">
           <span id="gps-dot" class="gps-dot"></span>
           <span id="gps-label" class="num">32.9°N · طرابلس</span>
@@ -32,14 +43,56 @@ export function buildAppShellHTML() {
       </div>
     </header>
 
-    <!-- Connected 5-Step Engineering Pipeline Bar -->
-    <nav id="project-stepper" class="project-stepper" aria-label="مسار المشروع المترابط">
-      <button class="step-pill" data-step="map" type="button"><span class="step-num">1</span> السطح</button>
-      <button class="step-pill" data-step="compare" type="button"><span class="step-num">2</span> الأنسب</button>
-      <button class="step-pill" data-step="shading" type="button"><span class="step-num">3</span> التظليل</button>
-      <button class="step-pill" data-step="sizing" type="button"><span class="step-num">4</span> التحجيم</button>
-      <button class="step-pill" data-step="report" type="button"><span class="step-num">5</span> التقرير</button>
-    </nav>
+    <!-- Smart Analyzer Popover (Replaces Fixed Top Stepper Bar; Free Navigation Remains) -->
+    <div id="smart-analyzer-backdrop" class="smart-analyzer-backdrop"></div>
+    <div id="smart-analyzer-popover" class="smart-analyzer-popover" role="dialog" aria-label="المحلل الذكي — المسار الهندسي">
+      <div class="smart-analyzer-head">
+        <span style="font-weight:800;font-size:0.84rem;color:var(--copper-bright)">🛰️ المحلل الذكي — المسار الهندسي الاختياري</span>
+        <button id="btn-close-smart-analyzer" class="btn xs" type="button">✕</button>
+      </div>
+      <div id="smart-analyzer-steps" class="smart-analyzer-list">
+        <button class="analyzer-step-item" data-analyzer-step="map" type="button">
+          <span class="analyzer-step-num num">1</span>
+          <span class="analyzer-step-text">
+            <strong>السطح والعوائق (الخريطة)</strong>
+            <small id="an-sub-map">لم يُحدد سطح بعد</small>
+          </span>
+          <span id="an-chk-map" class="analyzer-step-chk">—</span>
+        </button>
+        <button class="analyzer-step-item" data-analyzer-step="compare" type="button">
+          <span class="analyzer-step-num num">2</span>
+          <span class="analyzer-step-text">
+            <strong>اختيار النظام الأنسب</strong>
+            <small id="an-sub-compare">تقييم الحاجة والمنشأة والإشعاع</small>
+          </span>
+          <span id="an-chk-compare" class="analyzer-step-chk">—</span>
+        </button>
+        <button class="analyzer-step-item" data-analyzer-step="shading" type="button">
+          <span class="analyzer-step-num num">3</span>
+          <span class="analyzer-step-text">
+            <strong>التظليل والتوزيع (2D/3D)</strong>
+            <small id="an-sub-shading">المسافة الآمنة شتاءً وتوزيع الصفوف</small>
+          </span>
+          <span id="an-chk-shading" class="analyzer-step-chk">—</span>
+        </button>
+        <button class="analyzer-step-item" data-analyzer-step="sizing" type="button">
+          <span class="analyzer-step-num num">4</span>
+          <span class="analyzer-step-text">
+            <strong>التحجيم والجدوى الاقتصادية</strong>
+            <small id="an-sub-sizing">التكلفة والاسترداد لـ 25 سنة</small>
+          </span>
+          <span id="an-chk-sizing" class="analyzer-step-chk">—</span>
+        </button>
+        <button class="analyzer-step-item" data-analyzer-step="report" type="button">
+          <span class="analyzer-step-num num">5</span>
+          <span class="analyzer-step-text">
+            <strong>التقرير الهندسي الشامل</strong>
+            <small id="an-sub-report">ملخص المصادر والمعادلات والطباعة</small>
+          </span>
+          <span id="an-chk-report" class="analyzer-step-chk">—</span>
+        </button>
+      </div>
+    </div>
 
     <!-- Clean 3-System Switcher + Shading Studio -->
     <nav id="system-switcher" class="system-switcher-bar" aria-label="اختيار النظام الشمسي">
@@ -291,6 +344,10 @@ export function buildAppShellHTML() {
             <span class="card-block-title">1. الموقع الجغرافي والسطح</span>
             <span id="loctime-loc-source" class="source-pill">افتراض</span>
           </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:8px;flex-wrap:wrap">
+            <span style="font-size:0.72rem;color:var(--ink-secondary)">مصدر بيانات الإشعاع:</span>
+            <span id="loctime-rad-source" class="source-pill">جاري التحميل / تقدير</span>
+          </div>
           <div class="btn-row" style="margin-bottom:8px">
             <button id="btn-loctime-gps" class="btn sm primary" type="button">📡 تحديد موقعي GPS</button>
             <button id="btn-loctime-open-map" class="btn sm" type="button">🛰️ اختيار السطح على الخريطة</button>
@@ -335,6 +392,9 @@ export function buildAppShellHTML() {
         </div>
       </div>
     </section>
+
+    <!-- Optional Contextual Next Step Floating CTA -->
+    <button id="floating-next-cta" class="floating-next-cta" type="button" style="display:none"></button>
 
     <!-- Active Sub-View Sheet -->
     <section id="section-sheet" class="section-sheet" aria-live="polite"></section>
@@ -610,7 +670,28 @@ function renderRoofBenchmarkSection(state) {
     : (state.shading?.obstacleType && state.shading.obstacleType !== 'none' ? 1 : (roof?.obstacleMetrics ? 1 : 0));
   const obsTxt = obsCount > 0 ? `${obsCount} عائق محيطي مرصود` : 'بدون عوائق جوار (الحالة أ)';
   const locationName = roof?.label || state.gpsLabel || `${state.lat.toFixed(2)}°, ${state.lon.toFixed(2)}°`;
-  const roofSourceTag = roof ? 'من الخريطة' : 'افتراض';
+  const roofSourceTag = roof ? DATA_TAGS.MAP : DATA_TAGS.ASSUMPTION;
+
+  const facType = state.facilityType || 'educational';
+  const needId = state.energyNeed || 'electricity_dhw';
+  const targetTempC = state.targetTempC ?? (needId === 'industrial_heat' ? 140 : 55);
+  const showTempInput = needId === 'industrial_heat' || needId === 'dhw';
+
+  const clim = state.climateData;
+  const radTag = clim?.dataTag || DATA_TAGS.ESTIMATE;
+  const radWarnBanner = !clim || clim.isEstimate
+    ? `<div class="offline-banner" style="margin-top:6px">⚠ مصدر الإشعاع حالياً: <strong>تقدير فلكي محلي</strong> (انتظر تحميل بيانات NASA POWER أو تحقق من الاتصال).</div>`
+    : '';
+  const radLine = clim
+    ? `GHI: <strong class="num">${clim.annualGhiKwhM2}</strong> · DNI: <strong class="num">${clim.annualDniKwhM2}</strong> kWh/m²/yr · PSH: <strong class="num">${clim.pshDay} h/d</strong>`
+    : 'جاري تحميل الإشعاع السنوي الحقيقي (NASA POWER)...';
+
+  const facOptionsHtml = Object.values(FACILITY_TYPES)
+    .map((f) => `<option value="${f.id}" ${facType === f.id ? 'selected' : ''}>${f.label}</option>`)
+    .join('');
+  const needOptionsHtml = Object.values(ENERGY_NEEDS)
+    .map((n) => `<option value="${n.id}" ${needId === n.id ? 'selected' : ''}>${n.label}</option>`)
+    .join('');
 
   const bench = state.benchmark || { running: false, progress: 0, phase: 'idle', selectedSystemId: null, result: null };
   let benchStatusHtml = '';
@@ -621,8 +702,8 @@ function renderRoofBenchmarkSection(state) {
     const activeIdx = Math.max(0, phaseOrder.indexOf(bench.phase));
     const meta = {
       flatplate: { icon: '🔥', title: 'السخان المسطّح (FPC)', sub: 'تقدير التسخين الحراري والارتداد' },
-      concentrator: { icon: '🔭', title: 'المركّز الشمسي (PTC)', sub: 'فحص شروط المساحة والـ DNI' },
-      pv: { icon: '⚡', title: 'الألواح الكهروضوئية (PV)', sub: 'حساب الألواح والعائد الكهربائي' }
+      concentrator: { icon: '🔭', title: 'المركّز الشمسي (PTC)', sub: 'فحص الأهلية والـ DNI والحمل الحراري' },
+      pv: { icon: '⚡', title: 'الألواح الكهروضوئية (PV)', sub: 'حساب الألواح والعائد والـ LCOE' }
     };
     const stepCardsHtml = phaseOrder.map((pid, idx) => {
       const done = idx < activeIdx || pct >= (idx + 1) * 33;
@@ -662,8 +743,12 @@ function renderRoofBenchmarkSection(state) {
       const isWinner = c.id === res.winnerId;
       const isSelected = c.id === selectedId;
       const unitCount = c.unitCount || c.panelsCount || '—';
+      const eUnit = c.energyUnit || 'kWh';
+      const ineligTip = !c.eligible && c.ineligibleReasons?.length
+        ? `<div class="bench-inelig-reason">${c.ineligibleReasons[0]}</div>`
+        : '';
       return `
-        <button type="button" class="bench-choice-card ${isSelected ? 'selected' : ''} ${isWinner ? 'winner' : ''}" data-select-bench-sys="${c.id}">
+        <button type="button" class="bench-choice-card ${isSelected ? 'selected' : ''} ${isWinner ? 'winner' : ''} ${c.eligible ? '' : 'ineligible'}" data-select-bench-sys="${c.id}">
           <div class="bench-choice-top">
             <span class="bench-choice-name">${icons[c.id] || '☀️'} ${c.shortAr || c.nameAr}</span>
             ${isWinner ? '<span class="bench-win-badge">🏆 الأنسب</span>' : `<span class="bench-elig-pill ${c.eligible ? 'ok' : 'no'}">${c.eligibilityLabel}</span>`}
@@ -672,30 +757,44 @@ function renderRoofBenchmarkSection(state) {
           <div class="bench-choice-metrics num">
             <div><span>الملاءمة:</span> <strong>${c.score}%</strong></div>
             <div><span>السعة:</span> <strong>${c.unitLabel || `${unitCount} وحدة`}</strong></div>
-            <div><span>الإنتاج:</span> <strong>${(c.annualKwh || 0).toLocaleString('en-US')} kWh</strong></div>
-            <div><span>الاسترداد:</span> <strong>${c.paybackYears} سنة</strong></div>
+            <div><span>الإنتاج:</span> <strong>${(c.annualKwh || 0).toLocaleString('en-US')} ${eUnit}</strong></div>
+            <div><span>تكلفة الوحدة:</span> <strong>$${c.lcoeUsdKwh}/${eUnit}</strong></div>
+            <div><span>الاسترداد:</span> <strong>${c.paybackLabel || `${c.paybackYears} سنة`}</strong></div>
           </div>
+          ${ineligTip}
         </button>
       `;
     }).join('');
 
     const selectedCand = rankedList.find((c) => c.id === selectedId) || res.winner;
-    const reasonsHtml = (res.reasons || []).slice(0, 3).map((r) => `<li class="bench-reason-item">${r}</li>`).join('');
+    const reasonsHtml = (res.reasons || []).slice(0, 4).map((r) => `<li class="bench-reason-item">${r}</li>`).join('');
+    const tradeoffsHtml = (res.runnerUpTradeoffs || [])
+      .map((t) => `<li class="bench-reason-item"><strong>${t.title}:</strong> ${t.detail}</li>`)
+      .join('');
+    const companionHtml = res.companionRecommendationAr
+      ? `<div class="companion-banner">${res.companionRecommendationAr}</div>`
+      : '';
+    const closenessHtml = res.closenessNoteAr
+      ? `<div class="closeness-banner">${res.closenessNoteAr}</div>`
+      : '';
 
     benchStatusHtml = `
       <div id="bench-winner-card" class="bench-winner-card">
-        <div class="prelim-banner">⚠ تقدير أولي مبني على افتراضات السطح والزاوية الموحدة ونموذج اللوح — راجع التوزيع الدقيق في الخطوة 3.</div>
+        <div class="prelim-banner">⚠ ${res.disclaimerAr || 'تقدير أولي لا يغني عن دراسة تفصيلية.'}</div>
         <div class="bench-winner-head">
           <div>
-            <div class="bench-winner-eyebrow">الترشيح الأساسي: ${res.winner?.nameAr || ''}</div>
+            <div class="bench-winner-eyebrow">الترشيح الأساسي (${res.facilityLabel} · ${res.energyNeedLabel}): ${res.winner?.nameAr || ''}</div>
             <div class="bench-winner-title">النظام المختار للاعتماد: ${icons[selectedCand.id] || ''} ${selectedCand.nameAr}</div>
           </div>
           <div class="bench-winner-score num">${selectedCand.score}<span>/100</span></div>
         </div>
         <div class="bench-cards-3grid">${cardsHtml}</div>
+        ${companionHtml}
+        ${closenessHtml}
         <div class="bench-reasons-box">
-          <div class="bench-subhead">سبب اختيار النظام المتصدر:</div>
+          <div class="bench-subhead">لماذا هذا النظام؟</div>
           <ul class="bench-reasons-list">${reasonsHtml}</ul>
+          ${tradeoffsHtml ? `<div class="bench-subhead" style="margin-top:6px;color:var(--ink-secondary)">ولماذا ليس غيره؟</div><ul class="bench-reasons-list">${tradeoffsHtml}</ul>` : ''}
         </div>
         <div class="bench-handoff-row">
           <button id="btn-bench-adopt" class="btn sm primary" type="button">✓ اعتمد (${selectedCand.shortAr || selectedCand.nameAr}) وتابع للتظليل والتوزيع ←</button>
@@ -717,6 +816,31 @@ function renderRoofBenchmarkSection(state) {
           <button id="btn-cmp-run-bench" class="btn sm primary" type="button">🚀 ابدأ الفحص والمقارنة (0→100%)</button>
         </div>
       </div>
+
+      <div class="card-block cmp-config-card">
+        <div class="cmp-config-grid">
+          <div class="field-group">
+            <label class="field-label" for="select-cmp-facility"><span>نوع المنشأة</span><span class="source-pill">اختيار</span></label>
+            <select id="select-cmp-facility" class="input-select">${facOptionsHtml}</select>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="select-cmp-need"><span>الحاجة الأساسية</span><span class="source-pill">اختيار</span></label>
+            <select id="select-cmp-need" class="input-select">${needOptionsHtml}</select>
+          </div>
+          ${showTempInput ? `
+            <div class="field-group">
+              <label class="field-label" for="input-cmp-temp"><span>حرارة الحمل (°C)</span><span class="source-pill">يدوي</span></label>
+              <input id="input-cmp-temp" type="number" min="40" max="240" step="5" value="${targetTempC}" class="input-text num" />
+            </div>
+          ` : ''}
+        </div>
+        <div class="rad-prov-strip">
+          <span style="font-size:0.72rem;color:var(--ink-secondary)">☀️ ${radLine}</span>
+          <span class="source-pill">${radTag} · ${clim?.source || 'NASA POWER'}</span>
+        </div>
+        ${radWarnBanner}
+      </div>
+
       ${benchStatusHtml}
     </div>
   `;
@@ -737,8 +861,12 @@ function renderShadingStudioSheet(sheetEl, state, computed, compactLabel) {
   const hm = shadingData.heatmap;
   const inst = shadingData.instant;
   const ben = shadingData.benefit;
-  const optD = shadingData.optCurve?.bestPitch?.pitchM || sh.pitchM;
   const safePitch = shadingData.safePitchWinter;
+  const optSol = shadingData.optimization;
+  const zeroSol = optSol?.zeroShadeSolution;
+  const econSol = optSol?.economicOptimum;
+  const landSol = optSol?.landscapeAlternative;
+  const tiltSol = optSol?.lowerTiltAlternative;
   const obsLoss = shadingData.obsLoss;
   const mode = sh.mode === 'quick' ? 'quick' : 'roof';
   const roofLabel = state.siteRoof?.label || state.gpsLabel || 'السطح الحالي';
@@ -753,7 +881,7 @@ function renderShadingStudioSheet(sheetEl, state, computed, compactLabel) {
             distM: sh.obstacleDistM,
             widthM: sh.obstacleWidthM || 6,
             azDeg: sh.obstacleAzDeg,
-            source: sh.obstacleSource || 'يدوي'
+            source: sh.obstacleSource || DATA_TAGS.MANUAL
           }]
         : []);
 
@@ -766,21 +894,24 @@ function renderShadingStudioSheet(sheetEl, state, computed, compactLabel) {
     ? (layout.hasObstacle && selOpt !== 'option2' ? layout.clearUsableAreaM2 : layout.usableAreaNoObsM2)
     : Math.round((sh.roofAreaM2 || 150) * 0.78);
   const effectiveRows = sh.rowCountManual || layout?.rowCount || 3;
+  const arraySetbackVal = Number(sh.arraySetbackM) || 0;
+  const sliderPitchMax = Math.max(12, Math.ceil((safePitch || 4) + 2));
+  const winterBtnText = state.lat >= 0 ? '❄ 21 ديسمبر 9ص' : '❄ 21 يونيو 9ص';
 
-  // Build scan banner & intervals (reusing full-day audit flow)
   let scanBannerHtml = '';
   if (sh.scanningDay) {
+    const pct = Math.max(0, Math.min(100, Math.round(((state.civilHour - 6.5) / 11.0) * 100)));
     scanBannerHtml = `
       <div class="card-block" style="border-color:rgba(245,158,11,0.7);background:rgba(245,158,11,0.1)">
         <div style="display:flex;justify-content:space-between;align-items:center">
-          <strong style="color:#fbbf24">🔍 جارٍ مسح دورة الشمس اليومية...</strong>
+          <strong style="color:#fbbf24">🔍 جارٍ مسح دورة الشمس اليومية... <span id="sh-scan-pct" class="num">${pct}%</span></strong>
           <span class="num" style="font-weight:700">${formatHoursToClock(state.civilHour)}</span>
         </div>
+        <div class="bench-live-track" style="margin-top:6px"><div id="sh-scan-progress-fill" class="bench-live-bar" style="width:${pct}%"></div></div>
       </div>
     `;
   } else if (sh.scanReport) {
     const rep = sh.scanReport;
-    const ba = rep.beforeAfter;
     const intervalsHtml = rep.intervals.map((iv) => `
       <div class="scan-interval-row">
         <div>
@@ -799,22 +930,49 @@ function renderShadingStudioSheet(sheetEl, state, computed, compactLabel) {
     scanBannerHtml = `
       <div class="card-block scan-report-card" style="border-color:${rep.peakClear ? 'rgba(34,197,94,0.65)' : 'rgba(239,68,68,0.65)'}">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
-          <strong style="color:${rep.peakClear ? '#4ade80' : '#fca5a5'}">${rep.peakClear ? '✓ ذروة 08:30–15:30 خالية من الظلال' : `⚠ ظلال ذروة (${rep.peakShadedHoursDay} ساعة)`}</strong>
+          <strong style="color:${rep.peakClear ? '#4ade80' : '#fca5a5'}">${rep.peakClear ? '✓ نافذة 09:00–15:00 خالية من الظلال طوال السنة' : `⚠ ظلال ذروة (${rep.peakShadedHoursDay} س/يوم · ${rep.annualPeakShadeMonths || 0} أشهر)`}</strong>
           <button id="btn-sh-clear-report" class="btn sm" type="button">إخفاء</button>
         </div>
         ${appliedBox}
         ${rep.intervals.length > 0 ? `<div class="scan-intervals-list">${intervalsHtml}</div>` : ''}
         <div class="btn-row" style="margin-top:6px">
-          ${rep.needsRowFix ? `<button id="btn-sh-autofix-rows" class="btn sm primary" type="button">⚡ تصحيح مسافة الصفوف إلى ${rep.recommendedPitchM.toFixed(2)}m</button>` : ''}
-          ${rep.needsObsFix ? `<button id="btn-sh-autofix-obs" class="btn sm primary" type="button">🛡️ ارتداد العائق إلى ${rep.recommendedSetbackM.toFixed(1)}m</button>` : ''}
-          ${rep.landscapeBenefitHint && rep.landscapeBenefitHint.safGainPct > 0.3 ? `<button id="btn-sh-switch-land" class="btn sm" type="button">🔄 عرضي Landscape (+${rep.landscapeBenefitHint.safGainPct.toFixed(1)}%)</button>` : ''}
-          ${!rep.needsRowFix && !rep.needsObsFix ? `<span style="font-size:0.73rem;color:#4ade80">✔ المسافة الحالية ${sh.pitchM.toFixed(2)}m مثالية</span>` : ''}
+          ${rep.needsRowFix ? `<button id="btn-sh-autofix-rows" class="btn sm primary" type="button">⚡ تصحيح D إلى ${rep.recommendedPitchM.toFixed(2)}m</button>` : ''}
+          ${rep.needsObsFix ? `<button id="btn-sh-autofix-obs" class="btn sm primary" type="button">🛡️ ارتداد الصفوف للداخل (${(rep.recommendedArraySetbackM || 0).toFixed(1)}m)</button>` : ''}
+          ${rep.landscapeBenefitHint && rep.landscapeBenefitHint.safGainPct > 0.3 ? `<button id="btn-sh-switch-land" class="btn sm" type="button">🔄 عرضي Landscape (${rep.landscapeBenefitHint.pitchM}m)</button>` : ''}
+          ${!rep.needsRowFix && !rep.needsObsFix ? `<span style="font-size:0.73rem;color:#4ade80">✔ التوزيع مستقر عند أفضل مسافة D = ${sh.pitchM.toFixed(2)}m</span>` : ''}
         </div>
       </div>
     `;
   }
 
-  // Case A vs Case B Side-by-Side Comparison Card (only shown cleanly when layout exists)
+  // Unified Optimization Block (12-Month Zero-Shade vs Economic Optimum + Landscape/Tilt)
+  const optComparisonHtml = zeroSol && econSol ? `
+    <div class="card-block">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
+        <strong style="font-size:0.79rem;color:#e2e8f0">🎯 التحسين السنوي الشامل (12 شهراً · عوائق ثابتة)</strong>
+        <span class="source-pill">${optSol.changed ? 'قابل للتحسين' : 'مستقر ✓'}</span>
+      </div>
+      ${!zeroSol.zeroShadeAchieved && zeroSol.impossibleReasonAr ? `<div class="opt-impossible-banner">⚠ ${zeroSol.impossibleReasonAr}</div>` : ''}
+      <div class="opt-compare-grid">
+        <div class="opt-card ${!optSol.changed ? 'active' : ''}">
+          <div class="opt-card-title">1. صفر ظل (09:00–15:00)</div>
+          <div class="opt-card-meta num">D=${zeroSol.pitchM}m · ارتداد ${zeroSol.arraySetbackM}m · SAF ${zeroSol.safPct}%</div>
+          <div class="opt-card-meta num">${zeroSol.panelsCount} وحدة (${zeroSol.kWp} kWp)${zeroSol.lostPanels > 0 ? ` · ثمن التصليح: <span style="color:#fca5a5">-${zeroSol.lostPanels} وحدة (-${zeroSol.lostKwp} kWp)</span>` : ''}</div>
+        </div>
+        <div class="opt-card econ">
+          <div class="opt-card-title">2. الأمثل اقتصادياً للسطح</div>
+          <div class="opt-card-meta num">D=${econSol.pitchM}m · ارتداد ${econSol.arraySetbackM}m · SAF ${econSol.safPct}%</div>
+          <div class="opt-card-meta num">${econSol.panelsCount} وحدة · ${(econSol.annualKwh || 0).toLocaleString('en-US')} kWh/yr</div>
+          <button id="btn-sh-apply-econ" class="btn xs" type="button" style="margin-top:4px">تطبيق الأمثل اقتصادياً</button>
+        </div>
+      </div>
+      <div class="btn-row" style="margin-top:6px">
+        ${landSol && sh.orientationMode !== 'landscape' ? `<button id="btn-sh-apply-landscape" class="btn xs" type="button">🔄 عرضي Landscape (D=${landSol.pitchM}m · ${landSol.panelsCount} وحدة)</button>` : ''}
+        ${tiltSol && state.tiltDeg > tiltSol.tiltDeg + 2 ? `<button id="btn-sh-apply-lowtilt" class="btn xs" type="button">📐 خفض الميل إلى ${tiltSol.tiltDeg}° (D=${tiltSol.pitchM}m · ${tiltSol.panelsCount} وحدة)</button>` : ''}
+      </div>
+    </div>
+  ` : '';
+
   const caseHtml = layout ? (
     !layout.hasObstacle
       ? `<div class="card-block" style="border-color:rgba(34,197,94,0.5);background:rgba(34,197,94,0.06)">
@@ -829,11 +987,11 @@ function renderShadingStudioSheet(sheetEl, state, computed, compactLabel) {
       : `<div class="card-block" style="border-color:rgba(245,158,11,0.55);background:rgba(245,158,11,0.05)">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
             <strong style="color:#fbbf24">الحالة (ب): بوجود ${layout.obstacleReports.length} عائق — مقارنة الخيارين</strong>
-            <span class="source-pill">${layout.sources?.obstacles || 'محسوب'}</span>
+            <span class="source-pill">${layout.sources?.obstacles || DATA_TAGS.COMPUTED}</span>
           </div>
           <div class="caseb-choice-row">
             <button type="button" class="caseb-opt-btn ${selOpt === 'option1' ? 'active' : ''}" data-layout-opt="option1">
-              <div class="caseb-opt-title">1. ارتداد آمن (تجنب الظل) ${layout.recommendedOption === 'option1' ? '★ موصى' : ''}</div>
+              <div class="caseb-opt-title">1. ارتداد الصفوف للداخل ${layout.recommendedOption === 'option1' ? '★ موصى' : ''}</div>
               <div class="caseb-opt-sub num">${layout.caseB.option1.count} وحدة · ${layout.caseB.option1.kwp} kWp · SAF ${layout.caseB.option1.safPct}%</div>
             </button>
             <button type="button" class="caseb-opt-btn ${selOpt === 'option2' ? 'active' : ''}" data-layout-opt="option2">
@@ -848,7 +1006,7 @@ function renderShadingStudioSheet(sheetEl, state, computed, compactLabel) {
               </thead>
               <tbody>
                 <tr class="${selOpt === 'option1' ? 'sel' : ''}">
-                  <td>ارتداد آمن</td><td>${layout.caseB.option1.count}</td><td>${layout.caseB.option1.kwp}</td>
+                  <td>ارتداد للداخل</td><td>${layout.caseB.option1.count}</td><td>${layout.caseB.option1.kwp}</td>
                   <td>${layout.caseB.option1.annualKwh.toLocaleString('en-US')}</td><td>${layout.caseB.option1.safPct}%</td>
                   <td>مساحة (-${layout.caseB.option1.lostKwhYr})</td><td>${layout.caseB.option1.paybackYr} سنة</td>
                 </tr>
@@ -879,8 +1037,8 @@ function renderShadingStudioSheet(sheetEl, state, computed, compactLabel) {
     heightM: sh.obstacleHeightM || 6,
     distM: sh.obstacleDistM || 7,
     widthM: sh.obstacleWidthM || 6,
-    azDeg: sh.obstacleAzDeg ?? 180,
-    source: sh.obstacleSource || 'يدوي'
+    azDeg: sh.obstacleAzDeg ?? (state.lat >= 0 ? 180 : 0),
+    source: sh.obstacleSource || DATA_TAGS.MANUAL
   };
 
   let subBodyHtml = '';
@@ -898,10 +1056,11 @@ function renderShadingStudioSheet(sheetEl, state, computed, compactLabel) {
         </div>`
       : `<div style="font-size:0.76rem;color:var(--ink-secondary);padding:6px 0">لا توجد عوائق نشطة — السطح حالياً في <strong>الحالة (أ)</strong>.</div>`;
 
+    const setbackDeltaVal = optSol?.zeroShadeSolution?.arraySetbackM ?? obsLoss?.arraySetbackDeltaM ?? 0;
     subBodyHtml = `
       <div class="card-block">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
-          <div class="card-block-title">إدارة العوائق المحيطة (${obsList.length}/4)</div>
+          <div class="card-block-title">إدارة العوائق الثابتة (${obsList.length}/4)</div>
           <div class="btn-row">
             <button id="btn-sh-pin-obs" class="btn sm ${state.pinObstacles ? 'primary' : ''}" type="button" title="يمنع مسح العوائق عند تغيير السطح">${state.pinObstacles ? '📌 مثبتة' : '📌 ثبّت العوائق'}</button>
             <button id="btn-sh-assume-obs" class="btn sm" type="button">+ افترض مبنى</button>
@@ -918,7 +1077,7 @@ function renderShadingStudioSheet(sheetEl, state, computed, compactLabel) {
         ${obsList.length > 0 ? `
           <div style="margin-top:8px;display:flex;flex-direction:column;gap:8px">
             <div class="btn-row">
-              <span style="font-size:0.72rem;color:var(--ink-secondary)">ارتفاع سريع (أدوار):</span>
+              <span style="font-size:0.72rem;color:var(--ink-secondary)">ارتفاع سريع:</span>
               <button class="btn sm" data-sh-floors="1" type="button">دور (3.5م)</button>
               <button class="btn sm" data-sh-floors="2" type="button">دورين (7م)</button>
               <button class="btn sm" data-sh-floors="3" type="button">3 أدوار (10.5م)</button>
@@ -929,14 +1088,15 @@ function renderShadingStudioSheet(sheetEl, state, computed, compactLabel) {
               <input id="slider-sh-obsh" type="range" min="1.5" max="30" step="0.5" value="${curObs.heightM}" />
             </div>
             <div class="field-group">
-              <label class="field-label" for="slider-sh-obsd"><span>بُعد العائق عن حافة السطح</span><span id="val-sh-obsd" class="num">${Number(curObs.distM).toFixed(1)} m</span></label>
+              <label class="field-label" for="slider-sh-obsd"><span>بُعد العائق الثابت عن الحافة</span><span id="val-sh-obsd" class="num">${Number(curObs.distM).toFixed(1)} m</span></label>
               <input id="slider-sh-obsd" type="range" min="2" max="25" step="0.5" value="${curObs.distM}" />
             </div>
             <div class="field-group">
               <label class="field-label" for="slider-sh-obsaz"><span>اتجاه العائق (${state.lat >= 0 ? 'جهة الاستوائي جنوب 180°' : 'نصف جنوبي: الاستوائي شمال 0°'})</span><span id="val-sh-obsaz" class="num">${formatObsAzDir(curObs.azDeg, state.lat)}</span></label>
               <input id="slider-sh-obsaz" type="range" min="0" max="355" step="5" value="${curObs.azDeg}" />
             </div>
-            ${obsLoss.active ? `<button id="btn-sh-apply-setback" class="btn sm primary" type="button">🛡️ تطبيق الارتداد الآمن (${obsLoss.setbackM.toFixed(1)} م)</button>` : ''}
+            <div style="font-size:0.72rem;color:#6ee7b7">📌 المبنى لا يتحرك؛ ارتداد الصفوف المطبق للداخل = <strong class="num">${arraySetbackVal.toFixed(1)} m</strong></div>
+            ${obsLoss.active ? `<button id="btn-sh-apply-setback" class="btn sm primary" type="button">🛡️ طبّق ارتداد الصفوف للداخل (${setbackDeltaVal.toFixed(1)} م)</button>` : ''}
           </div>
         ` : ''}
       </div>
@@ -952,21 +1112,24 @@ function renderShadingStudioSheet(sheetEl, state, computed, compactLabel) {
       </details>
     `;
   } else {
-    const presetVal = state.modulePresetId || 'std_400';
+    const rawPreset = state.modulePresetId || 'jinko_440';
+    const presetVal = rawPreset === 'comm_550' || rawPreset === 'high_600' || rawPreset === 'jinko_580' ? 'jinko_580' : 'jinko_440';
+    const mod440 = COMMERCIAL_PV_MODULES.jinko_440;
+    const mod580 = COMMERCIAL_PV_MODULES.jinko_580;
+
     subBodyHtml = `
       <div class="card-block">
         <div class="sh-inputs-grid">
           <div class="field-group">
-            <label class="field-label" for="select-sh-module"><span>نموذج اللوح الموحد</span><span class="source-pill">يدوي</span></label>
+            <label class="field-label" for="select-sh-module"><span>النموذج التجاري الموحد</span><span class="source-pill">${DATA_TAGS.REAL_DATA}</span></label>
             <select id="select-sh-module" class="input-select">
-              <option value="std_400" ${presetVal === 'std_400' ? 'selected' : ''}>قياسي 400 Wp (1.81×1.06م)</option>
-              <option value="comm_550" ${presetVal === 'comm_550' ? 'selected' : ''}>تجاري 550 Wp (2.28×1.13م)</option>
-              <option value="high_600" ${presetVal === 'high_600' ? 'selected' : ''}>صناعي 600 Wp (2.38×1.13م)</option>
+              <option value="jinko_440" ${presetVal === 'jinko_440' ? 'selected' : ''}>${mod440.shortLabel} (${mod440.lengthM}×${mod440.widthM}م · 22.0%)</option>
+              <option value="jinko_580" ${presetVal === 'jinko_580' ? 'selected' : ''}>${mod580.shortLabel} (${mod580.lengthM}×${mod580.widthM}م · 22.5%)</option>
             </select>
           </div>
           <div class="field-group">
             <label class="field-label" for="input-sh-rows">
-              <span>عدد الصفوف (${sh.rowCountManual ? 'يدوي' : 'محسوب'})</span>
+              <span>عدد الصفوف (${sh.rowCountManual ? DATA_TAGS.MANUAL : DATA_TAGS.COMPUTED})</span>
               <button id="btn-sh-rows-auto" class="btn xs" type="button">${sh.rowCountManual ? '↺ تلقائي' : 'تلقائي ✓'}</button>
             </label>
             <input id="input-sh-rows" type="number" min="1" max="80" step="1" value="${effectiveRows}" class="input-text num" />
@@ -980,7 +1143,7 @@ function renderShadingStudioSheet(sheetEl, state, computed, compactLabel) {
         ` : ''}
         <div class="field-group" style="margin-top:6px">
           <label class="field-label" for="slider-sh-pitch"><span>المسافة بين الصفوف D (الآمنة شتاءً ${safePitch.toFixed(2)}m)</span><span id="val-sh-pitch" class="num">${sh.pitchM.toFixed(2)} m</span></label>
-          <input id="slider-sh-pitch" type="range" min="1.35" max="6.0" step="0.05" value="${sh.pitchM}" />
+          <input id="slider-sh-pitch" type="range" min="1.35" max="${sliderPitchMax}" step="0.05" value="${sh.pitchM}" />
         </div>
         <div class="field-group" style="margin-top:6px">
           <label class="field-label" for="slider-sh-hour"><span>ساعة الفحص (يوم ${state.dayOfYear})</span><span id="val-sh-hour" class="num">${formatHoursToClock(state.civilHour)}</span></label>
@@ -991,19 +1154,21 @@ function renderShadingStudioSheet(sheetEl, state, computed, compactLabel) {
           <button class="btn sm ${sh.orientationMode === 'landscape' ? 'primary' : ''}" data-sh-orient="landscape" type="button">عرضي Landscape</button>
           <button class="btn sm ${sh.orientationMode === 'halfcut' ? 'primary' : ''}" data-sh-orient="halfcut" type="button">Half-Cut</button>
         </div>
-        <canvas id="sh-iv-preview" class="chart-canvas" style="height:105px;margin-top:6px"></canvas>
-        <div class="btn-row" style="margin-top:6px">
-          <button id="btn-sh-scan" class="btn sm primary" type="button">${sh.scanningDay ? '⏸ إيقاف' : '🔍 مسح الظل (06:30–17:30)'}</button>
-          <button id="btn-sh-winter" class="btn sm" type="button">❄ 21 ديسمبر 9ص</button>
-          <button id="btn-sh-optimize" class="btn sm" type="button">⚡ المثالي (${optD.toFixed(2)}m)</button>
+        <div class="btn-row" style="margin-top:8px">
+          <button id="btn-sh-optimize-all" class="btn sm primary" type="button">✨ حسّن الكل (مسح 12 شهراً)</button>
+          <button id="btn-sh-scan" class="btn sm" type="button">${sh.scanningDay ? '⏸ إيقاف' : '🔍 مسح اليوم'}</button>
+          <button id="btn-sh-winter" class="btn sm" type="button">${winterBtnText}</button>
           <button id="btn-sh-4seasons" class="btn sm ${sh.showFourSeasons ? 'active' : ''}" type="button">✓ 4 فصول</button>
         </div>
         ${fourSeasonsHtml}
       </div>
 
+      ${optComparisonHtml}
+
       <details class="card-block collapse-block">
-        <summary class="collapse-summary">🌱 إضافات: الفوائد المزدوجة للتظليل (${ben.title}) ▾</summary>
+        <summary class="collapse-summary">📉 منحنى I–V والفوائد المزدوجة للتظليل (${ben.title}) ▾</summary>
         <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
+          <canvas id="sh-iv-preview" class="chart-canvas" style="height:105px"></canvas>
           <div class="btn-row">
             <button class="btn sm ${sh.benefitMode === 'cooling' ? 'primary' : ''}" data-sh-benefit="cooling" type="button">🏠 تبريد</button>
             <button class="btn sm ${sh.benefitMode === 'carport' ? 'primary' : ''}" data-sh-benefit="carport" type="button">🚗 مواقف EV</button>
@@ -1031,12 +1196,13 @@ function renderShadingStudioSheet(sheetEl, state, computed, compactLabel) {
     <div class="sheet-body">
       <div class="hero-kpi-strip">
         <div class="hero-kpi-main">
-          <div class="hero-kpi-label">السعة الموزعة على السطح <span class="source-pill">${layout?.sources?.roof || 'محسوب'}</span></div>
+          <div class="hero-kpi-label">السعة الموزعة على السطح <span class="source-pill">${layout?.sources?.roof || DATA_TAGS.COMPUTED}</span></div>
           <div class="hero-kpi-num num">${activeScen ? `${activeScen.count} وحدة · ${activeScen.kwp} kWp` : `${effectiveRows} صفوف`}</div>
         </div>
         <div class="hero-kpi-subs num">
           <span>SAF: <strong id="sh-saf-kpi" style="color:${hm.safPct >= 92 ? '#4ade80' : '#fbbf24'}">${(activeScen?.safPct ?? hm.safPct).toFixed(1)}%</strong></span>
-          <span>المسافة D: <strong id="sh-pitch-kpi">${sh.pitchM.toFixed(2)}m</strong> <em class="source-pill">محسوب</em></span>
+          <span>D: <strong id="sh-pitch-kpi">${sh.pitchM.toFixed(2)}m</strong></span>
+          <span>ارتداد: <strong id="sh-setback-kpi">${arraySetbackVal.toFixed(1)}m</strong></span>
           <span>GCR: <strong id="sh-gcr-kpi">${inst.gcrPct.toFixed(0)}%</strong></span>
           <span>مفيدة: <strong>${usableVal} m²</strong></span>
         </div>
@@ -1055,7 +1221,7 @@ function renderShadingStudioSheet(sheetEl, state, computed, compactLabel) {
       ${caseHtml}
 
       <div class="btn-row" style="justify-content:space-between">
-        <button class="btn sm ${sh.subTab !== 'obstacles' ? 'primary' : ''}" data-sh-tab="rows" type="button" style="flex:1">1. التوزيع والصفوف</button>
+        <button class="btn sm ${sh.subTab !== 'obstacles' ? 'primary' : ''}" data-sh-tab="rows" type="button" style="flex:1">1. التوزيع والتحسين</button>
         <button class="btn sm ${sh.subTab === 'obstacles' ? 'primary' : ''}" data-sh-tab="obstacles" type="button" style="flex:1">2. العوائق و12×24 (${obsList.length})</button>
       </div>
       ${subBodyHtml}
@@ -1115,6 +1281,14 @@ function renderSizingSheet(sheetEl, state, computed, compactLabel) {
     </div>
   ` : '';
 
+  const curProfId = s.sizing.tariffProfileId || 'libya_subsidized';
+  const profObj = ENERGY_TARIFF_PROFILES[curProfId] || ENERGY_TARIFF_PROFILES.libya_subsidized;
+  const tariffSrcTag = s.sizing.tariffManual ? DATA_TAGS.MANUAL : profObj.tag;
+  const profileChipsHtml = ['libya_subsidized', 'libya_unsubsidized', 'global_avg'].map((pid) => {
+    const p = ENERGY_TARIFF_PROFILES[pid];
+    return `<button type="button" class="btn xs ${curProfId === pid && !s.sizing.tariffManual ? 'primary' : ''}" data-tariff-profile="${pid}">${p.shortLabel}</button>`;
+  }).join('');
+
   sheetEl.innerHTML = `
     <div class="sheet-head">
       <span class="sheet-title">4. التحجيم والجدوى الاقتصادية (25 سنة)</span>
@@ -1126,12 +1300,12 @@ function renderSizingSheet(sheetEl, state, computed, compactLabel) {
     <div class="sheet-body">
       <div class="hero-kpi-strip">
         <div class="hero-kpi-main">
-          <div class="hero-kpi-label">${sz.primaryLabel} <span class="source-pill">محسوب</span></div>
+          <div class="hero-kpi-label">${sz.primaryLabel} <span class="source-pill">${DATA_TAGS.COMPUTED}</span></div>
           <div id="sz-count" class="hero-kpi-num num">${sz.primaryCount} وحدة · <span id="sz-cap">${sz.capacityText}</span></div>
         </div>
         <div class="hero-kpi-subs num">
-          <span>التكلفة / الاسترداد: <strong id="sz-capex" style="color:#4ade80">$${Math.round(sz.capexUsd).toLocaleString('en-US')} | ${sz.paybackYears.toFixed(1)} سنة</strong></span>
-          <span>الوفر / سنة: <strong id="sz-roi">$${Math.round(sz.annualSavingsUsd).toLocaleString('en-US')}/yr | -$${Math.round(sz.annualOmUsd)}</strong></span>
+          <span>التكلفة / الاسترداد: <strong id="sz-capex" style="color:#4ade80">$${Math.round(sz.capexUsd).toLocaleString('en-US')} | ${sz.paybackLabel || `${sz.paybackYears.toFixed(1)} سنة`}</strong></span>
+          <span>اقتصادياً: <strong id="sz-econ-pb">${sz.economicPaybackYears} سنة</strong> · وفر: <strong id="sz-roi">$${Math.round(sz.annualSavingsUsd).toLocaleString('en-US')}/yr | -$${Math.round(sz.annualOmUsd)}</strong></span>
           <span>LCOE: <strong id="sz-lcoe">$${sz.lcoeUsdKwh.toFixed(3)}/kWh (${sz.gridParityPct >= 0 ? 'وفر ' : ''}${Math.round(sz.gridParityPct)}%)</strong></span>
         </div>
       </div>
@@ -1143,21 +1317,37 @@ function renderSizingSheet(sheetEl, state, computed, compactLabel) {
           <label class="field-label" for="slider-sz-demand"><span>${demandLabel}</span><span id="val-sz-demand" class="num">${demandVal} ${demandUnit}</span></label>
           <input id="slider-sz-demand" type="range" min="${demandMin}" max="${demandMax}" step="${demandStep}" value="${demandVal}" />
         </div>
-        <div class="field-group" style="margin-top:6px">
-          <label class="field-label" for="slider-sz-tariff"><span>التعرفة الموحدة للكهرباء ($/kWh)</span><span id="val-sz-tariff" class="num">$${s.sizing.tariffUsd.toFixed(2)}</span></label>
-          <input id="slider-sz-tariff" type="range" min="0.03" max="0.50" step="0.01" value="${s.sizing.tariffUsd}" />
+
+        <div style="margin-top:8px;border-top:1px solid var(--border-hairline);padding-top:8px">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:5px">
+            <span style="font-size:0.74rem;font-weight:700">ملف التسعيرة والوقود</span>
+            <span class="source-pill">${tariffSrcTag} · ${s.sizing.tariffManual ? 'قيمة معدّلة يدوياً' : profObj.source}</span>
+          </div>
+          <div class="btn-row tariff-preset-row">${profileChipsHtml}</div>
+          <div class="tariff-input-pair" style="margin-top:6px">
+            <div class="field-group" style="flex:1">
+              <label class="field-label" for="input-sz-tariff"><span>تعرفة الكهرباء ($/kWh)</span><span id="val-sz-tariff" class="num">$${s.sizing.tariffUsd.toFixed(3)}</span></label>
+              <div style="display:flex;gap:6px;align-items:center">
+                <input id="input-sz-tariff" type="number" min="0.002" max="1.00" step="0.001" value="${s.sizing.tariffUsd.toFixed(3)}" class="input-text num" style="width:94px" />
+                <input id="slider-sz-tariff" type="range" min="0.005" max="0.50" step="0.005" value="${s.sizing.tariffUsd}" style="flex:1" />
+              </div>
+            </div>
+            ${sys !== 'pv' ? `
+              <div class="field-group" style="flex:1">
+                <label class="field-label" for="input-sz-fuel"><span>سعر الديزل المكافئ ($/L)</span><span id="val-sz-fuel" class="num">$${s.sizing.fuelPriceUsd.toFixed(3)}</span></label>
+                <div style="display:flex;gap:6px;align-items:center">
+                  <input id="input-sz-fuel" type="number" min="0.01" max="3.00" step="0.005" value="${s.sizing.fuelPriceUsd.toFixed(3)}" class="input-text num" style="width:94px" />
+                  <input id="slider-sz-fuel" type="range" min="0.02" max="2.50" step="0.01" value="${s.sizing.fuelPriceUsd}" style="flex:1" />
+                </div>
+              </div>
+            ` : `
+              <div class="field-group" style="flex:1">
+                <label class="field-label" for="slider-sz-autonomy"><span>أيام التخزين (0 = شبكة)</span><span id="val-sz-autonomy" class="num">${s.sizing.autonomyDays.toFixed(1)} يوم</span></label>
+                <input id="slider-sz-autonomy" type="range" min="0" max="3" step="0.5" value="${s.sizing.autonomyDays}" />
+              </div>
+            `}
+          </div>
         </div>
-        ${sys === 'pv' ? `
-          <div class="field-group" style="margin-top:6px">
-            <label class="field-label" for="slider-sz-autonomy"><span>أيام التخزين (0 = مرتبط بالشبكة)</span><span id="val-sz-autonomy" class="num">${s.sizing.autonomyDays.toFixed(1)} يوم</span></label>
-            <input id="slider-sz-autonomy" type="range" min="0" max="3" step="0.5" value="${s.sizing.autonomyDays}" />
-          </div>
-        ` : sys === 'concentrator' ? `
-          <div class="field-group" style="margin-top:6px">
-            <label class="field-label" for="slider-sz-fuel"><span>سعر الديزل المكافئ ($/L)</span><span id="val-sz-fuel" class="num">$${s.sizing.fuelPriceUsd.toFixed(2)}</span></label>
-            <input id="slider-sz-fuel" type="range" min="0.20" max="2.50" step="0.05" value="${s.sizing.fuelPriceUsd}" />
-          </div>
-        ` : ''}
       </div>
 
       <details class="card-block collapse-block">
@@ -1207,6 +1397,59 @@ function renderReportSheet(sheetEl, state, computed, compactLabel) {
   `;
 }
 
+function renderSliderField({ id, valId, labelHtml, valText, min, max, step, value }) {
+  return `
+    <div class="field-group">
+      <label class="field-label" for="${id}"><span>${labelHtml}</span><span id="${valId}" class="num">${valText}</span></label>
+      <input id="${id}" type="range" min="${min}" max="${max}" step="${step}" value="${value}" />
+    </div>
+  `;
+}
+
+function renderOmDiagShell({
+  sheetEl, title, chartsBtnLabel, compactLabel, tabsBar,
+  healthTitle, health, idealLabel, idealVal, lossLabel, lossVal, extraHealthHtml,
+  faultsTitle, faultButtonsHtml, subPanelHtml, anyFault
+}) {
+  const healthColor = health > 75 ? '#22c55e' : health > 40 ? '#f59e0b' : '#ef4444';
+  sheetEl.innerHTML = `
+    <div class="sheet-head">
+      <span class="sheet-title">${title}</span>
+      <div class="btn-row">
+        <button class="btn sm primary" data-action="open-charts" type="button">${chartsBtnLabel}</button>
+        <button class="btn sm" data-action="toggle-compact" type="button">${compactLabel}</button>
+        <button class="btn sm" data-action="close-sheet" type="button">إغلاق ×</button>
+      </div>
+    </div>
+    <div class="sheet-body">
+      ${tabsBar}
+      <div class="card-block">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <span class="card-block-title">${healthTitle}</span>
+          <span id="fault-health-val" class="num" style="font-weight:700;font-size:1.05rem">${health}%</span>
+        </div>
+        <div class="health-meter">
+          <div id="fault-health-bar" class="health-fill" style="width:${health}%;background:${healthColor}"></div>
+        </div>
+        <div class="summary-grid">
+          <div class="stat-mini"><span class="stat-mini-label">${idealLabel}</span><span id="twin-ideal-val" class="stat-mini-val num">${idealVal}</span></div>
+          <div class="stat-mini"><span class="stat-mini-label">${lossLabel}</span><span id="twin-loss-val" class="stat-mini-val num" style="color:#fca5a5">${lossVal}</span></div>
+        </div>
+        ${extraHealthHtml || ''}
+      </div>
+
+      <div class="card-block">
+        <div class="card-block-title">${faultsTitle}</div>
+        <div class="fault-grid">${faultButtonsHtml}</div>
+        ${subPanelHtml || ''}
+        ${anyFault ? `<button id="btn-fault-clear" class="btn sm" type="button">↺ إلغاء جميع الأعطال واستعادة الوضع القياسي</button>` : ''}
+      </div>
+
+      <div id="fault-diagnostics-list" class="card-block"></div>
+    </div>
+  `;
+}
+
 export function renderSectionSheet(sheetEl, state, computed) {
   const view = state.activeView;
   const sys = state.activeSystem;
@@ -1226,7 +1469,7 @@ export function renderSectionSheet(sheetEl, state, computed) {
 
   const {
     sunEvents, irr, twin, daily, ptcEval, ptcDaily, pvEval, pvDaily,
-    compareMetrics, sizingRes, auditRes, orientLossPct, shadingData,
+    compareMetrics, sizingRes, auditRes, shadingData,
     maintenanceDecision, siteSuitability, pvMaxCellTemp
   } = computed;
   const opt = dailyOptimalOrientation(state.lat, state.dayOfYear);
@@ -1251,7 +1494,8 @@ export function renderSectionSheet(sheetEl, state, computed) {
     const au = auditRes;
     const md = maintenanceDecision;
     const curTab = state.omTab;
-    const pshUsed = (siteSuitability?.pshDay || 5.2).toFixed(1);
+    const pshUsed = (md.pshUsed || siteSuitability?.pshDay || 5.2).toFixed(1);
+    const pshTag = state.climateData?.dataTag || DATA_TAGS.COMPUTED;
     const tabsBar = `
       <div class="btn-row" style="justify-content:space-between;margin-bottom:4px">
         <button class="btn sm ${curTab === 'diag' ? 'primary' : ''}" data-om-tab="diag" type="button" style="flex:1">1. الأعطال وFLIR</button>
@@ -1263,7 +1507,7 @@ export function renderSectionSheet(sheetEl, state, computed) {
     const bodyContent = curTab === 'maint'
       ? `<div class="hero-kpi-strip" style="border-color:${md.color}">
             <div class="hero-kpi-main">
-              <div class="hero-kpi-label">حكم الصيانة الاقتصادية <span class="source-pill">ذروة ${pshUsed} h/d</span></div>
+              <div class="hero-kpi-label">حكم الصيانة الاقتصادية <span class="source-pill">${pshTag} · ذروة ${pshUsed} h/d</span></div>
               <div class="hero-kpi-num" style="color:${md.color}">${md.badge}</div>
             </div>
             <div class="hero-kpi-subs num">
@@ -1336,278 +1580,6 @@ export function renderSectionSheet(sheetEl, state, computed) {
     return;
   }
 
-  if (view === 'shading' && shadingData) {
-    const sh = state.shading;
-    const inst = shadingData.instant;
-    const hm = shadingData.heatmap;
-    const ben = shadingData.benefit;
-    const obsLoss = shadingData.obsLoss;
-    const safePitch = shadingData.safePitchWinter;
-    const optD = shadingData.optCurve?.bestPitch?.pitchM || safePitch;
-    const scanPct = Math.max(0, Math.min(100, Math.round(((state.civilHour - 6.5) / 11.0) * 100)));
-
-    let scanBannerHtml = `
-      <div class="roof-sh-strip">
-        <span class="roof-sh-meta">🛰️ السطح: <strong>${state.siteRoof?.label || `${state.lat.toFixed(2)}°, ${state.lon.toFixed(2)}°`}</strong> (${Math.round(sh.roofAreaM2 || 120)} m²${state.siteRoof?.obstacleMetrics ? ` | عائق ${state.siteRoof.obstacleMetrics.distanceM}m` : ''})</span>
-        <div class="btn-row">
-          <button id="btn-sh-open-map" class="btn xs" type="button">🛰️ تعديل السطح</button>
-          <button id="btn-sh-run-bench" class="btn xs primary" type="button">🚀 قارن الـ 3 أنظمة (0→100%)</button>
-        </div>
-      </div>
-    `;
-    if (sh.scanningDay) {
-      scanBannerHtml += `
-        <div class="fault-sub-panel" style="border-color:rgba(56,189,248,0.6);background:rgba(14,165,233,0.1)">
-          <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.78rem;font-weight:700;color:#7dd3fc">
-            <span>🔍 جارٍ مسح اليوم كاملاً (06:30 – 17:30)...</span>
-            <span id="sh-scan-pct" class="num">${scanPct}%</span>
-          </div>
-          <div class="scan-progress-track">
-            <div id="sh-scan-progress-fill" class="scan-progress-fill" style="width:${scanPct}%"></div>
-          </div>
-        </div>
-      `;
-    } else if (sh.scanReport) {
-      const rep = sh.scanReport;
-      const af = rep.appliedFix;
-      const appliedFixHtml = af
-        ? `<div style="font-size:0.74rem;color:#bbf7d0;background:rgba(20,83,45,0.45);padding:7px 9px;border-radius:7px;border:1px solid rgba(74,222,128,0.45)">
-            <div><strong>✓ تم تطبيق الحل (${af.label}):</strong></div>
-            <div>ارتفع SAF من <span class="num">${af.fromSafPct.toFixed(1)}%</span> ← <strong class="num" style="color:#4ade80">${af.toSafPct.toFixed(1)}%</strong> · مكسب سنوي فعلي <strong class="num" style="color:#4ade80">+${Math.round(af.gainKwhYr).toLocaleString('en-US')} kWh/yr (+$${Math.round(af.gainUsdYr).toLocaleString('en-US')}/yr)</strong></div>
-          </div>`
-        : '';
-
-      const intervalsHtml = rep.intervals
-        .map(
-          (iv) => `
-          <button class="scan-interval-row" data-jump-hour="${iv.peakHour}" type="button" title="انقر للانتقال إلى هذه الساعة على المجسم 3D">
-            <span class="num" style="font-weight:700;color:${iv.isEdgeSun ? '#94a3b8' : '#fde68a'}">${iv.startStr} – ${iv.endStr}</span>
-            <span style="color:var(--ink-secondary);flex:1;text-align:right">${iv.cause}${iv.isEdgeSun ? ' (أطراف النهار)' : ''}</span>
-            <span class="num" style="color:${iv.isEdgeSun ? '#cbd5e1' : '#fca5a5'};font-weight:700">-${iv.peakElecPct}%</span>
-          </button>`
-        )
-        .join('');
-
-      if (!rep.intervals.length || rep.peakClear) {
-        const clearTitle = !rep.intervals.length
-          ? '✓ اكتمل المسح الكامل — صفر فترات تظليل طوال اليوم!'
-          : '✓ ساعات الذروة (08:30 – 15:30) خالية تماماً من الظلال!';
-        const edgeNote = rep.edgeOnly
-          ? `<div style="font-size:0.72rem;color:var(--ink-secondary)">توجد ${rep.intervals.length} فترة شمس منخفضة عند الشروق/الغروب فقط (خارج نافذة الذروة 08:30–15:30) وتأثيرها السنوي مهمل (SAF = <span class="num">${rep.beforeAfter.beforeSafPct.toFixed(1)}%</span>).</div>`
-          : '';
-        scanBannerHtml = `
-          <div class="fault-sub-panel" style="border-color:rgba(34,197,94,0.6);background:rgba(34,197,94,0.1)">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-              <span style="font-weight:700;font-size:0.82rem;color:#86efac">${clearTitle}</span>
-              <button id="btn-sh-clear-report" class="btn sm" type="button" style="min-height:30px">إغلاق</button>
-            </div>
-            ${
-              appliedFixHtml ||
-              `<div style="font-size:0.74rem;color:var(--ink-secondary)">
-                الوصول الشمسي السنوي (SAF): <strong class="num" style="color:#4ade80">${rep.beforeAfter.beforeSafPct.toFixed(1)}%</strong> — التصميم خالٍ من الظلال خلال ساعات الذروة.
-              </div>`
-            }
-            ${edgeNote}
-            ${rep.edgeOnly ? `<div style="display:flex;flex-direction:column;gap:4px">${intervalsHtml}</div>` : ''}
-          </div>
-        `;
-      } else {
-        const ba = rep.beforeAfter;
-        const landHint =
-          rep.landscapeBenefitHint && rep.landscapeBenefitHint.safGainPct >= 1.0
-            ? `<div style="font-size:0.72rem;color:#7dd3fc">💡 التحويل لوضع Landscape يرفع SAF من <span class="num">${ba.beforeSafPct.toFixed(1)}%</span> إلى <span class="num">${rep.landscapeBenefitHint.landscapeSafPct.toFixed(1)}%</span>.</div>`
-            : '';
-
-        scanBannerHtml = `
-          <div class="fault-sub-panel" style="border-color:rgba(245,158,11,0.65);background:rgba(245,158,11,0.09)">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-              <span style="font-weight:700;font-size:0.82rem;color:#fde68a">⚠ نتائج المسح الشامل: ${rep.intervals.length} فترة تظليل (${rep.totalShadedHoursDay.toFixed(1)} ساعة)</span>
-              <button id="btn-sh-clear-report" class="btn sm" type="button" style="min-height:28px;padding:2px 8px">✕</button>
-            </div>
-            ${appliedFixHtml}
-            <div style="display:flex;flex-direction:column;gap:5px">${intervalsHtml}</div>
-            <div style="font-size:0.73rem;color:var(--ink-secondary);background:rgba(8,12,18,0.6);padding:7px 9px;border-radius:7px;border:1px solid var(--border-hairline)">
-              <div><strong>أثر الحل المقترح بالمعادلات (قبل ← بعد):</strong></div>
-              <div>SAF: <span class="num">${ba.beforeSafPct.toFixed(1)}%</span> ← <strong class="num" style="color:#4ade80">${ba.afterSafPct.toFixed(1)}%</strong> · مكسب سنوي <strong class="num" style="color:#4ade80">+${Math.round(ba.gainKwhYr).toLocaleString('en-US')} kWh/yr (+$${Math.round(ba.gainUsdYr).toLocaleString('en-US')}/yr)</strong></div>
-            </div>
-            ${landHint}
-            <div class="btn-row">
-              ${rep.needsRowFix ? `<button id="btn-sh-autofix-rows" class="btn sm primary" type="button">✨ تصليح الصفوف (D=${rep.recommendedPitchM.toFixed(2)}m)</button>` : ''}
-              ${rep.needsObsFix ? `<button id="btn-sh-autofix-obs" class="btn sm primary" type="button">↔ ارتداد العائق (${rep.recommendedSetbackM.toFixed(1)}m)</button>` : ''}
-              ${sh.orientationMode === 'portrait' ? `<button id="btn-sh-switch-land" class="btn sm" type="button">⇄ تحويل للعرضي</button>` : ''}
-            </div>
-          </div>
-        `;
-      }
-    }
-
-    let subBodyHtml = '';
-    if (sh.subTab === 'obstacles') {
-      const obsOn = sh.obstacleType !== 'none';
-      subBodyHtml = `
-        <div class="card-block">
-          <div class="card-block-title">إضافة عائق محيط 3D (لحساب الارتداد الآمن والخسارة المعزولة)</div>
-          <div class="btn-row">
-            <button class="btn sm ${sh.obstacleType === 'none' ? 'primary' : ''}" data-sh-obs="none" type="button">بدون عائق</button>
-            <button class="btn sm ${sh.obstacleType === 'parapet' ? 'primary' : ''}" data-sh-obs="parapet" type="button">+ جدار سطح</button>
-            <button class="btn sm ${sh.obstacleType === 'building' ? 'primary' : ''}" data-sh-obs="building" type="button">+ مبنى مجاور</button>
-            <button class="btn sm ${sh.obstacleType === 'tower' ? 'primary' : ''}" data-sh-obs="tower" type="button">+ برج/مدخنة</button>
-          </div>
-          ${
-            obsOn
-              ? `<div class="fault-sub-panel">
-                  <div class="field-group">
-                    <label class="field-label" for="slider-sh-obsh"><span>ارتفاع العائق (H)</span><span id="val-sh-obsh" class="num">${sh.obstacleHeightM.toFixed(1)} m</span></label>
-                    <input id="slider-sh-obsh" type="range" min="1.2" max="16" step="0.3" value="${sh.obstacleHeightM}" />
-                  </div>
-                  <div class="field-group">
-                    <label class="field-label" for="slider-sh-obsd"><span>المسافة عن الصفوف (Dist)</span><span id="val-sh-obsd" class="num">${sh.obstacleDistM.toFixed(1)} m</span></label>
-                    <input id="slider-sh-obsd" type="range" min="2.5" max="20" step="0.5" value="${sh.obstacleDistM}" />
-                  </div>
-                  <div class="field-group">
-                    <label class="field-label" for="slider-sh-obsaz"><span>اتجاه العائق (Azimuth — 180° جنوب)</span><span id="val-sh-obsaz" class="num">${Math.round(sh.obstacleAzDeg)}°</span></label>
-                    <input id="slider-sh-obsaz" type="range" min="0" max="355" step="5" value="${sh.obstacleAzDeg}" />
-                  </div>
-                </div>
-                ${
-                  obsLoss?.active
-                    ? `<div class="card-block" style="border-color:rgba(245,158,11,0.45)">
-                        <div class="card-block-title">تحليل الأثر المعزول للعائق ومسافة الارتداد الآمنة (Setback)</div>
-                        <div class="summary-grid">
-                          <div class="stat-mini"><span class="stat-mini-label">خسارة العائق المعزولة</span><span id="sh-obs-loss-pct" class="stat-mini-val num" style="color:#fca5a5">-${obsLoss.lossPct.toFixed(1)}% (${obsLoss.lostHoursYr}h)</span></div>
-                          <div class="stat-mini"><span class="stat-mini-label">الفقد المالي السنوي للعائق</span><span id="sh-obs-loss-usd" class="stat-mini-val num" style="color:#fca5a5">-${Math.round(obsLoss.lostKwhYr)} kWh | -$${Math.round(obsLoss.lostUsdYr)}</span></div>
-                        </div>
-                        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:0.75rem">
-                          <span>مسافة الارتداد الآمنة المقترحة: <strong id="sh-obs-setback" class="num" style="color:var(--copper-bright)">${obsLoss.setbackM.toFixed(1)} m</strong></span>
-                          <button id="btn-sh-apply-setback" class="btn sm primary" type="button">تطبيق الارتداد الآمن (${obsLoss.setbackM.toFixed(1)}m)</button>
-                        </div>
-                      </div>`
-                    : ''
-                }`
-              : `<div style="font-size:0.74rem;color:var(--ink-muted)">الموقع مفتوح حالياً بدون عوائق محيطة؛ أضف مبنى أو جدار سطح لحساب مسافة الارتداد الآمنة وخسارته السنوية المعزولة.</div>`
-          }
-        </div>
-        <div class="summary-grid">
-          <div class="stat-mini"><span class="stat-mini-label">الوصول الشمسي السنوي (SAF)</span><span id="sh-saf-val" class="stat-mini-val num" style="color:${hm.safPct >= 92 ? '#4ade80' : '#fbbf24'}">${hm.safPct.toFixed(1)}%</span></div>
-          <div class="stat-mini"><span class="stat-mini-label">فقد التظليل / ساعات الظل</span><span id="sh-loss-val" class="stat-mini-val num" style="color:#fca5a5">-${hm.annualShadingLossPct.toFixed(1)}% | ${hm.shadedHoursYr}h</span></div>
-        </div>
-        <button class="btn primary" data-action="open-charts" type="button" style="width:100%">📊 فتح مصفوفة 12×24 ومخطط الأفق الفلكي الكامل</button>
-      `;
-    } else if (sh.subTab === 'benefit') {
-      subBodyHtml = `
-        <div class="card-block">
-          <div class="card-block-title">الاستفادة الإيجابية المزدوجة من الظل (Shade as an Asset)</div>
-          <div class="btn-row">
-            <button class="btn sm ${sh.benefitMode === 'cooling' ? 'primary' : ''}" data-sh-benefit="cooling" type="button">تبريد المباني</button>
-            <button class="btn sm ${sh.benefitMode === 'carport' ? 'primary' : ''}" data-sh-benefit="carport" type="button">مواقف سيارات EV</button>
-            <button class="btn sm ${sh.benefitMode === 'agrivoltaics' ? 'primary' : ''}" data-sh-benefit="agrivoltaics" type="button">زراعة شمسية</button>
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="slider-sh-area"><span>مساحة السطح / الموقع الكلية</span><span id="val-sh-area" class="num">${sh.roofAreaM2} m²</span></label>
-            <input id="slider-sh-area" type="range" min="40" max="1000" step="20" value="${sh.roofAreaM2}" />
-          </div>
-          ${
-            sh.benefitMode === 'cooling'
-              ? `<div class="btn-row">
-                  <button id="btn-sh-insul" class="btn sm ${sh.roofInsulated ? 'active' : ''}" type="button">${sh.roofInsulated ? 'سقف معزول (U=0.72)' : 'سقف خرساني غير معزول (U=1.65)'}</button>
-                  <span style="font-size:0.73rem;color:var(--ink-muted)">COP المكيّف: <strong class="num">${sh.acCop.toFixed(1)}</strong></span>
-                </div>`
-              : ''
-          }
-        </div>
-        <div class="summary-grid">
-          <div class="stat-mini"><span class="stat-mini-label">الطاقة الشمسية المنتجة سنوياً</span><span id="sh-ben-gen" class="stat-mini-val num" style="color:var(--copper-bright)">${Math.round(ben.solarGenKwhYr).toLocaleString('en-US')} kWh/yr</span></div>
-          <div class="stat-mini"><span class="stat-mini-label">${ben.primaryMetricLabel}</span><span id="sh-ben-p1" class="stat-mini-val num" style="color:#4ade80">${ben.primaryMetricVal}</span></div>
-          <div class="stat-mini"><span class="stat-mini-label">${ben.secondaryMetricLabel}</span><span id="sh-ben-p2" class="stat-mini-val num">${ben.secondaryMetricVal}</span></div>
-          <div class="stat-mini"><span class="stat-mini-label">العائد المزدوج / خفض CO₂</span><span id="sh-ben-roi" class="stat-mini-val num" style="color:#4ade80">$${Math.round(ben.totalBenefitUsdYr).toLocaleString('en-US')}/yr | ${ben.co2TonsYr.toFixed(1)} t</span></div>
-        </div>
-      `;
-    } else {
-      // Tab 1: Row Spacing + Portrait/Landscape + Live P-V Preview + Full-Day Scan & 4-Season Audit
-      const fourSeasonsHtml = sh.showFourSeasons
-        ? `<div class="fault-sub-panel">
-            <div style="display:flex;justify-content:space-between;align-items:center">
-              <strong style="font-size:0.78rem;color:var(--copper-bright)">نتائج مسح الفصول الأربعة (9:00 ص – 3:00 م)</strong>
-              <button id="btn-sh-fix-all-seasons" class="btn sm primary" type="button">تصفير كل الظلال ✓</button>
-            </div>
-            ${shadingData.fourSeasons
-              .map(
-                (fs) => `<div style="display:flex;justify-content:space-between;font-size:0.73rem;border-bottom:1px solid var(--border-hairline);padding:4px 0">
-                  <span>${fs.name}</span>
-                  <span style="color:${fs.clear ? '#4ade80' : '#fca5a5'};font-weight:700">${
-                    fs.clear ? '✓ سليم' : `⚠ ظل ${fs.worstHourStr} (-${fs.worstElecPct}%)`
-                  }</span>
-                </div>`
-              )
-              .join('')}
-          </div>`
-        : '';
-
-      subBodyHtml = `
-        <div class="summary-grid">
-          <div class="stat-mini"><span class="stat-mini-label">المسافة D / الآمنة شتاءً</span><span id="sh-pitch-kpi" class="stat-mini-val num">${sh.pitchM.toFixed(2)}m | ${safePitch.toFixed(2)}m</span></div>
-          <div class="stat-mini"><span class="stat-mini-label">تغطية السطح (GCR)</span><span id="sh-gcr-kpi" class="stat-mini-val num">${inst.gcrPct.toFixed(0)}%</span></div>
-          <div class="stat-mini"><span class="stat-mini-label">الوصول الشمسي (SAF)</span><span id="sh-saf-kpi" class="stat-mini-val num" style="color:${hm.safPct >= 92 ? '#4ade80' : '#fbbf24'}">${hm.safPct.toFixed(1)}%</span></div>
-          <div class="stat-mini"><span class="stat-mini-label">الفقد الكهربائي اللحظي</span><span id="sh-elec-kpi" class="stat-mini-val num" style="color:${inst.arrayElecLoss > 0.05 ? '#fca5a5' : '#4ade80'}">-${Math.round(inst.arrayElecLoss * 100)}%</span></div>
-        </div>
-
-        <div class="card-block">
-          <div class="field-group">
-            <label class="field-label" for="slider-sh-pitch">
-              <span>المسافة بين الصفوف (Pitch D)</span>
-              <span id="val-sh-pitch" class="num">${sh.pitchM.toFixed(2)} m</span>
-            </label>
-            <input id="slider-sh-pitch" type="range" min="1.35" max="5.5" step="0.05" value="${sh.pitchM}" />
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="slider-sh-hour">
-              <span>ساعة فحص الظل (اليوم ${state.dayOfYear === 355 ? '21 ديسمبر' : state.dayOfYear === 172 ? '21 يونيو' : `يوم ${state.dayOfYear}`})</span>
-              <span id="val-sh-hour" class="num">${formatHoursToClock(state.civilHour)}</span>
-            </label>
-            <input id="slider-sh-hour" type="range" min="6.5" max="17.5" step="0.1" value="${state.civilHour}" />
-          </div>
-          <div class="field-group">
-            <div class="field-label"><span>توجيه الألواح (لاحظ الفارق الكهربائي ضد الظل!)</span></div>
-            <div class="btn-row">
-              <button class="btn sm ${sh.orientationMode === 'portrait' ? 'primary' : ''}" data-sh-orient="portrait" type="button">طولي Portrait</button>
-              <button class="btn sm ${sh.orientationMode === 'landscape' ? 'primary' : ''}" data-sh-orient="landscape" type="button">عرضي Landscape</button>
-              <button class="btn sm ${sh.orientationMode === 'halfcut' ? 'primary' : ''}" data-sh-orient="halfcut" type="button">Half-Cut</button>
-            </div>
-          </div>
-          <canvas id="sh-iv-preview" class="chart-canvas" style="height:118px"></canvas>
-          <div class="btn-row">
-            <button id="btn-sh-scan" class="btn sm primary" type="button">${sh.scanningDay ? '⏸ إيقاف المسح' : '🔍 مسح اليوم كاملاً (06:30–17:30)'}</button>
-            <button id="btn-sh-winter" class="btn sm" type="button">❄ 21 ديسمبر 9ص</button>
-            <button id="btn-sh-optimize" class="btn sm" type="button">⚡ تحسين تلقائي (${optD.toFixed(2)}m)</button>
-            <button id="btn-sh-4seasons" class="btn sm ${sh.showFourSeasons ? 'active' : ''}" type="button">✓ الفصول الأربعة</button>
-          </div>
-          ${fourSeasonsHtml}
-        </div>
-      `;
-    }
-
-    sheetEl.innerHTML = `
-      <div class="sheet-head">
-        <span class="sheet-title" style="color:#38bdf8">استوديو التظليل 3D</span>
-        <div class="btn-row">
-          <button class="btn sm primary" data-action="open-charts" type="button">📊 12×24</button>
-          <button class="btn sm" data-action="toggle-compact" type="button">${compactLabel}</button>
-          <button class="btn sm" data-action="close-sheet" type="button">إغلاق ×</button>
-        </div>
-      </div>
-      <div class="sheet-body">
-        ${scanBannerHtml}
-        <div class="btn-row" style="justify-content:space-between">
-          <button class="btn sm ${sh.subTab === 'rows' ? 'primary' : ''}" data-sh-tab="rows" type="button" style="flex:1">1. الصفوف والمسح</button>
-          <button class="btn sm ${sh.subTab === 'obstacles' ? 'primary' : ''}" data-sh-tab="obstacles" type="button" style="flex:1">2. العوائق و12×24</button>
-          <button class="btn sm ${sh.subTab === 'benefit' ? 'primary' : ''}" data-sh-tab="benefit" type="button" style="flex:1">3. فائدة الظل</button>
-        </div>
-        ${subBodyHtml}
-      </div>
-    `;
-    return;
-  }
-
   if (view === 'sunpath') {
     const kwhVal =
       sys === 'concentrator'
@@ -1626,13 +1598,13 @@ export function renderSectionSheet(sheetEl, state, computed) {
       </div>
       <div class="sheet-body">
         <div class="card-block">
-          <div class="field-group">
-            <label class="field-label" for="slider-hour">
-              <span>التوقيت المدني</span>
-              <span id="sunpath-clock" class="num">${formatHoursToClock(state.civilHour)} (شمسي: ${formatHoursToClock(irr.sun.solarHour)})</span>
-            </label>
-            <input id="slider-hour" type="range" min="0" max="23.95" step="0.05" value="${state.civilHour}" />
-          </div>
+          ${renderSliderField({
+            id: 'slider-hour',
+            valId: 'sunpath-clock',
+            labelHtml: 'التوقيت المدني',
+            valText: `${formatHoursToClock(state.civilHour)} (شمسي: ${formatHoursToClock(irr.sun.solarHour)})`,
+            min: 0, max: 23.95, step: 0.05, value: state.civilHour
+          })}
           <div class="btn-row">
             <button id="btn-sun-play" class="btn sm primary" type="button">${state.playing24h ? '⏸ إيقاف' : '▶ تشغيل اليوم'}</button>
             <button class="btn sm ${state.playSpeed === 1 ? 'active' : ''}" data-speed="1" type="button">1×</button>
@@ -1649,22 +1621,10 @@ export function renderSectionSheet(sheetEl, state, computed) {
         </div>
 
         <div class="summary-grid">
-          <div class="stat-mini">
-            <span class="stat-mini-label">الإنتاج اليومي المتوقع</span>
-            <span id="sum-daily-kwh" class="stat-mini-val num">${kwhVal} kWh/d</span>
-          </div>
-          <div class="stat-mini">
-            <span class="stat-mini-label">الشروق / الغروب</span>
-            <span id="sum-sun-times" class="stat-mini-val num">${formatHoursToClock(sunEvents.sunriseCivil)} / ${formatHoursToClock(sunEvents.sunsetCivil)}</span>
-          </div>
-          <div class="stat-mini">
-            <span class="stat-mini-label">ارتفاع الشمس / السمت</span>
-            <span id="sum-angles" class="stat-mini-val num">${Math.round(irr.sun.altitudeDeg)}° | ${Math.round(irr.sun.azimuthDeg)}°</span>
-          </div>
-          <div class="stat-mini">
-            <span class="stat-mini-label">الميل المثالي لليوم</span>
-            <span id="sum-peak" class="stat-mini-val num">${Math.round(opt.tilt)}°</span>
-          </div>
+          <div class="stat-mini"><span class="stat-mini-label">الإنتاج اليومي المتوقع</span><span id="sum-daily-kwh" class="stat-mini-val num">${kwhVal} kWh/d</span></div>
+          <div class="stat-mini"><span class="stat-mini-label">الشروق / الغروب</span><span id="sum-sun-times" class="stat-mini-val num">${formatHoursToClock(sunEvents.sunriseCivil)} / ${formatHoursToClock(sunEvents.sunsetCivil)}</span></div>
+          <div class="stat-mini"><span class="stat-mini-label">ارتفاع الشمس / السمت</span><span id="sum-angles" class="stat-mini-val num">${Math.round(irr.sun.altitudeDeg)}° | ${Math.round(irr.sun.azimuthDeg)}°</span></div>
+          <div class="stat-mini"><span class="stat-mini-label">الميل المثالي لليوم</span><span id="sum-peak" class="stat-mini-val num">${Math.round(opt.tilt)}°</span></div>
         </div>
 
         <div class="card-block">
@@ -1695,82 +1655,58 @@ export function renderSectionSheet(sheetEl, state, computed) {
       const aPtc = ptcEval.actual;
       const optLossW = Math.round((aPtc.qMirrorLoss || 0) + (aPtc.qInterceptSpillage || 0));
       const thmLossW = Math.round(aPtc.qThermalLoss || 0);
-      const totLossSplit = Math.max(1, optLossW + thmLossW);
-      const optPct = Math.round((optLossW / totLossSplit) * 100);
-      const thmPct = 100 - optPct;
-
-      sheetEl.innerHTML = `
-        <div class="sheet-head">
-          <span class="sheet-title">التشغيل والصيانة O&amp;M — المركّز PTC</span>
-          <div class="btn-row">
-            <button class="btn sm primary" data-action="open-charts" type="button">📊 المخططات</button>
-            <button class="btn sm" data-action="toggle-compact" type="button">${compactLabel}</button>
-            <button class="btn sm" data-action="close-sheet" type="button">إغلاق ×</button>
-          </div>
-        </div>
-        <div class="sheet-body">
-          ${omTabsBar}
-          <div class="card-block">
-            <div style="display:flex;justify-content:space-between;align-items:center">
-              <span class="card-block-title">1. مؤشر صحة المركّز (PTC)</span>
-              <span id="fault-health-val" class="num" style="font-weight:700;font-size:1.05rem">${health}%</span>
+      const optPct = Math.round((optLossW / Math.max(1, optLossW + thmLossW)) * 100);
+      renderOmDiagShell({
+        sheetEl,
+        title: 'التشغيل والصيانة O&amp;M — المركّز PTC',
+        chartsBtnLabel: '📊 المخططات',
+        compactLabel,
+        tabsBar: omTabsBar,
+        healthTitle: '1. مؤشر صحة المركّز (PTC)',
+        health,
+        idealLabel: 'المرجع القياسي',
+        idealVal: `${Math.round(ptcEval.ideal.qUseful)} W`,
+        lossLabel: 'الفقد / عامل الالتقاط γ',
+        lossVal: `-${Math.round(lossW)} W | ${(aPtc.gamma * 100).toFixed(0)}%`,
+        extraHealthHtml: `
+          <div id="ptc-loss-split-wrap" class="loss-split-wrap">
+            <div style="display:flex;justify-content:space-between;font-size:0.71rem;color:var(--ink-secondary)">
+              <span id="ptc-opt-loss-txt">فقد بصري: <strong class="num" style="color:#fbbf24">${optLossW} W</strong></span>
+              <span id="ptc-thm-loss-txt">فقد حراري: <strong class="num" style="color:#fca5a5">${thmLossW} W</strong></span>
             </div>
-            <div class="health-meter">
-              <div id="fault-health-bar" class="health-fill" style="width:${health}%;background:${health > 75 ? '#22c55e' : health > 40 ? '#f59e0b' : '#ef4444'}"></div>
+            <div class="loss-split-bar">
+              <div id="ptc-opt-loss-bar" style="width:${optPct}%;background:#f59e0b"></div>
+              <div id="ptc-thm-loss-bar" style="width:${100 - optPct}%;background:#ef4444"></div>
             </div>
-            <div class="summary-grid">
-              <div class="stat-mini"><span class="stat-mini-label">المرجع القياسي</span><span id="twin-ideal-val" class="stat-mini-val num">${Math.round(ptcEval.ideal.qUseful)} W</span></div>
-              <div class="stat-mini"><span class="stat-mini-label">الفقد / عامل الالتقاط γ</span><span id="twin-loss-val" class="stat-mini-val num" style="color:#fca5a5">-${Math.round(lossW)} W | ${(aPtc.gamma * 100).toFixed(0)}%</span></div>
-            </div>
-            <div id="ptc-loss-split-wrap" class="loss-split-wrap">
-              <div style="display:flex;justify-content:space-between;font-size:0.71rem;color:var(--ink-secondary)">
-                <span id="ptc-opt-loss-txt">فقد بصري: <strong class="num" style="color:#fbbf24">${optLossW} W</strong></span>
-                <span id="ptc-thm-loss-txt">فقد حراري: <strong class="num" style="color:#fca5a5">${thmLossW} W</strong></span>
-              </div>
-              <div class="loss-split-bar">
-                <div id="ptc-opt-loss-bar" style="width:${optPct}%;background:#f59e0b"></div>
-                <div id="ptc-thm-loss-bar" style="width:${thmPct}%;background:#ef4444"></div>
-              </div>
-            </div>
-          </div>
-
-          <div class="card-block">
-            <div class="card-block-title">2. اختر العطل لاختباره (إعداداته تظهر عند التفعيل فقط)</div>
-            <div class="fault-grid">
-              <button id="btn-ptc-defocus" class="fault-btn ${defocusOn ? 'active' : ''}" data-ptc-fault="defocus" type="button">
-                <span class="fault-btn-title">1. خطأ التتبّع الشمسي</span>
-                <span class="fault-btn-sub">خروج الأشعة عن البؤرة</span>
-              </button>
-              <button id="btn-ptc-vacuum" class="fault-btn ${f.vacuumLoss ? 'active' : ''}" data-ptc-fault="vacuumLoss" type="button">
-                <span class="fault-btn-title">2. فقدان التفريغ الزجاجي</span>
-                <span class="fault-btn-sub">سخونة الغلاف الخارجي</span>
-              </button>
-              <button id="btn-ptc-dust" class="fault-btn ${f.mirrorDust ? 'active' : ''}" data-ptc-fault="mirrorDust" type="button">
-                <span class="fault-btn-title">3. اتساخ المرآة المكافئة</span>
-                <span class="fault-btn-sub">هبوط الانعكاسية ρ</span>
-              </button>
-              <button id="btn-ptc-pump" class="fault-btn ${f.htfPumpFail ? 'active' : ''}" data-ptc-fault="htfPumpFail" type="button">
-                <span class="fault-btn-title">4. توقّف مضخة الزيت</span>
-                <span class="fault-btn-sub">تصاعد حرج >300°C</span>
-              </button>
-            </div>
-            ${
-              defocusOn
-                ? `<div class="fault-sub-panel">
-                    <label class="field-label" for="slider-ptc-err">
-                      <span>ضبط زاوية انحراف التتبّع (δθ)</span>
-                      <span id="val-ptc-err" class="num">${f.trackingErrorDeg.toFixed(1)}°</span>
-                    </label>
-                    <input id="slider-ptc-err" type="range" min="-4.5" max="4.5" step="0.1" value="${f.trackingErrorDeg}" />
-                  </div>`
-                : ''
-            }
-            ${anyFault ? `<button id="btn-fault-clear" class="btn sm" type="button">↺ إلغاء جميع الأعطال واستعادة الوضع القياسي</button>` : ''}
-          </div>
-
-          <div id="fault-diagnostics-list" class="card-block"></div>
-        </div>
-      `;
+          </div>`,
+        faultsTitle: '2. اختر العطل لاختباره (إعداداته تظهر عند التفعيل فقط)',
+        faultButtonsHtml: `
+          <button id="btn-ptc-defocus" class="fault-btn ${defocusOn ? 'active' : ''}" data-ptc-fault="defocus" type="button">
+            <span class="fault-btn-title">1. خطأ التتبّع الشمسي</span>
+            <span class="fault-btn-sub">خروج الأشعة عن البؤرة</span>
+          </button>
+          <button id="btn-ptc-vacuum" class="fault-btn ${f.vacuumLoss ? 'active' : ''}" data-ptc-fault="vacuumLoss" type="button">
+            <span class="fault-btn-title">2. فقدان التفريغ الزجاجي</span>
+            <span class="fault-btn-sub">سخونة الغلاف الخارجي</span>
+          </button>
+          <button id="btn-ptc-dust" class="fault-btn ${f.mirrorDust ? 'active' : ''}" data-ptc-fault="mirrorDust" type="button">
+            <span class="fault-btn-title">3. اتساخ المرآة المكافئة</span>
+            <span class="fault-btn-sub">هبوط الانعكاسية ρ</span>
+          </button>
+          <button id="btn-ptc-pump" class="fault-btn ${f.htfPumpFail ? 'active' : ''}" data-ptc-fault="htfPumpFail" type="button">
+            <span class="fault-btn-title">4. توقّف مضخة الزيت</span>
+            <span class="fault-btn-sub">تصاعد حرج >300°C</span>
+          </button>`,
+        subPanelHtml: defocusOn
+          ? `<div class="fault-sub-panel">${renderSliderField({
+              id: 'slider-ptc-err', valId: 'val-ptc-err',
+              labelHtml: 'ضبط زاوية انحراف التتبّع (δθ)',
+              valText: `${f.trackingErrorDeg.toFixed(1)}°`,
+              min: -4.5, max: 4.5, step: 0.1, value: f.trackingErrorDeg
+            })}</div>`
+          : '',
+        anyFault
+      });
       return;
     }
 
@@ -1783,372 +1719,122 @@ export function renderSectionSheet(sheetEl, state, computed) {
       const subShaded = pvEval.actual.subShadedCells || [0, 0, 0];
       const hotSpotTemp = Math.max(pvEval.actual.tCellNominal, pvMaxCellTemp || pvEval.actual.tCellNominal);
       const hasHotspot = hotSpotTemp >= 95 || pvEval.actual.hasBypassFailHotspot;
-
-      const diodeChipsHtml = [0, 1, 2]
-        .map((idx) => {
-          const shaded = subShaded[idx] > 0;
-          let cls = 'ok';
-          let lbl = `D${idx + 1}: سليم`;
-          if (shaded && f.bypassDiodeFail) {
-            cls = 'fail';
-            lbl = `D${idx + 1}: عطل Hot-Spot!`;
-          } else if (shaded) {
-            cls = 'bypass';
-            lbl = `D${idx + 1}: تجاوز نشط`;
-          }
-          return `<span class="diode-pill ${cls}">${lbl}</span>`;
-        })
-        .join('');
-
-      sheetEl.innerHTML = `
-        <div class="sheet-head">
-          <span class="sheet-title">التشغيل والصيانة O&amp;M — النظام الكهروضوئي PV</span>
-          <div class="btn-row">
-            <button class="btn sm primary" data-action="open-charts" type="button">📊 I–V / P–V</button>
-            <button class="btn sm" data-action="toggle-compact" type="button">${compactLabel}</button>
-            <button class="btn sm" data-action="close-sheet" type="button">إغلاق ×</button>
-          </div>
-        </div>
-        <div class="sheet-body">
-          ${omTabsBar}
-          <div class="card-block">
-            <div style="display:flex;justify-content:space-between;align-items:center">
-              <span class="card-block-title">1. مؤشر صحة اللوح الكهروضوئي</span>
-              <span id="fault-health-val" class="num" style="font-weight:700;font-size:1.05rem">${health}%</span>
-            </div>
-            <div class="health-meter">
-              <div id="fault-health-bar" class="health-fill" style="width:${health}%;background:${health > 75 ? '#22c55e' : health > 40 ? '#f59e0b' : '#ef4444'}"></div>
-            </div>
-            <div class="summary-grid">
-              <div class="stat-mini"><span class="stat-mini-label">القدرة المرجعية النظيفة</span><span id="twin-ideal-val" class="stat-mini-val num">${Math.round(pvEval.ideal.pAc)} W</span></div>
-              <div class="stat-mini"><span class="stat-mini-label">الفقد الكهربائي الحالي</span><span id="twin-loss-val" class="stat-mini-val num" style="color:#fca5a5">-${Math.round(lossW)} W</span></div>
-            </div>
-            <div id="pv-diode-status-row" class="diode-pill-row">${diodeChipsHtml}</div>
-            <div id="pv-hotspot-alert" style="display:${hasHotspot ? 'block' : 'none'};font-size:0.74rem;color:#fca5a5;background:rgba(239,68,68,0.14);border:1px solid rgba(239,68,68,0.5);border-radius:7px;padding:6px 9px">
-              🔥 تنبيه نقطة ساخنة: حرارة الخلية المظللة بلغت <strong id="pv-hotspot-temp" class="num">${hotSpotTemp.toFixed(0)}°C</strong> (انحياز عكسي — افحص بـ FLIR!)
-            </div>
-          </div>
-
-          <div class="card-block">
-            <div class="card-block-title">2. اختر العطل (أو انقر مباشرة على أي خلية فوق اللوح 3D)</div>
-            <div class="fault-grid">
-              <button id="btn-pv-shade" class="fault-btn ${shadeOn ? 'active' : ''}" data-pv-fault="toggleShade" type="button">
-                <span class="fault-btn-title">1. تظليل جزئي</span>
-                <span class="fault-btn-sub">ظل 3D + قمّتان على P–V</span>
-              </button>
-              <button id="btn-pv-diode" class="fault-btn ${f.bypassDiodeFail ? 'active' : ''}" data-pv-fault="bypassDiodeFail" type="button">
-                <span class="fault-btn-title">2. عطل الدايود (Hot-Spot)</span>
-                <span class="fault-btn-sub">اشتعال الخلية >130°C في FLIR</span>
-              </button>
-              <button id="btn-pv-soil" class="fault-btn ${f.soiling ? 'active' : ''}" data-pv-fault="soiling" type="button">
-                <span class="fault-btn-title">3. تراكم الغبار (Soiling)</span>
-                <span class="fault-btn-sub">هبوط خطي في I_sc</span>
-              </button>
-              <button id="btn-pv-vent" class="fault-btn ${f.poorVentilation ? 'active' : ''}" data-pv-fault="poorVentilation" type="button">
-                <span class="fault-btn-title">4. ضعف التهوية (+20°C)</span>
-                <span class="fault-btn-sub">إزاحة V_oc يساراً</span>
-              </button>
-            </div>
-            ${
-              shadeOn
-                ? `<div class="fault-sub-panel">
-                    <div class="field-label"><span>تحديد نمط التظليل (أو انقر أي خلية 3D)</span><span class="num">${pvEval.actual.shadedCount} خلية</span></div>
-                    <div class="btn-row">
-                      <button class="btn sm ${f.shadingPreset === 'single_cell' ? 'active' : ''}" data-shade-preset="single_cell" type="button">خلية مفردة</button>
-                      <button class="btn sm ${f.shadingPreset === 'substring_1' ? 'active' : ''}" data-shade-preset="substring_1" type="button">سلسلة 1</button>
-                      <button class="btn sm ${f.shadingPreset === 'substring_2' ? 'active' : ''}" data-shade-preset="substring_2" type="button">سلسلة 2</button>
-                      <button class="btn sm ${f.shadingPreset === 'row_shade' ? 'active' : ''}" data-shade-preset="row_shade" type="button">صف سفلي</button>
-                      <button class="btn sm" data-shade-preset="none" type="button">إزالة الظل</button>
-                    </div>
-                  </div>`
-                : ''
-            }
-            ${anyFault ? `<button id="btn-fault-clear" class="btn sm" type="button">↺ إلغاء جميع الأعطال واستعادة الوضع القياسي</button>` : ''}
-          </div>
-
-          <div id="fault-diagnostics-list" class="card-block"></div>
-        </div>
-      `;
+      const diodeChipsHtml = [0, 1, 2].map((idx) => {
+        const shaded = subShaded[idx] > 0;
+        let cls = 'ok';
+        let lbl = `D${idx + 1}: سليم`;
+        if (shaded && f.bypassDiodeFail) { cls = 'fail'; lbl = `D${idx + 1}: عطل Hot-Spot!`; }
+        else if (shaded) { cls = 'bypass'; lbl = `D${idx + 1}: تجاوز نشط`; }
+        return `<span class="diode-pill ${cls}">${lbl}</span>`;
+      }).join('');
+      renderOmDiagShell({
+        sheetEl,
+        title: 'التشغيل والصيانة O&amp;M — النظام الكهروضوئي PV',
+        chartsBtnLabel: '📊 I–V / P–V',
+        compactLabel,
+        tabsBar: omTabsBar,
+        healthTitle: '1. مؤشر صحة اللوح الكهروضوئي',
+        health,
+        idealLabel: 'القدرة المرجعية النظيفة',
+        idealVal: `${Math.round(pvEval.ideal.pAc)} W`,
+        lossLabel: 'الفقد الكهربائي الحالي',
+        lossVal: `-${Math.round(lossW)} W`,
+        extraHealthHtml: `
+          <div id="pv-diode-status-row" class="diode-pill-row">${diodeChipsHtml}</div>
+          <div id="pv-hotspot-alert" style="display:${hasHotspot ? 'block' : 'none'};font-size:0.74rem;color:#fca5a5;background:rgba(239,68,68,0.14);border:1px solid rgba(239,68,68,0.5);border-radius:7px;padding:6px 9px">
+            🔥 تنبيه نقطة ساخنة: حرارة الخلية المظللة بلغت <strong id="pv-hotspot-temp" class="num">${hotSpotTemp.toFixed(0)}°C</strong> (انحياز عكسي — افحص بـ FLIR!)
+          </div>`,
+        faultsTitle: '2. اختر العطل (أو انقر مباشرة على أي خلية فوق اللوح 3D)',
+        faultButtonsHtml: `
+          <button id="btn-pv-shade" class="fault-btn ${shadeOn ? 'active' : ''}" data-pv-fault="toggleShade" type="button">
+            <span class="fault-btn-title">1. تظليل جزئي</span>
+            <span class="fault-btn-sub">ظل 3D + قمّتان على P–V</span>
+          </button>
+          <button id="btn-pv-diode" class="fault-btn ${f.bypassDiodeFail ? 'active' : ''}" data-pv-fault="bypassDiodeFail" type="button">
+            <span class="fault-btn-title">2. عطل الدايود (Hot-Spot)</span>
+            <span class="fault-btn-sub">اشتعال الخلية >130°C في FLIR</span>
+          </button>
+          <button id="btn-pv-soil" class="fault-btn ${f.soiling ? 'active' : ''}" data-pv-fault="soiling" type="button">
+            <span class="fault-btn-title">3. تراكم الغبار (Soiling)</span>
+            <span class="fault-btn-sub">هبوط خطي في I_sc</span>
+          </button>
+          <button id="btn-pv-vent" class="fault-btn ${f.poorVentilation ? 'active' : ''}" data-pv-fault="poorVentilation" type="button">
+            <span class="fault-btn-title">4. ضعف التهوية (+20°C)</span>
+            <span class="fault-btn-sub">إزاحة V_oc يساراً</span>
+          </button>`,
+        subPanelHtml: shadeOn
+          ? `<div class="fault-sub-panel">
+              <div class="field-label"><span>تحديد نمط التظليل (أو انقر أي خلية 3D)</span><span class="num">${pvEval.actual.shadedCount} خلية</span></div>
+              <div class="btn-row">
+                <button class="btn sm ${f.shadingPreset === 'single_cell' ? 'active' : ''}" data-shade-preset="single_cell" type="button">خلية مفردة</button>
+                <button class="btn sm ${f.shadingPreset === 'substring_1' ? 'active' : ''}" data-shade-preset="substring_1" type="button">سلسلة 1</button>
+                <button class="btn sm ${f.shadingPreset === 'substring_2' ? 'active' : ''}" data-shade-preset="substring_2" type="button">سلسلة 2</button>
+                <button class="btn sm ${f.shadingPreset === 'row_shade' ? 'active' : ''}" data-shade-preset="row_shade" type="button">صف سفلي</button>
+                <button class="btn sm" data-shade-preset="none" type="button">إزالة الظل</button>
+              </div>
+            </div>`
+          : '',
+        anyFault
+      });
       return;
     }
 
-    // Flat Plate Faults — Clean Progressive Disclosure + Live Thermal Micro-Strip!
     const f = state.faults;
     const anyFault = f.pumpFail || f.uConfig || f.dust || f.blockedTube;
     const actFpc = twin.actual;
     const deltaTFpc = actFpc.tOutlet - state.params.tInlet;
     const boilDanger = actFpc.isBoiling || actFpc.tOutlet >= 95;
-    sheetEl.innerHTML = `
-      <div class="sheet-head">
-        <span class="sheet-title">التشغيل والصيانة O&amp;M — المجمّع المسطّح (FPC)</span>
-        <div class="btn-row">
-          <button class="btn sm primary" data-action="open-charts" type="button">📊 المخططات</button>
-          <button class="btn sm" data-action="toggle-compact" type="button">${compactLabel}</button>
-          <button class="btn sm" data-action="close-sheet" type="button">إغلاق ×</button>
-        </div>
-      </div>
-      <div class="sheet-body">
-        ${omTabsBar}
-        <div class="card-block">
-          <div style="display:flex;justify-content:space-between;align-items:center">
-            <span class="card-block-title">1. مؤشر صحة المجمّع</span>
-            <span id="fault-health-val" class="num" style="font-weight:700;font-size:1.05rem">${twin.health}%</span>
+    renderOmDiagShell({
+      sheetEl,
+      title: 'التشغيل والصيانة O&amp;M — المجمّع المسطّح (FPC)',
+      chartsBtnLabel: '📊 المخططات',
+      compactLabel,
+      tabsBar: omTabsBar,
+      healthTitle: '1. مؤشر صحة المجمّع',
+      health: twin.health,
+      idealLabel: 'الأداء المرجعي القياسي',
+      idealVal: `${Math.round(twin.ideal.qUseful)} W`,
+      lossLabel: 'الهدر الحراري الحالي',
+      lossVal: `-${Math.round(twin.deltaQu)} W`,
+      extraHealthHtml: `
+        <div id="fpc-micro-telemetry" class="diode-pill-row">
+          <span class="diode-pill ok">ΔT = +${deltaTFpc.toFixed(1)}°C</span>
+          <span class="diode-pill ok">F_R = ${actFpc.frEff.toFixed(2)}</span>
+          <span class="diode-pill ${boilDanger ? 'fail' : 'ok'}">${boilDanger ? '⚠ خطر ركود/غليان >95°C' : '✓ استقرار حراري آمن'}</span>
+        </div>`,
+      faultsTitle: '2. اختر العطل (خياراته الفرعية تظهر عند التفعيل فقط)',
+      faultButtonsHtml: `
+        <button id="btn-fault-pump" class="fault-btn ${f.pumpFail ? 'active' : ''}" data-fault="pumpFail" type="button">
+          <span class="fault-btn-title">1. توقف المضخة / غليان</span>
+          <span class="fault-btn-sub">ركود حراري وبخار >120°C</span>
+        </button>
+        <button id="btn-fault-u" class="fault-btn ${f.uConfig ? 'active' : ''}" data-fault="uConfig" type="button">
+          <span class="fault-btn-title">2. توصيل U بدل Z</span>
+          <span class="fault-btn-sub">عدم توازن التدفق</span>
+        </button>
+        <button id="btn-fault-dust" class="fault-btn ${f.dust ? 'active' : ''}" data-fault="dust" type="button">
+          <span class="fault-btn-title">3. تراكم الغبار</span>
+          <span class="fault-btn-sub">حجب بصري على الزجاج</span>
+        </button>
+        <button id="btn-fault-block" class="fault-btn ${f.blockedTube ? 'active' : ''}" data-fault="blockedTube" type="button">
+          <span class="fault-btn-title">4. انسداد أنبوب نحاسي</span>
+          <span class="fault-btn-sub">خط سخونة موضعي بالأنبوب</span>
+        </button>`,
+      subPanelHtml: `
+        ${f.dust ? `<div class="fault-sub-panel">${renderSliderField({
+          id: 'slider-dust-level', valId: 'val-dust-level',
+          labelHtml: 'شدة طبقة الغبار على الزجاج',
+          valText: `${Math.round(f.dustLevel * 100)}%`,
+          min: 15, max: 85, step: 5, value: Math.round(f.dustLevel * 100)
+        })}</div>` : ''}
+        ${f.blockedTube ? `<div class="fault-sub-panel">
+          <div class="field-label"><span>اختر رقم الأنبوب المسدود (1 إلى 8)</span><span class="num">الأنبوب #${f.blockedIndex + 1}</span></div>
+          <div class="tube-btn-grid" role="group" aria-label="اختيار رقم الأنبوب المسدود من 1 إلى 8">
+            ${[0, 1, 2, 3, 4, 5, 6, 7].map((idx) => `<button id="btn-tube-${idx + 1}" class="tube-num-btn ${f.blockedIndex === idx ? 'active' : ''}" data-block-idx="${idx}" type="button">${idx + 1}</button>`).join('')}
           </div>
-          <div class="health-meter">
-            <div id="fault-health-bar" class="health-fill" style="width:${twin.health}%;background:${twin.health > 75 ? '#22c55e' : twin.health > 40 ? '#f59e0b' : '#ef4444'}"></div>
-          </div>
-          <div class="summary-grid">
-            <div class="stat-mini"><span class="stat-mini-label">الأداء المرجعي القياسي</span><span id="twin-ideal-val" class="stat-mini-val num">${Math.round(twin.ideal.qUseful)} W</span></div>
-            <div class="stat-mini"><span class="stat-mini-label">الهدر الحراري الحالي</span><span id="twin-loss-val" class="stat-mini-val num" style="color:#fca5a5">-${Math.round(twin.deltaQu)} W</span></div>
-          </div>
-          <div id="fpc-micro-telemetry" class="diode-pill-row">
-            <span class="diode-pill ok">ΔT = +${deltaTFpc.toFixed(1)}°C</span>
-            <span class="diode-pill ok">F_R = ${actFpc.frEff.toFixed(2)}</span>
-            <span class="diode-pill ${boilDanger ? 'fail' : 'ok'}">${boilDanger ? '⚠ خطر ركود/غليان >95°C' : '✓ استقرار حراري آمن'}</span>
-          </div>
-        </div>
-
-        <div class="card-block">
-          <div class="card-block-title">2. اختر العطل (خياراته الفرعية تظهر عند التفعيل فقط)</div>
-          <div class="fault-grid">
-            <button id="btn-fault-pump" class="fault-btn ${f.pumpFail ? 'active' : ''}" data-fault="pumpFail" type="button">
-              <span class="fault-btn-title">1. توقف المضخة / غليان</span>
-              <span class="fault-btn-sub">ركود حراري وبخار >120°C</span>
-            </button>
-            <button id="btn-fault-u" class="fault-btn ${f.uConfig ? 'active' : ''}" data-fault="uConfig" type="button">
-              <span class="fault-btn-title">2. توصيل U بدل Z</span>
-              <span class="fault-btn-sub">عدم توازن التدفق</span>
-            </button>
-            <button id="btn-fault-dust" class="fault-btn ${f.dust ? 'active' : ''}" data-fault="dust" type="button">
-              <span class="fault-btn-title">3. تراكم الغبار</span>
-              <span class="fault-btn-sub">حجب بصري على الزجاج</span>
-            </button>
-            <button id="btn-fault-block" class="fault-btn ${f.blockedTube ? 'active' : ''}" data-fault="blockedTube" type="button">
-              <span class="fault-btn-title">4. انسداد أنبوب نحاسي</span>
-              <span class="fault-btn-sub">خط سخونة موضعي بالأنبوب</span>
-            </button>
-          </div>
-          ${
-            f.dust
-              ? `<div class="fault-sub-panel">
-                  <label class="field-label" for="slider-dust-level">
-                    <span>شدة طبقة الغبار على الزجاج</span>
-                    <span id="val-dust-level" class="num">${Math.round(f.dustLevel * 100)}%</span>
-                  </label>
-                  <input id="slider-dust-level" type="range" min="15" max="85" step="5" value="${Math.round(f.dustLevel * 100)}" />
-                </div>`
-              : ''
-          }
-          ${
-            f.blockedTube
-              ? `<div class="fault-sub-panel">
-                  <div class="field-label">
-                    <span>اختر رقم الأنبوب المسدود (1 إلى 8)</span>
-                    <span class="num">الأنبوب #${f.blockedIndex + 1}</span>
-                  </div>
-                  <div class="tube-btn-grid" role="group" aria-label="اختيار رقم الأنبوب المسدود من 1 إلى 8">
-                    ${[0, 1, 2, 3, 4, 5, 6, 7]
-                      .map(
-                        (idx) => `<button id="btn-tube-${idx + 1}" class="tube-num-btn ${f.blockedIndex === idx ? 'active' : ''}" data-block-idx="${idx}" type="button">${idx + 1}</button>`
-                      )
-                      .join('')}
-                  </div>
-                </div>`
-              : ''
-          }
-          ${anyFault ? `<button id="btn-fault-clear" class="btn sm" type="button">↺ إلغاء جميع الأعطال واستعادة الوضع القياسي</button>` : ''}
-        </div>
-
-        <div id="fault-diagnostics-list" class="card-block"></div>
-      </div>
-    `;
-    return;
-  }
-
-  if (view === 'sizing') {
-    const sz = sizingRes;
-    const sCfg = state.sizing;
-    let demandSliderHtml = '';
-    if (sys === 'pv') {
-      demandSliderHtml = `
-        <div class="field-group">
-          <label class="field-label" for="slider-sz-demand"><span>الاستهلاك الكهربائي اليومي المطلوب</span><span id="val-sz-demand" class="num">${sCfg.pvDemandKwh} kWh/day</span></label>
-          <input id="slider-sz-demand" type="range" min="5" max="200" step="1" value="${sCfg.pvDemandKwh}" />
-        </div>
-        <div class="field-group">
-          <label class="field-label" for="slider-sz-autonomy"><span>أيام التخزين بالبطاريات (0 = ربط شبكي On-Grid)</span><span id="val-sz-autonomy" class="num">${sCfg.autonomyDays.toFixed(1)} يوم</span></label>
-          <input id="slider-sz-autonomy" type="range" min="0" max="3" step="0.5" value="${sCfg.autonomyDays}" />
-        </div>
-        <div class="field-group">
-          <label class="field-label" for="slider-sz-tariff"><span>تعرفة الكهرباء ($/kWh)</span><span id="val-sz-tariff" class="num">$${sCfg.tariffUsd.toFixed(2)}</span></label>
-          <input id="slider-sz-tariff" type="range" min="0.05" max="0.45" step="0.01" value="${sCfg.tariffUsd}" />
-        </div>
-      `;
-    } else if (sys === 'concentrator') {
-      demandSliderHtml = `
-        <div class="field-group">
-          <label class="field-label" for="slider-sz-demand"><span>الحمل الحراري الصناعي المطلوب (6 ساعات/يوم)</span><span id="val-sz-demand" class="num">${sCfg.ptcLoadKw} kW_th</span></label>
-          <input id="slider-sz-demand" type="range" min="10" max="300" step="5" value="${sCfg.ptcLoadKw}" />
-        </div>
-        <div class="field-group">
-          <label class="field-label" for="slider-sz-fuel"><span>سعر الوقود الصناعي المكافئ ($/لتر ديزل)</span><span id="val-sz-fuel" class="num">$${sCfg.fuelPriceUsd.toFixed(2)}</span></label>
-          <input id="slider-sz-fuel" type="range" min="0.40" max="2.20" step="0.05" value="${sCfg.fuelPriceUsd}" />
-        </div>
-      `;
-    } else {
-      demandSliderHtml = `
-        <div class="field-group">
-          <label class="field-label" for="slider-sz-demand"><span>الاستهلاك اليومي للمياه الساخنة (عند 55°C)</span><span id="val-sz-demand" class="num">${sCfg.fpcLiters} L/day</span></label>
-          <input id="slider-sz-demand" type="range" min="100" max="5000" step="50" value="${sCfg.fpcLiters}" />
-        </div>
-        <div class="field-group">
-          <label class="field-label" for="slider-sz-tariff"><span>تعرفة الكهرباء البديلة ($/kWh)</span><span id="val-sz-tariff" class="num">$${sCfg.tariffUsd.toFixed(2)}</span></label>
-          <input id="slider-sz-tariff" type="range" min="0.05" max="0.45" step="0.01" value="${sCfg.tariffUsd}" />
-        </div>
-      `;
-    }
-
-    sheetEl.innerHTML = `
-      <div class="sheet-head">
-        <span class="sheet-title">التحجيم، التكلفة LCOE والتدفق النقدي (25 سنة)</span>
-        <div class="btn-row">
-          <button class="btn sm" data-action="toggle-compact" type="button">${compactLabel}</button>
-          <button class="btn sm" data-action="close-sheet" type="button">إغلاق ×</button>
-        </div>
-      </div>
-      <div class="sheet-body">
-        <div class="card-block">
-          <div class="card-block-title">1. مدخلات المشروع (محسوبة على إحداثيات GPS: ${state.lat.toFixed(1)}°)</div>
-          ${demandSliderHtml}
-        </div>
-
-        <div class="summary-grid" id="sizing-kpi-grid">
-          <div class="stat-mini"><span class="stat-mini-label">${sz.primaryLabel}</span><span id="sz-count" class="stat-mini-val num" style="color:var(--copper-bright)">${sz.primaryCount} وحدة</span></div>
-          <div class="stat-mini"><span class="stat-mini-label">${sz.capacityLabel}</span><span id="sz-cap" class="stat-mini-val num">${sz.capacityText}</span></div>
-          <div class="stat-mini"><span class="stat-mini-label">${sz.storageLabel}</span><span id="sz-store" class="stat-mini-val num">${sz.storageText}</span></div>
-          <div class="stat-mini"><span class="stat-mini-label">المساحة المطلوبة / الإنتاج السنوي</span><span id="sz-area" class="stat-mini-val num">${Math.round(sz.areaM2)} m² | ${sz.annualMwh.toFixed(1)} MWh/yr</span></div>
-          <div class="stat-mini"><span class="stat-mini-label">التكلفة الرأسمالية CAPEX / الاسترداد</span><span id="sz-capex" class="stat-mini-val num">$${Math.round(sz.capexUsd).toLocaleString('en-US')} | ${sz.paybackYears.toFixed(1)} سنة</span></div>
-          <div class="stat-mini"><span class="stat-mini-label">التوفير السنوي / صيانة O&M 1.5%</span><span id="sz-roi" class="stat-mini-val num" style="color:#4ade80">$${Math.round(sz.annualSavingsUsd).toLocaleString('en-US')}/yr | -$${Math.round(sz.annualOmUsd)}</span></div>
-          <div class="stat-mini"><span class="stat-mini-label">التكلفة المستوية LCOE / وفر الشبكة</span><span id="sz-lcoe" class="stat-mini-val num" style="color:#38bdf8">$${sz.lcoeUsdKwh.toFixed(3)}/kWh (${sz.gridParityPct >= 0 ? 'وفر ' : ''}${Math.round(sz.gridParityPct)}%)</span></div>
-          <div class="stat-mini"><span class="stat-mini-label">معدل العائد IRR / القيمة الحالية NPV</span><span id="sz-irr" class="stat-mini-val num" style="color:#4ade80">${sz.irrPct.toFixed(1)}% | $${Math.round(sz.npvUsd).toLocaleString('en-US')}</span></div>
-          <div class="stat-mini"><span class="stat-mini-label">الربح الصافي التراكمي (25 سنة)</span><span id="sz-net25" class="stat-mini-val num" style="color:${sz.netProfit25YrUsd >= 0 ? '#4ade80' : '#fca5a5'}">$${Math.round(sz.netProfit25YrUsd).toLocaleString('en-US')}</span></div>
-          <div class="stat-mini"><span class="stat-mini-label">خفض انبعاثات الكربون (CO₂)</span><span id="sz-co2" class="stat-mini-val num">${sz.co2TonsYr.toFixed(2)} طن/سنة</span></div>
-        </div>
-
-        <div class="card-block">
-          <div class="card-block-title">2. منحنى التدفق النقدي التراكمي لـ 25 سنة ونقطة التعادل (بعد O&M والتدهور 0.5%)</div>
-          <canvas id="chart-cashflow-25yr" class="chart-canvas" style="height:175px"></canvas>
-        </div>
-
-        <div class="card-block">
-          <div class="card-block-title">3. المسافة الآمنة بين الصفوف لمنع التظليل الشتوي (Winter Solstice Row Pitch)</div>
-          <canvas id="chart-row-pitch" class="chart-canvas" style="height:175px"></canvas>
-          <div id="sz-pitch-summary" style="font-size:0.75rem;color:var(--ink-secondary)">
-            المسافة الآمنة بين الصفين <strong class="num" style="color:var(--copper-bright)">${sz.rowPitch.pitchM.toFixed(2)} m</strong>
-            (ممر خالٍ <span class="num">${sz.rowPitch.shadowClearance.toFixed(2)} m</span> | نسبة التغطية GCR <span class="num">${sz.rowPitch.gcrPct.toFixed(0)}%</span> عند ارتفاع شمس الانقلاب الشتوي <span class="num">${sz.rowPitch.alphaWinterDeg.toFixed(1)}°</span>).
-          </div>
-        </div>
-      </div>
-    `;
-    return;
-  }
-
-  if (view === 'audit') {
-    const au = auditRes;
-    const md = maintenanceDecision;
-    const statusColor = au.status === 'ok' ? '#22c55e' : au.status === 'warn' ? '#f59e0b' : '#ef4444';
-    const logs = state.audit.logs || [];
-    sheetEl.innerHTML = `
-      <div class="sheet-head">
-        <span class="sheet-title">التدقيق الميداني وقرار الصيانة الذكية (IEC 61724)</span>
-        <div class="btn-row">
-          <button class="btn sm" data-action="toggle-compact" type="button">${compactLabel}</button>
-          <button class="btn sm" data-action="close-sheet" type="button">إغلاق ×</button>
-        </div>
-      </div>
-      <div class="sheet-body">
-        <div class="card-block">
-          <div class="card-block-title">1. إدخال القياس الفعلي من الموقع للمطابقة مع النموذج الفيزيائي</div>
-          <div class="summary-grid">
-            <div class="field-group">
-              <label class="field-label" for="input-audit-irr"><span>الإشعاع المقاس بالموقع (W/m²)</span></label>
-              <input id="input-audit-irr" class="text-input num" type="number" min="50" max="1500" step="10" value="${Math.round(state.audit.measuredIrr)}" />
-            </div>
-            <div class="field-group">
-              <label class="field-label" for="input-audit-out"><span>القدرة المقاسة فعلياً (W)</span></label>
-              <input id="input-audit-out" class="text-input num" type="number" min="0" max="10000" step="5" value="${Math.round(state.audit.measuredOut)}" />
-            </div>
-          </div>
-          <div class="btn-row">
-            <button id="btn-audit-log" class="btn sm primary" type="button">+ تسجيل القراءة في سجل التدقيق</button>
-            <button id="btn-audit-sample-fault" class="btn sm" type="button">تجربة قراءة منخفضة (-24%)</button>
-            <button id="btn-audit-sample-ok" class="btn sm" type="button">قراءة مطابقة (96%)</button>
-          </div>
-        </div>
-
-        <div class="card-block" style="border-right:3px solid ${statusColor}">
-          <div style="display:flex;justify-content:space-between;align-items:center">
-            <span style="font-weight:700;font-size:0.86rem;color:${statusColor}">${au.verdictTitle}</span>
-            <span id="audit-pr-val" class="num" style="font-weight:700;font-size:1.1rem;color:${statusColor}">PR ${au.prPct.toFixed(1)}%</span>
-          </div>
-          <div style="font-size:0.75rem;color:var(--ink-secondary)">${au.verdictAction}</div>
-          <div class="summary-grid">
-            <div class="stat-mini"><span class="stat-mini-label">الخرج النظري المتوقع</span><span id="audit-exp-val" class="stat-mini-val num">${Math.round(au.expected)} W</span></div>
-            <div class="stat-mini"><span class="stat-mini-label">الانحراف عن النموذج / RMSE</span><span id="audit-dev-val" class="stat-mini-val num">${au.deviationPct >= 0 ? '+' : ''}${au.deviationPct.toFixed(1)}% | ${au.rmse.toFixed(1)} W</span></div>
-          </div>
-        </div>
-
-        ${
-          md
-            ? `<div id="audit-maintenance-card" class="card-block" style="border-right:3px solid ${md.color}">
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-                  <span class="card-block-title" style="color:${md.color}">2. محرك قرار الصيانة الذكية (هل يحتاج صيانة؟)</span>
-                  <span class="maint-badge" style="color:${md.color};border-color:${md.color}">${md.badge}</span>
-                </div>
-                <div style="font-size:0.76rem;color:var(--ink-secondary);line-height:1.55">${md.recommendation}</div>
-                <div class="summary-grid">
-                  <div class="stat-mini"><span class="stat-mini-label">النزيف المالي اليومي / الشهري</span><span class="stat-mini-val num" style="color:${md.dailyLossUsd > 1 ? '#fca5a5' : '#4ade80'}">-$${md.dailyLossUsd.toFixed(2)}/d | -$${md.monthlyLossUsd.toFixed(0)}/m</span></div>
-                  <div class="stat-mini"><span class="stat-mini-label">استرداد تكلفة الغسيل ($35)</span><span class="stat-mini-val num">${md.cleaningPaybackDays >= 365 ? 'غير مبرر حالياً' : `${md.cleaningPaybackDays} يوماً`}</span></div>
-                </div>
-                <ul class="checklist-ul">
-                  ${md.checklist.map((item) => `<li>${item}</li>`).join('')}
-                </ul>
-              </div>`
-            : ''
-        }
-
-        <div class="card-block">
-          <div class="card-block-title">3. تحليل خسارة التوجيه الحالي مقابل المثالي لموقع GPS</div>
-          <div style="font-size:0.76rem;color:var(--ink-secondary)">
-            زاوية التركيب الحالية (<span class="num">${state.tiltDeg.toFixed(1)}° / ${Math.round(state.azimuthDeg)}°</span>) مقابل المثالية (<span class="num">${Math.round(opt.tilt)}° / ${Math.round(opt.azimuth)}°</span>):
-            <strong class="num" style="color:${orientLossPct > 5 ? '#f59e0b' : '#4ade80'}">خسارة توجيه ${orientLossPct.toFixed(1)}%</strong>
-          </div>
-        </div>
-
-        <div class="card-block">
-          <div class="card-block-title">4. تصدير البيانات الهندسية إلى Excel (CSV)</div>
-          <div class="btn-row">
-            <button id="btn-export-24h-csv" class="btn sm primary" type="button">⬇ تصدير جدول 24 ساعة (Excel CSV)</button>
-            <button id="btn-export-audit-csv" class="btn sm" type="button" ${logs.length === 0 ? 'disabled' : ''}>⬇ تصدير سجل التدقيق (${logs.length})</button>
-            ${logs.length > 0 ? `<button id="btn-audit-clear" class="btn sm" type="button">مسح السجل</button>` : ''}
-          </div>
-          ${
-            logs.length > 0
-              ? `<div style="overflow-x:auto;margin-top:6px"><table style="width:100%;border-collapse:collapse;font-size:0.72rem;text-align:right">
-                  <thead><tr style="border-bottom:1px solid var(--border-subtle);color:var(--copper-bright)"><th>الوقت</th><th>النظام</th><th>المقاس</th><th>النظري</th><th>PR%</th></tr></thead>
-                  <tbody>${logs
-                    .slice(-6)
-                    .reverse()
-                    .map(
-                      (r) => `<tr style="border-bottom:1px solid var(--border-hairline)"><td class="num">${r.time}</td><td>${r.system}</td><td class="num">${Math.round(r.measured)} W</td><td class="num">${Math.round(r.expected)} W</td><td class="num" style="color:${r.prPct >= 85 ? '#4ade80' : r.prPct >= 70 ? '#f59e0b' : '#fca5a5'}">${r.prPct.toFixed(1)}%</td></tr>`
-                    )
-                    .join('')}</tbody>
-                </table></div>`
-              : `<div style="font-size:0.73rem;color:var(--ink-muted)">لم تُسجَّل قراءات ميدانية بعد — اضغط «+ تسجيل القراءة» لبناء سجل التدقيق وحساب RMSE.</div>`
-          }
-        </div>
-      </div>
-    `;
+        </div>` : ''}`,
+      anyFault
+    });
     return;
   }
 
@@ -2157,6 +1843,7 @@ export function renderSectionSheet(sheetEl, state, computed) {
     const suit = siteSuitability;
     const cloudPct = Math.round((1 - (state.ptcParams.cloudFactor ?? 1.0)) * 100);
     const windVal = state.params.windSpeed ?? 2.5;
+    const suitSrcTag = state.climateData?.dataTag || state.locationSource || DATA_TAGS.ESTIMATE;
     sheetEl.innerHTML = `
       <div class="sheet-head">
         <span class="sheet-title">2. اختيار النظام الشمسي الأنسب للموقع</span>
@@ -2172,7 +1859,7 @@ export function renderSectionSheet(sheetEl, state, computed) {
             ? `<div id="compare-suitability-card" class="card-block" style="border-color:rgba(217,130,69,0.5);background:rgba(217,130,69,0.06)">
                 <div class="suitability-header">
                   <div>
-                    <div class="card-block-title">تقييم الموارد الشمسية للموقع <span class="source-pill">${state.locationSource || 'افتراض'}</span></div>
+                    <div class="card-block-title">تقييم الموارد الشمسية للموقع <span class="source-pill">${suitSrcTag}</span></div>
                     <div id="suit-grade-text" style="font-size:0.84rem;font-weight:700;color:#4ade80">${suit.suitabilityGrade}</div>
                   </div>
                   <div id="suit-score-pill" class="suitability-score num">${suit.suitabilityScore}%</div>
@@ -2182,7 +1869,7 @@ export function renderSectionSheet(sheetEl, state, computed) {
                   <div class="stat-mini"><span class="stat-mini-label">حصة الإشعاع المباشر (DNI)</span><span id="suit-dni-val" class="stat-mini-val num">${suit.dniSharePct}%</span></div>
                 </div>
                 <div style="font-size:0.78rem;line-height:1.6">
-                  <div><strong>الترشيح الفلكي العام:</strong> <span id="suit-best-name" style="color:var(--copper-bright);font-weight:700">${suit.bestSystemName}</span> <span style="color:var(--ink-muted)">(يليه: <span id="suit-sec-name">${suit.secondarySystemName}</span>)</span></div>
+                  <div><strong>المؤشر المرجعي الفلكي:</strong> <span id="suit-best-name" style="color:var(--copper-bright);font-weight:700">${suit.bestSystemName}</span> <span style="color:var(--ink-muted)">(يليه: <span id="suit-sec-name">${suit.secondarySystemName}</span>)</span></div>
                   <div id="suit-best-reason" style="color:var(--ink-secondary);margin-top:2px">${suit.bestReason}</div>
                   <div id="suit-warnings" style="color:#fbbf24;margin-top:4px;font-size:0.73rem">${suit.warnings.map((w) => `⚠ ${w}`).join('<br/>')}</div>
                 </div>
@@ -2193,20 +1880,16 @@ export function renderSectionSheet(sheetEl, state, computed) {
         <details class="card-block collapse-block">
           <summary class="collapse-summary">📊 تفاصيل مقارنة الطقس والمصفوفة الفيزيائية المرجعية ▾</summary>
           <div style="display:flex;flex-direction:column;gap:10px;margin-top:10px">
-            <div class="field-group">
-              <label class="field-label" for="slider-cmp-cloud">
-                <span>نسبة الغيوم (تؤثر على DNI للمركّز)</span>
-                <span id="val-cmp-cloud" class="num">${cloudPct}%</span>
-              </label>
-              <input id="slider-cmp-cloud" type="range" min="0" max="80" step="5" value="${cloudPct}" />
-            </div>
-            <div class="field-group">
-              <label class="field-label" for="slider-cmp-wind">
-                <span>سرعة الرياح (تبرد PV وتزيد فقد المسطّح)</span>
-                <span id="val-cmp-wind" class="num">${windVal.toFixed(1)} m/s</span>
-              </label>
-              <input id="slider-cmp-wind" type="range" min="0.5" max="14" step="0.5" value="${windVal}" />
-            </div>
+            ${renderSliderField({
+              id: 'slider-cmp-cloud', valId: 'val-cmp-cloud',
+              labelHtml: 'نسبة الغيوم (تؤثر على DNI للمركّز)', valText: `${cloudPct}%`,
+              min: 0, max: 80, step: 5, value: cloudPct
+            })}
+            ${renderSliderField({
+              id: 'slider-cmp-wind', valId: 'val-cmp-wind',
+              labelHtml: 'سرعة الرياح (تبرد PV وتزيد فقد المسطّح)', valText: `${windVal.toFixed(1)} m/s`,
+              min: 0.5, max: 14, step: 0.5, value: windVal
+            })}
             <canvas id="chart-compare-bars" class="chart-canvas" style="height:190px"></canvas>
             <div style="overflow-x:auto">
               <table style="width:100%;border-collapse:collapse;font-size:0.74rem;text-align:right">
@@ -2248,13 +1931,11 @@ export function renderSectionSheet(sheetEl, state, computed) {
           <canvas id="ar-canvas" class="ar-canvas"></canvas>
         </div>
         <div class="card-block">
-          <div class="field-group">
-            <label class="field-label" for="slider-ar-calib">
-              <span>معايرة الانحراف المغناطيسي للشمال</span>
-              <span id="val-ar-calib" class="num">${state.arCalibOffset}°</span>
-            </label>
-            <input id="slider-ar-calib" type="range" min="-45" max="45" step="1" value="${state.arCalibOffset}" />
-          </div>
+          ${renderSliderField({
+            id: 'slider-ar-calib', valId: 'val-ar-calib',
+            labelHtml: 'معايرة الانحراف المغناطيسي للشمال', valText: `${state.arCalibOffset}°`,
+            min: -45, max: 45, step: 1, value: state.arCalibOffset
+          })}
           <div class="btn-row">
             <button id="btn-ar-apply-opt" class="btn sm primary" type="button">تطبيق الزاوية المثالية على المجسّم (${Math.round(opt.tilt)}° / ${Math.round(opt.azimuth)}°)</button>
           </div>
@@ -2265,93 +1946,50 @@ export function renderSectionSheet(sheetEl, state, computed) {
   }
 
   if (view === 'params') {
-    let sysParamsBlock = '';
-    if (sys === 'concentrator') {
-      const p = state.ptcParams;
-      sysParamsBlock = `
-        <div class="card-block">
-          <div class="card-block-title">معاملات المجمّع المركّز (PTC — زيت حراري)</div>
-          <div class="field-group">
-            <label class="field-label" for="slider-ptc-tin"><span>حرارة دخول الزيت (T<sub>in</sub>)</span><span id="val-ptc-tin" class="num">${p.tIn.toFixed(0)}°C</span></label>
-            <input id="slider-ptc-tin" type="range" min="60" max="220" step="5" value="${p.tIn}" />
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="slider-ptc-flow"><span>معدل تدفق الزيت الحراري</span><span id="val-ptc-flow" class="num">${p.flowLpm.toFixed(1)} L/min</span></label>
-            <input id="slider-ptc-flow" type="range" min="0.8" max="6.0" step="0.2" value="${p.flowLpm}" />
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="slider-ptc-cloud"><span>صفاء السماء (عامل DNI)</span><span id="val-ptc-cloud" class="num">${Math.round(p.cloudFactor * 100)}%</span></label>
-            <input id="slider-ptc-cloud" type="range" min="20" max="100" step="5" value="${Math.round(p.cloudFactor * 100)}" />
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="slider-tamb"><span>درجة حرارة الجو (T<sub>a</sub>)</span><span id="val-tamb" class="num">${p.tAmb.toFixed(0)}°C</span></label>
-            <input id="slider-tamb" type="range" min="0" max="50" step="1" value="${p.tAmb}" />
-          </div>
-        </div>
-        <div class="card-block">
-          <div class="card-block-title">معادلات Duffie &amp; Beckman للمجمّع المركّز الحية</div>
-          <div id="live-equations-box" class="eq-box"></div>
-        </div>
-      `;
-    } else if (sys === 'pv') {
-      const p = state.pvParams;
-      sysParamsBlock = `
-        <div class="card-block">
-          <div class="card-block-title">معاملات النظام الكهروضوئي (60 خلية — 400 Wp)</div>
-          <div class="field-group">
-            <label class="field-label" for="slider-tamb"><span>درجة حرارة الجو (T<sub>a</sub>)</span><span id="val-tamb" class="num">${p.tAmb.toFixed(0)}°C</span></label>
-            <input id="slider-tamb" type="range" min="0" max="50" step="1" value="${p.tAmb}" />
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="slider-pv-wind"><span>سرعة الرياح (تبريد السيليكون)</span><span id="val-pv-wind" class="num">${p.windMs.toFixed(1)} m/s</span></label>
-            <input id="slider-pv-wind" type="range" min="0.5" max="14" step="0.5" value="${p.windMs}" />
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="slider-pv-inv"><span>كفاءة إنفرتر MPPT (η<sub>inv</sub>)</span><span id="val-pv-inv" class="num">${(p.invEta * 100).toFixed(1)}%</span></label>
-            <input id="slider-pv-inv" type="range" min="88" max="99" step="0.5" value="${(p.invEta * 100).toFixed(1)}" />
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="slider-ptc-cloud"><span>صفاء السماء</span><span id="val-ptc-cloud" class="num">${Math.round(p.cloudFactor * 100)}%</span></label>
-            <input id="slider-ptc-cloud" type="range" min="20" max="100" step="5" value="${Math.round(p.cloudFactor * 100)}" />
-          </div>
-        </div>
-        <div class="card-block">
-          <div class="card-block-title">معادلات نموذج الدايود الأحادي وتبريد الخلايا الحية</div>
-          <div id="live-equations-box" class="eq-box"></div>
-        </div>
-      `;
-    } else {
-      const p = state.params;
-      sysParamsBlock = `
-        <div class="card-block">
-          <div class="card-block-title">المعاملات الحرارية والهيدروليكية</div>
-          <div class="field-group">
-            <label class="field-label" for="slider-area"><span>مساحة المجمّع (A<sub>c</sub>)</span><span id="val-area" class="num">${p.area.toFixed(1)} m²</span></label>
-            <input id="slider-area" type="range" min="0.8" max="5.0" step="0.1" value="${p.area}" />
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="slider-flow"><span>معدل التدفق (ṁ)</span><span id="val-flow" class="num">${(p.massFlow * 60).toFixed(2)} L/min</span></label>
-            <input id="slider-flow" type="range" min="0.008" max="0.09" step="0.002" value="${p.massFlow}" />
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="slider-tin"><span>حرارة ماء الدخول (T<sub>fi</sub>)</span><span id="val-tin" class="num">${p.tInlet.toFixed(0)}°C</span></label>
-            <input id="slider-tin" type="range" min="10" max="75" step="1" value="${p.tInlet}" />
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="slider-tamb"><span>درجة حرارة الجو (T<sub>a</sub>)</span><span id="val-tamb" class="num">${p.tAmbient.toFixed(0)}°C</span></label>
-            <input id="slider-tamb" type="range" min="0" max="50" step="1" value="${p.tAmbient}" />
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="slider-ul"><span>معامل الفقد المرجعي (U<sub>L0</sub>)</span><span id="val-ul" class="num">${p.ulBase.toFixed(1)} W/m²·K</span></label>
-            <input id="slider-ul" type="range" min="2.2" max="7.5" step="0.1" value="${p.ulBase}" />
-          </div>
-        </div>
-        <div class="card-block">
-          <div class="card-block-title">معادلات Hottel–Whillier–Bliss الحية</div>
-          <div id="live-equations-box" class="eq-box"></div>
-        </div>
-      `;
-    }
+    const paramMeta = {
+      concentrator: {
+        cardTitle: 'معاملات المجمّع المركّز (PTC — زيت حراري)',
+        eqTitle: 'معادلات Duffie &amp; Beckman للمجمّع المركّز الحية',
+        fields: [
+          { id: 'slider-ptc-tin', valId: 'val-ptc-tin', labelHtml: 'حرارة دخول الزيت (T<sub>in</sub>)', valText: `${state.ptcParams.tIn.toFixed(0)}°C`, min: 60, max: 220, step: 5, value: state.ptcParams.tIn },
+          { id: 'slider-ptc-flow', valId: 'val-ptc-flow', labelHtml: 'معدل تدفق الزيت الحراري', valText: `${state.ptcParams.flowLpm.toFixed(1)} L/min`, min: 0.8, max: 6.0, step: 0.2, value: state.ptcParams.flowLpm },
+          { id: 'slider-ptc-cloud', valId: 'val-ptc-cloud', labelHtml: 'صفاء السماء (عامل DNI)', valText: `${Math.round(state.ptcParams.cloudFactor * 100)}%`, min: 20, max: 100, step: 5, value: Math.round(state.ptcParams.cloudFactor * 100) },
+          { id: 'slider-tamb', valId: 'val-tamb', labelHtml: 'درجة حرارة الجو (T<sub>a</sub>)', valText: `${state.ptcParams.tAmb.toFixed(0)}°C`, min: 0, max: 50, step: 1, value: state.ptcParams.tAmb }
+        ]
+      },
+      pv: {
+        cardTitle: 'معاملات النظام الكهروضوئي (PV — مرجع Jinko)',
+        eqTitle: 'معادلات نموذج الدايود الأحادي وتبريد الخلايا الحية',
+        fields: [
+          { id: 'slider-tamb', valId: 'val-tamb', labelHtml: 'درجة حرارة الجو (T<sub>a</sub>)', valText: `${state.pvParams.tAmb.toFixed(0)}°C`, min: 0, max: 50, step: 1, value: state.pvParams.tAmb },
+          { id: 'slider-pv-wind', valId: 'val-pv-wind', labelHtml: 'سرعة الرياح (تبريد السيليكون)', valText: `${state.pvParams.windMs.toFixed(1)} m/s`, min: 0.5, max: 14, step: 0.5, value: state.pvParams.windMs },
+          { id: 'slider-pv-inv', valId: 'val-pv-inv', labelHtml: 'كفاءة إنفرتر MPPT (η<sub>inv</sub>)', valText: `${(state.pvParams.invEta * 100).toFixed(1)}%`, min: 88, max: 99, step: 0.5, value: (state.pvParams.invEta * 100).toFixed(1) },
+          { id: 'slider-ptc-cloud', valId: 'val-ptc-cloud', labelHtml: 'صفاء السماء', valText: `${Math.round(state.pvParams.cloudFactor * 100)}%`, min: 20, max: 100, step: 5, value: Math.round(state.pvParams.cloudFactor * 100) }
+        ]
+      },
+      flatplate: {
+        cardTitle: 'المعاملات الحرارية والهيدروليكية (FPC)',
+        eqTitle: 'معادلات Hottel–Whillier–Bliss الحية',
+        fields: [
+          { id: 'slider-area', valId: 'val-area', labelHtml: 'مساحة المجمّع (A<sub>c</sub>)', valText: `${state.params.area.toFixed(1)} m²`, min: 0.8, max: 5.0, step: 0.1, value: state.params.area },
+          { id: 'slider-flow', valId: 'val-flow', labelHtml: 'معدل التدفق (ṁ)', valText: `${(state.params.massFlow * 60).toFixed(2)} L/min`, min: 0.008, max: 0.09, step: 0.002, value: state.params.massFlow },
+          { id: 'slider-tin', valId: 'val-tin', labelHtml: 'حرارة ماء الدخول (T<sub>fi</sub>)', valText: `${state.params.tInlet.toFixed(0)}°C`, min: 10, max: 75, step: 1, value: state.params.tInlet },
+          { id: 'slider-tamb', valId: 'val-tamb', labelHtml: 'درجة حرارة الجو (T<sub>a</sub>)', valText: `${state.params.tAmbient.toFixed(0)}°C`, min: 0, max: 50, step: 1, value: state.params.tAmbient },
+          { id: 'slider-ul', valId: 'val-ul', labelHtml: 'معامل الفقد المرجعي (U<sub>L0</sub>)', valText: `${state.params.ulBase.toFixed(1)} W/m²·K`, min: 2.2, max: 7.5, step: 0.1, value: state.params.ulBase }
+        ]
+      }
+    };
+    const cfg = paramMeta[sys] || paramMeta.flatplate;
+    const sysParamsBlock = `
+      <div class="card-block">
+        <div class="card-block-title">${cfg.cardTitle}</div>
+        ${cfg.fields.map(renderSliderField).join('')}
+      </div>
+      <div class="card-block">
+        <div class="card-block-title">${cfg.eqTitle}</div>
+        <div id="live-equations-box" class="eq-box"></div>
+      </div>
+    `;
 
     sheetEl.innerHTML = `
       <div class="sheet-head">
@@ -2371,51 +2009,14 @@ export function renderSectionSheet(sheetEl, state, computed) {
             <button class="btn sm" data-geo="0,30,2" type="button">استوائي (0°)</button>
             <button class="btn sm" data-geo="-33,150,10" type="button">جنوب (33°S)</button>
           </div>
-          <div class="field-group">
-            <label class="field-label" for="slider-lat"><span>خط العرض (Latitude)</span><span id="val-lat" class="num">${state.lat.toFixed(2)}°</span></label>
-            <input id="slider-lat" type="range" min="-60" max="60" step="0.5" value="${state.lat}" />
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="slider-lon"><span>خط الطول (Longitude)</span><span id="val-lon" class="num">${state.lon.toFixed(2)}°</span></label>
-            <input id="slider-lon" type="range" min="-180" max="180" step="1" value="${state.lon}" />
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="slider-tilt"><span>زاوية الميل (β)</span><span id="val-tilt" class="num">${state.tiltDeg.toFixed(1)}°</span></label>
-            <input id="slider-tilt" type="range" min="0" max="85" step="0.5" value="${state.tiltDeg}" />
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="slider-azimuth"><span>اتجاه السمت (Azimuth)</span><span id="val-azimuth" class="num">${Math.round(state.azimuthDeg)}°</span></label>
-            <input id="slider-azimuth" type="range" min="0" max="359" step="1" value="${state.azimuthDeg}" />
-          </div>
+          ${renderSliderField({ id: 'slider-lat', valId: 'val-lat', labelHtml: 'خط العرض (Latitude)', valText: `${state.lat.toFixed(2)}°`, min: -60, max: 60, step: 0.5, value: state.lat })}
+          ${renderSliderField({ id: 'slider-lon', valId: 'val-lon', labelHtml: 'خط الطول (Longitude)', valText: `${state.lon.toFixed(2)}°`, min: -180, max: 180, step: 1, value: state.lon })}
+          ${renderSliderField({ id: 'slider-tilt', valId: 'val-tilt', labelHtml: 'زاوية الميل (β)', valText: `${state.tiltDeg.toFixed(1)}°`, min: 0, max: 85, step: 0.5, value: state.tiltDeg })}
+          ${renderSliderField({ id: 'slider-azimuth', valId: 'val-azimuth', labelHtml: 'اتجاه السمت (Azimuth)', valText: `${Math.round(state.azimuthDeg)}°`, min: 0, max: 359, step: 1, value: state.azimuthDeg })}
           <button id="btn-apply-annual-opt" data-guide="btn-header-gps" class="btn sm" type="button">تطبيق الميل السنوي المثالي (${Math.round(annualOptimalTilt(state.lat))}° نحو خط الاستواء)</button>
         </div>
 
         ${sysParamsBlock}
-      </div>
-    `;
-    return;
-  }
-
-  if (view === 'report') {
-    sheetEl.innerHTML = `
-      <div class="sheet-head">
-        <span class="sheet-title">التقرير الهندسي التنفيذي (PDF / Excel CSV)</span>
-        <div class="btn-row">
-          <button id="btn-report-csv" class="btn sm" type="button">⬇ Excel CSV</button>
-          <button id="btn-print-report" class="btn sm primary" type="button">طباعة / حفظ PDF</button>
-          <button class="btn sm" data-action="close-sheet" type="button">إغلاق ×</button>
-        </div>
-      </div>
-      <div class="sheet-body">
-        <div class="card-block no-print">
-          <div class="card-block-title">بيانات ترويسة التقرير الاختيارية (تُخفى عند الطباعة إن تُركت فارغة)</div>
-          <div class="summary-grid">
-            <input id="input-rep-researcher" class="text-input" type="text" placeholder="اسم المهندس / المشغّل (اختياري)" value="${state.reportMeta.researcher}" />
-            <input id="input-rep-title" class="text-input" type="text" placeholder="اسم المشروع / الموقع (اختياري)" value="${state.reportMeta.title}" />
-          </div>
-          <input id="input-rep-notes" class="text-input" type="text" placeholder="ملاحظات هندسية أو تشغيلية إضافية (اختياري)" value="${state.reportMeta.notes}" />
-        </div>
-        <div id="report-preview-mount"></div>
       </div>
     `;
   }

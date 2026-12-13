@@ -78,6 +78,19 @@ export class ShadingStudioMesh {
     this.coolingZone.position.y = 0.008;
     this.arrayPivot.add(this.coolingZone);
 
+    // Translucent Amber Array Setback Keepout Strip along front roof edge when arraySetbackM > 0
+    this.setbackZoneMat = new THREE.MeshBasicMaterial({
+      color: 0xf59e0b,
+      transparent: true,
+      opacity: 0.24,
+      depthWrite: false
+    });
+    this.setbackZone = new THREE.Mesh(new THREE.PlaneGeometry(3.3, 1.0), this.setbackZoneMat);
+    this.setbackZone.rotation.x = -Math.PI / 2;
+    this.setbackZone.position.y = 0.009;
+    this.setbackZone.visible = false;
+    this.arrayPivot.add(this.setbackZone);
+
     // 3 Consecutive Solar Rows (each with tilt pivot + panel + support legs + shaded-strip alert overlay)
     const panelTex = createRowPanelTexture();
     this.rowPanelMat = new THREE.MeshStandardMaterial({
@@ -206,7 +219,7 @@ export class ShadingStudioMesh {
 
   updateFromStudio({ tiltDeg, azimuthDeg, cfg, instantShading, baseSystem = 'pv' }) {
     const s = this.scaleM;
-    const L = getModuleChordLength(cfg.orientationMode) * s;
+    const L = getModuleChordLength(cfg.orientationMode, baseSystem, cfg.modulePresetId) * s;
     const targetRows = clamp(Math.round(cfg.rowCount || 3), 1, 6);
     this._ensureRowPool(6);
     this._ensureObstaclePool(4);
@@ -216,8 +229,9 @@ export class ShadingStudioMesh {
     if (this.roofTrim) {
       this.roofTrim.scale.set(roofAreaScale, 1, roofAreaScale);
     }
-    const pitchScene = clamp(cfg.pitchM, 1.1, 6.2) * s;
+    const pitchScene = clamp(cfg.pitchM, 0.9, 6.2) * s;
     const betaRad = degToRad(clamp(tiltDeg, 2, 72));
+    const setbackShiftScene = clamp((Number(cfg.arraySetbackM) || 0) * s * 0.35, 0, 1.35);
 
     // Align array to compass azimuth (front edge faces +Z in local arrayPivot space!)
     this.arrayPivot.rotation.y = Math.PI - degToRad(azimuthDeg);
@@ -231,7 +245,7 @@ export class ShadingStudioMesh {
       this.rowPanelMat.color.setHex(0xffffff);
     }
 
-    // Center 1..6 rows around Z = 0: r=0 is front-most (+Z), r=targetRows-1 is back (-Z)
+    // Center 1..6 rows around Z = 0, then shift back (-Z) when inward arraySetbackM is applied
     const rowH = L * Math.sin(betaRad);
     const pivotY = 0.16 + rowH * 0.5;
     const shadeFrac = instantShading?.rowGeom || 0;
@@ -244,12 +258,12 @@ export class ShadingStudioMesh {
         continue;
       }
       row.rowGroup.visible = true;
-      const zPos = (centerIdx - r) * pitchScene;
+      const zPos = (centerIdx - r) * pitchScene - setbackShiftScene;
       row.rowGroup.position.set(0, 0, zPos);
       row.tiltGroup.position.set(0, pivotY, 0);
       row.tiltGroup.rotation.x = betaRad;
 
-      // Scale chord length along local Z for Portrait (1.81m) vs Landscape (1.06m)!
+      // Scale chord length along local Z for commercial module / collector dimension
       row.panelMesh.scale.set(1, 1, L);
       row.edgeMesh.scale.set(1, 1, L);
 
@@ -272,9 +286,18 @@ export class ShadingStudioMesh {
       }
     }
 
-    // Update Cool-Blue Passive Cooling / Shade Asset Zone beneath active rows
+    // Update Cool-Blue Passive Cooling / Shade Asset Zone & Amber Setback Strip beneath active rows
     const totalDepth = pitchScene * Math.max(1, targetRows - 1) + L * Math.cos(betaRad);
     this.coolingZone.scale.set(1, Math.max(0.5, totalDepth / 2.8), 1);
+    this.coolingZone.position.z = -setbackShiftScene;
+
+    if (setbackShiftScene > 0.04) {
+      this.setbackZone.visible = true;
+      this.setbackZone.scale.set(1, setbackShiftScene, 1);
+      this.setbackZone.position.z = centerIdx * pitchScene + L * Math.cos(betaRad) * 0.5 - setbackShiftScene * 0.5;
+    } else {
+      this.setbackZone.visible = false;
+    }
     if (cfg.benefitMode === 'agrivoltaics') {
       this.coolingZoneMat.color.setHex(0x22c55e);
       this.coolingZoneMat.opacity = 0.22;

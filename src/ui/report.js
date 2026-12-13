@@ -131,6 +131,8 @@ export function renderLabReport(containerEl, { state, irr, twin, daily, sunEvent
         const layout = rep.roofLayout || null;
         const sizing = rep.sizingRes || null;
         const maint = rep.maintRes || null;
+        const rad = rep.radiationMeta || null;
+        const bench = state.benchmark?.result || null;
         const locSrc = state.locationSource || 'افتراض';
         const timeSrc = state.timeSource || 'افتراض';
         const obsRows = layout?.obstacleReports || [];
@@ -153,8 +155,24 @@ export function renderLabReport(containerEl, { state, irr, twin, daily, sunEvent
           ? (!layout.hasObstacle ? layout.caseA : (state.selectedLayoutOption === 'option2' ? layout.caseB?.option2 : layout.caseB?.option1))
           : null;
 
+        const radHtml = rad ? `
+          <tr>
+            <th>الإشعاع الشمسي السنوي (${escapeHtml(rad.dataTag || 'تقدير')})</th>
+            <td class="mono">GHI: ${rad.annualGhiKwhM2} | DNI: ${rad.annualDniKwhM2} kWh/m²/yr (${rad.pshDay?.toFixed(2)} h/d)</td>
+            <th>مصدر البيانات المناخية</th>
+            <td>${escapeHtml(rad.source || 'تقدير فلكي')} (${escapeHtml(rad.sourceDate || '—')})</td>
+          </tr>` : '';
+
+        const benchRowHtml = bench?.winner ? `
+          <tr>
+            <th>تقييم المنشأة والنظام الأنسب</th>
+            <td>${escapeHtml(bench.facilityLabel)} — ${escapeHtml(bench.energyNeedLabel)}</td>
+            <th>الترشيح المعتمد (تقدير أولي)</th>
+            <td><strong>${escapeHtml(bench.winner.nameAr)}</strong> (${bench.winner.score}/100)</td>
+          </tr>` : '';
+
         const layoutHtml = layout && activeScen ? `
-          <h3>2. بيانات السطح والعوائق المحيطة والتوزيع الهندسي (${layout.caseMode === 'B' ? 'الحالة ب: بوجود عوائق' : 'الحالة أ: بلا عوائق'})</h3>
+          <h3>2. بيانات السطح والعوائق والتوزيع الهندسي (${layout.caseMode === 'B' ? 'الحالة ب: بوجود عوائق' : 'الحالة أ: بلا عوائق'})</h3>
           <table class="report-table">
             <tr>
               <th>الموقع / المصدر</th>
@@ -162,6 +180,8 @@ export function renderLabReport(containerEl, { state, irr, twin, daily, sunEvent
               <th>مصدر التوقيت</th>
               <td>${escapeHtml(timeSrc)} (يوم ${state.dayOfYear})</td>
             </tr>
+            ${radHtml}
+            ${benchRowHtml}
             <tr>
               <th>مساحة السطح الكلية (${escapeHtml(layout.sources?.roof || 'افتراض')})</th>
               <td class="mono">${layout.roofAreaM2.toFixed(0)} m² (${layout.roofLengthM}×${layout.roofWidthM}م)</td>
@@ -169,9 +189,9 @@ export function renderLabReport(containerEl, { state, irr, twin, daily, sunEvent
               <td class="mono">${(state.selectedLayoutOption === 'option2' ? layout.usableAreaNoObsM2 : layout.clearUsableAreaM2).toFixed(1)} m² (بعد حواف الأمان وممر ${layout.walkwayM}م)</td>
             </tr>
             <tr>
-              <th>نموذج اللوح / مسافة الصفوف</th>
-              <td class="mono">${escapeHtml(layout.modSpec?.shortLabel || '400 Wp')} | ${layout.pitchM} م</td>
-              <th>التوزيع الفعلي</th>
+              <th>النموذج التجاري / مسافة الصفوف / الارتداد</th>
+              <td class="mono">${escapeHtml(layout.modSpec?.shortLabel || 'Jinko 440 Wp')} | D=${layout.pitchM} م | ارتداد=${(layout.arraySetbackM || 0).toFixed(1)} م</td>
+              <th>التوزيع الفعلي المعتمد</th>
               <td class="mono">${activeScen.count} وحدة (${activeScen.kwp} kWp) في ${layout.rowCount} صفوف | SAF ${activeScen.safPct}%</td>
             </tr>
           </table>
@@ -180,7 +200,7 @@ export function renderLabReport(containerEl, { state, irr, twin, daily, sunEvent
           <table class="report-table" style="margin-top:6px">
             <tr><th>مقارنة خيارات العائق</th><th>عدد الوحدات</th><th>القدرة (kWp)</th><th>الإنتاج (kWh/yr)</th><th>SAF</th><th>الاسترداد</th></tr>
             <tr>
-              <td>خيار 1: ارتداد آمن ${state.selectedLayoutOption !== 'option2' ? '✓ (المعتمد)' : ''}</td>
+              <td>خيار 1: ارتداد آمن للداخل ${state.selectedLayoutOption !== 'option2' ? '✓ (المعتمد)' : ''}</td>
               <td class="mono">${layout.caseB.option1.count}</td>
               <td class="mono">${layout.caseB.option1.kwp}</td>
               <td class="mono">${layout.caseB.option1.annualKwh.toLocaleString('en-US')}</td>
@@ -198,6 +218,8 @@ export function renderLabReport(containerEl, { state, irr, twin, daily, sunEvent
           </table>` : ''}
         ` : '';
 
+        const tariffSrc = state.sizing?.tariffManual ? 'يدوي' : (bench?.tariffProfileLabel || 'مرجع تعرفة');
+        const tariffVal = Number(sizing?.tariffUsd ?? state.sizing?.tariffUsd ?? 0.011);
         const sizingHtml = sizing ? `
           <h3>3. التحجيم والجدوى الاقتصادية (25 سنة) والصيانة</h3>
           <table class="report-table">
@@ -210,12 +232,12 @@ export function renderLabReport(containerEl, { state, irr, twin, daily, sunEvent
             <tr>
               <th>التكلفة التقديرية CAPEX</th>
               <td class="mono">$${Math.round(sizing.capexUsd).toLocaleString('en-US')}</td>
-              <th>الوفر السنوي / الاسترداد</th>
-              <td class="mono">$${Math.round(sizing.annualSavingsUsd).toLocaleString('en-US')}/yr | ${sizing.paybackYears.toFixed(1)} سنة (التعرفة $${(state.sizing?.tariffUsd || 0.14).toFixed(2)})</td>
+              <th>الوفر السنوي / الاسترداد (${escapeHtml(tariffSrc)})</th>
+              <td class="mono">$${Math.round(sizing.annualSavingsUsd).toLocaleString('en-US')}/yr | ${escapeHtml(sizing.paybackLabel || `${sizing.paybackYears.toFixed(1)} سنة`)} (اقتصادياً: ${sizing.economicPaybackYears} سنة · تعرفة $${tariffVal.toFixed(3)})</td>
             </tr>
             <tr>
-              <th>LCOE / IRR / صافي 25 سنة</th>
-              <td class="mono">$${sizing.lcoeUsdKwh.toFixed(3)}/kWh | IRR ${sizing.irrPct.toFixed(1)}% | $${Math.round(sizing.netProfit25YrUsd).toLocaleString('en-US')}</td>
+              <th>LCOE / IRR / خفض CO₂</th>
+              <td class="mono">$${sizing.lcoeUsdKwh.toFixed(3)}/kWh | IRR ${sizing.irrPct.toFixed(1)}% | ${sizing.co2TonsYr.toFixed(2)} طن/سنة</td>
               <th>تقييم O&amp;M الميداني</th>
               <td>${maint ? `${escapeHtml(maint.badge)} ($${maint.monthlyLossUsd.toFixed(0)}/شهر)` : 'نظام سليم'}</td>
             </tr>
@@ -262,6 +284,14 @@ export function renderLabReport(containerEl, { state, irr, twin, daily, sunEvent
       </div>
 
       ${compareHtml}
+
+      <h3>المصادر العلمية والمعايير المرجعية المعتمدة</h3>
+      <table class="report-table" style="font-size:0.74rem">
+        <tr><th>الإشعاع والمناخ</th><td>NASA POWER Climatology (0.5°×0.625°) — التحقق العالمي ±8% مقابل EU JRC PVGIS v5.3</td></tr>
+        <tr><th>المواصفات التجارية</th><td>Jinko Tiger Neo (440/580 Wp) · Viessmann Vitosol 200-FM (ISO 9806) · Absolicon T160 (DNI ≥ 1,800 kWh/m²/yr)</td></tr>
+        <tr><th>الأسعار والانبعاثات</th><td>IRENA Renewable Power Generation Costs (2024) · GECOL &amp; GlobalPetrolPrices (2025) · IEC 61724</td></tr>
+      </table>
+      <p style="margin-top:6px;font-size:0.74rem;color:#64748b">⚠ تنويه: جميع نتائج التوصية والجدوى تقدير أولي يعتمد على المعطيات والافتراضات المعلنة ولا يغني عن الدراسة الهندسية التفصيلية.</p>
     </div>
   `;
 }

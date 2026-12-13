@@ -216,7 +216,7 @@ export class CollectorEffects {
       const glassTop = 0.12 + explode * 0.66;
       this.arrowMat.emissiveIntensity = 0.16 + irrNorm * 0.95;
       this.arrowMat.opacity = clamp(0.28 + irrNorm * 0.62, 0.25, 0.98);
-      this.liveSpot.intensity = 1.2 + irrNorm * 14.5;
+      this.liveSpot.intensity = 0.8 + irrNorm * 6.5;
 
       for (const a of this.arrows) {
         const cycle = (elapsed * (0.65 + irrNorm * 0.95) + a.phase) % 1;

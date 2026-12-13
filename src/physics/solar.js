@@ -67,10 +67,10 @@ export function equatorAzimuth(latDeg) {
 }
 
 /**
- * Optimal annual collector tilt (deg) & azimuth.
+ * Optimal annual fixed collector tilt (deg), calibrated to PVGIS latitude optimum (max 52°).
  */
 export function annualOptimalTilt(latDeg) {
-  return clamp(Math.abs(latDeg), 10, 65);
+  return clamp(Math.round(0.76 * Math.abs(latDeg) + 3.1), 8, 52);
 }
 
 /**
@@ -279,3 +279,81 @@ export function formatHoursToClock(hours) {
   }
   return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
 }
+
+/**
+ * Single Source of Truth for fixed-tilt inter-row pitch across Shading Studio, Roof Layout, and Sizing.
+ * Evaluates exact Winter Solstice (Dec 21 NH / Jun 21 SH) across 09:00–15:00 true solar time:
+ * D = L * cos(beta) + L * sin(beta) * cos(gamma_s - gamma_c) / tan(alpha_s)
+ * Uncapped (no arbitrary 5.5/5.8/6.2m limit) so high latitudes expose true physical spacing.
+ */
+export function computeWinterWindowPitchCore({
+  lat = 32.85,
+  tiltDeg = 30,
+  azimuthDeg = null,
+  chordM = 1.722,
+  windowStartSolarHr = 9.0,
+  windowEndSolarHr = 15.0
+} = {}) {
+  const safeLat = clamp(Number(lat) || 0, -64, 64);
+  const absLat = Math.abs(safeLat);
+  const betaDeg = clamp(Number(tiltDeg) || 0, 0, 75);
+  const betaRad = betaDeg * DEG2RAD;
+  const colAzDeg = azimuthDeg == null ? equatorAzimuth(safeLat) : normalizeDeg(Number(azimuthDeg));
+  const colAzRad = colAzDeg * DEG2RAD;
+  const L = Math.max(0.4, Number(chordM) || 1.722);
+
+  const foot = L * Math.cos(betaRad);
+  const rowHeight = L * Math.sin(betaRad);
+  const phiRad = safeLat * DEG2RAD;
+  // Exact astronomical solstice declination: -23.44° Dec 21 (NH), +23.44° Jun 21 (SH)
+  const decRad = (safeLat >= 0 ? -23.44 : 23.44) * DEG2RAD;
+  const sinPhi = Math.sin(phiRad);
+  const cosPhi = Math.cos(phiRad);
+  const sinDec = Math.sin(decRad);
+  const cosDec = Math.cos(decRad);
+
+  let maxPitchM = foot;
+  let worstSunAltDeg = 90 - absLat - 23.44;
+  let noonAltDeg = clamp(90 - absLat - 23.44, 2.5, 89);
+
+  for (let sh = windowStartSolarHr; sh <= windowEndSolarHr + 1e-6; sh += 0.25) {
+    const om = (sh - 12) * 15 * DEG2RAD;
+    const sinA = sinPhi * sinDec + cosPhi * cosDec * Math.cos(om);
+    if (sinA <= 0.03) continue; // ~1.7° horizon cutoff for extreme high-lat solstice mornings
+
+    const altRad = Math.asin(clamp(sinA, -1, 1));
+    const E = -cosDec * Math.sin(om);
+    const N = sinDec * cosPhi - cosDec * sinPhi * Math.cos(om);
+    const projF = E * Math.sin(colAzRad) + N * Math.cos(colAzRad);
+    if (projF <= 0.03) continue;
+
+    const tanAp = sinA / projF;
+    const dReq = foot + rowHeight / Math.max(0.05, tanAp);
+    if (dReq > maxPitchM) {
+      maxPitchM = dReq;
+      worstSunAltDeg = altRad * RAD2DEG;
+    }
+  }
+
+  const exactZeroShadePitchM = Number(Math.max(foot + 0.05, maxPitchM).toFixed(3));
+  const noonPitchM = Number((foot + rowHeight / Math.tan(degToRad(noonAltDeg))).toFixed(3));
+  // Balanced GCR option (~0.48-0.65) for extreme high latitudes where 9-15 solstice spacing exceeds practical roofs
+  const economicCapM = Math.max(foot * 2.15, L * 2.15);
+  const economicPitchM = Number(clamp(exactZeroShadePitchM, foot + 0.15, economicCapM).toFixed(3));
+
+  return {
+    alphaWinterDeg: Number(noonAltDeg.toFixed(2)),
+    worstWindowAltDeg: Number(worstSunAltDeg.toFixed(2)),
+    tiltDeg: betaDeg,
+    azimuthDeg: colAzDeg,
+    moduleLengthM: L,
+    projectedFootprint: Number(foot.toFixed(3)),
+    rowHeight: Number(rowHeight.toFixed(3)),
+    shadowClearance: Number(Math.max(0, exactZeroShadePitchM - foot).toFixed(3)),
+    pitchM: exactZeroShadePitchM,
+    noonPitchM,
+    economicPitchM,
+    gcrPct: Number(clamp((L / Math.max(0.1, exactZeroShadePitchM)) * 100, 5, 98).toFixed(1))
+  };
+}
+

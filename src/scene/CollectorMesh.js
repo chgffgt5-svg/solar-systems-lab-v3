@@ -484,7 +484,8 @@ export class CollectorMesh {
       bumpMap: absTex,
       bumpScale: 0.003,
       metalness: 0.48,
-      roughness: 0.34
+      roughness: 0.34,
+      envMapIntensity: 1.05
     });
     injectFlirShader(this.absorberMat, this.sharedUniforms, { mode: 'plate' });
 

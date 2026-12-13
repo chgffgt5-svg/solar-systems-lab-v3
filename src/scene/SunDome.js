@@ -44,10 +44,55 @@ function makeStudioFloorTexture() {
   return new THREE.CanvasTexture(canvas);
 }
 
+/**
+ * Pure lighting solver for SunDome DirectionalLight so lighting stays bright and consistent
+ * across all 3 technologies (FPC / PTC / PV), day/evening irradiance, and Live Lab mode.
+ */
+export function computeSceneSunLightState({
+  sunU = 0,
+  effectiveGT = 0,
+  liveLabActive = false,
+  liveIrradiance = 850
+} = {}) {
+  if (liveLabActive) {
+    const irrNorm = clamp((Number(liveIrradiance) || 850) / 1100, 0.08, 1.5);
+    return {
+      isDay: true,
+      mode: 'livelab',
+      intensity: Number(clamp(1.75 + irrNorm * 1.45, 1.5, 3.3).toFixed(3)),
+      elevBlend: 0.85,
+      position: [1.8, 3.8, 2.2]
+    };
+  }
+
+  const uVal = Number(sunU) || 0;
+  const gtVal = Math.max(0, Number(effectiveGT) || 0);
+  if (uVal > 0.01 || gtVal > 50) {
+    const uEff = Math.max(uVal, clamp(gtVal / 1000, 0.08, 1.0));
+    return {
+      isDay: true,
+      mode: 'solar',
+      intensity: Number(clamp(1.35 + uEff * 2.45, 1.25, 3.8).toFixed(3)),
+      elevBlend: clamp(uEff * 2.1, 0, 1),
+      position: null
+    };
+  }
+
+  return {
+    isDay: false,
+    mode: 'night',
+    intensity: 0.45,
+    elevBlend: 0.2,
+    position: [1.5, 2.4, 2.2]
+  };
+}
+
 export class SunDome {
   constructor(scene) {
+    this.scene = scene;
     this.group = new THREE.Group();
     scene.add(this.group);
+    this._canvasTextures = [];
 
     this._buildCompassRing();
     this._buildSunAndArc();
@@ -57,7 +102,8 @@ export class SunDome {
   _buildCompassRing() {
     // Refined obsidian studio pedestal with soft radial finish
     const floorTex = makeStudioFloorTexture();
-    const floorGeo = new THREE.CylinderGeometry(3.65, 3.8, 0.05, 72);
+    this._canvasTextures.push(floorTex);
+    const floorGeo = new THREE.CylinderGeometry(3.65, 3.8, 0.05, 64);
     const floorMat = new THREE.MeshStandardMaterial({
       map: floorTex,
       roughness: 0.9,
@@ -79,10 +125,12 @@ export class SunDome {
     aoG.addColorStop(1, 'rgba(0,0,0,0)');
     aoCtx.fillStyle = aoG;
     aoCtx.fillRect(0, 0, 128, 128);
+    const aoTex = new THREE.CanvasTexture(aoCanvas);
+    this._canvasTextures.push(aoTex);
     const aoMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(2.35, 2.35),
       new THREE.MeshBasicMaterial({
-        map: new THREE.CanvasTexture(aoCanvas),
+        map: aoTex,
         transparent: true,
         depthWrite: false
       })
@@ -92,7 +140,7 @@ export class SunDome {
     this.group.add(aoMesh);
 
     // Subtle outer azimuth ring
-    const ringGeo = new THREE.RingGeometry(2.62, 2.65, 96);
+    const ringGeo = new THREE.RingGeometry(2.62, 2.65, 80);
     ringGeo.rotateX(-Math.PI / 2);
     const ringMat = new THREE.MeshBasicMaterial({
       color: 0xd98245,
@@ -113,6 +161,7 @@ export class SunDome {
     ];
     for (const c of cardinals) {
       const sp = makeCardinalSprite(c.label, c.color);
+      if (sp.material?.map) this._canvasTextures.push(sp.material.map);
       sp.position.set(...c.pos);
       this.group.add(sp);
     }
@@ -123,11 +172,11 @@ export class SunDome {
     this.group.add(this.arcGroup);
 
     // Layered glowing Sun sphere + soft warm corona
-    const sunGeo = new THREE.SphereGeometry(0.19, 28, 28);
+    const sunGeo = new THREE.SphereGeometry(0.19, 24, 24);
     this.sunMat = new THREE.MeshBasicMaterial({ color: 0xfff3c4 });
     this.sunMesh = new THREE.Mesh(sunGeo, this.sunMat);
 
-    const haloGeo = new THREE.SphereGeometry(0.36, 24, 24);
+    const haloGeo = new THREE.SphereGeometry(0.36, 20, 20);
     this.haloMat = new THREE.MeshBasicMaterial({
       color: 0xf59e0b,
       transparent: true,
@@ -137,7 +186,7 @@ export class SunDome {
     this.sunMesh.add(new THREE.Mesh(haloGeo, this.haloMat));
     this.arcGroup.add(this.sunMesh);
 
-    // Directional Sun Light casting crisp soft shadows (tuned for 60fps on mobile GPUs)
+    // Decouple main DirectionalLight from arcGroup so hiding the sun arc never extinguishes 3D lighting
     this.sunLight = new THREE.DirectionalLight(0xfff4de, 3.0);
     this.sunLight.castShadow = true;
     const shadowRes = typeof window !== 'undefined' && window.innerWidth < 768 ? 512 : 1024;
@@ -152,9 +201,11 @@ export class SunDome {
     this.sunLight.shadow.camera.bottom = -d;
     this.sunLight.shadow.bias = -0.0004;
     this.sunLight.shadow.normalBias = 0.015;
-    this.arcGroup.add(this.sunLight);
+    this.sunLight.target.position.set(0, 0.3, 0);
+    this.group.add(this.sunLight);
+    this.group.add(this.sunLight.target);
 
-    // Clean pure dotted golden sun trajectory arc (no stray chords or vertical ray lines!)
+    // Clean pure dotted golden sun trajectory arc
     this.arcGeo = new THREE.BufferGeometry();
     this.arcMat = new THREE.LineDashedMaterial({
       color: 0xebb072,
@@ -170,39 +221,65 @@ export class SunDome {
     this._noonSunColor = new THREE.Color(0xfff6e5);
   }
 
-  update({ lat, lon, tzOffset, dayOfYear, civilHour, liveLabActive }) {
-    // Strictly hide Sun & Sun Arc in Live Lab mode
-    this.arcGroup.visible = !liveLabActive;
-    if (liveLabActive) return;
-
-    const arcKey = `${lat.toFixed(2)}_${lon.toFixed(2)}_${tzOffset}_${dayOfYear}`;
-    if (arcKey !== this._lastArcKey) {
-      this._lastArcKey = arcKey;
-      const { arcPoints } = computeSunEventsAndArc({ lat, lon, tzOffset, dayOfYear });
-      const pts = arcPoints.map((p) => {
-        const w = enuToWorld(p.E, p.N, Math.max(0, p.U), DOME_RADIUS);
-        return new THREE.Vector3(w.x, w.y + 0.14, w.z);
-      });
-      this.arcGeo.dispose();
-      this.arcGeo = new THREE.BufferGeometry().setFromPoints(pts);
-      this.arcLine.geometry = this.arcGeo;
-      this.arcLine.computeLineDistances();
-    }
-
-    const pos = computeSolarPosition({ lat, lon, tzOffset, dayOfYear, civilHour });
-    const isDay = pos.U > 0.01;
-    this.sunMesh.visible = isDay;
-
-    const w = enuToWorld(pos.E, pos.N, Math.max(0.02, pos.U), DOME_RADIUS);
-    this.sunMesh.position.set(w.x, w.y + 0.14, w.z);
-
-    if (isDay) {
-      this.sunLight.position.set(w.x * 1.4, Math.max(0.6, w.y * 1.4 + 0.35), w.z * 1.4);
-      const elevBlend = clamp(pos.U * 2.1, 0, 1);
-      this.sunLight.color.lerpColors(this._warmSunColor, this._noonSunColor, elevBlend);
-      this.sunLight.intensity = clamp(1.3 + pos.U * 2.5, 0.5, 3.8);
-    } else {
-      this.sunLight.intensity = 0.18;
+  markTexturesNeedsUpdate() {
+    for (const tex of this._canvasTextures) {
+      if (tex) tex.needsUpdate = true;
     }
   }
+
+  update({
+    lat = 32.852,
+    lon = 13.2196,
+    tzOffset = 2,
+    dayOfYear = 172,
+    civilHour = 12.2,
+    liveLabActive = false,
+    effectiveGT = 0,
+    liveIrradiance = 850
+  } = {}) {
+    this.group.visible = true;
+    this.sunLight.visible = true;
+    this.arcGroup.visible = !liveLabActive;
+
+    const pos = computeSolarPosition({ lat, lon, tzOffset, dayOfYear, civilHour });
+    const lightState = computeSceneSunLightState({
+      sunU: pos.U,
+      effectiveGT,
+      liveLabActive,
+      liveIrradiance
+    });
+
+    if (!liveLabActive) {
+      const arcKey = `${lat.toFixed(2)}_${lon.toFixed(2)}_${tzOffset}_${dayOfYear}`;
+      if (arcKey !== this._lastArcKey) {
+        this._lastArcKey = arcKey;
+        const { arcPoints } = computeSunEventsAndArc({ lat, lon, tzOffset, dayOfYear });
+        const pts = arcPoints.map((p) => {
+          const w = enuToWorld(p.E, p.N, Math.max(0, p.U), DOME_RADIUS);
+          return new THREE.Vector3(w.x, w.y + 0.14, w.z);
+        });
+        this.arcGeo.dispose();
+        this.arcGeo = new THREE.BufferGeometry().setFromPoints(pts);
+        this.arcLine.geometry = this.arcGeo;
+        this.arcLine.computeLineDistances();
+      }
+
+      this.sunMesh.visible = pos.U > 0.01;
+      const w = enuToWorld(pos.E, pos.N, Math.max(0.02, pos.U), DOME_RADIUS);
+      this.sunMesh.position.set(w.x, w.y + 0.14, w.z);
+
+      if (lightState.position) {
+        this.sunLight.position.set(...lightState.position);
+      } else {
+        this.sunLight.position.set(w.x * 1.4, Math.max(0.8, w.y * 1.4 + 0.4), w.z * 1.4);
+      }
+    } else if (lightState.position) {
+      this.sunMesh.visible = false;
+      this.sunLight.position.set(...lightState.position);
+    }
+
+    this.sunLight.color.lerpColors(this._warmSunColor, this._noonSunColor, lightState.elevBlend);
+    this.sunLight.intensity = lightState.intensity;
+  }
 }
+

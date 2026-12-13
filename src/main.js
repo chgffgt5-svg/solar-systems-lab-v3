@@ -41,19 +41,36 @@ import {
   evaluateInstantShading,
   evaluateMultiShading,
   getActiveObstacles,
+  getModuleChordLength,
   computeWinterWindowSafePitch,
   computeAnnualHeatmap12x24,
   computePitchOptimizationCurve,
   computeFourSeasonAudit,
   computePositiveShadeBenefit,
   computeObstacleIsolatedLoss,
-  computeFullDayShadowScan
+  computeFullDayShadowScan,
+  optimizeFullYearShading
 } from './physics/shadingStudio.js';
 import {
   computeUnifiedRowPitch,
   computeRoofLayoutScenarios,
   reconcileBenchmarkWithRoofLayout
 } from './physics/roofLayout.js';
+import {
+  fetchMonthlyRadiation,
+  buildClearSkyFallbackClimatology,
+  simulateAnnualPvYield,
+  simulateAnnualFpcYield,
+  simulateAnnualPtcYield
+} from './physics/radiationApi.js';
+import {
+  DATA_TAGS,
+  COMMERCIAL_FPC_COLLECTOR,
+  COMMERCIAL_PTC_COLLECTOR,
+  SYSTEM_DEFAULTS,
+  getCommercialPvModule,
+  getDefaultTariffProfileForLocation
+} from './physics/referenceData.js';
 
 import { CollectorScene } from './scene/CollectorScene.js';
 import { requestDeviceGPS, inferTimezoneFromLon } from './sensors/gps.js';
@@ -102,10 +119,10 @@ import {
 } from './physics/sitePlanner.js';
 import { RoofMapController } from './ui/roofMapModal.js';
 
-// Register Offline PWA Service Worker scoped to Vite BASE_URL
+// Register UI Shell Cache Service Worker (Maps & NASA radiation API require internet)
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   window.addEventListener('load', () => {
-    const base = import.meta.env.BASE_URL || '/solar-systems-lab-v3/';
+    const base = import.meta.env.BASE_URL || './';
     navigator.serviceWorker.register(`${base}sw.js`, { scope: base }).catch(() => {});
   });
 }
@@ -120,8 +137,8 @@ if (!store.state.siteRoof) {
 }
 if (!restoredFromSave) {
   applyRoofSiteSelection(store.state.siteRoof, { showMessage: false, persist: false });
-  store.state.locationSource = 'افتراض';
-  store.state.timeSource = 'افتراض';
+  store.state.locationSource = DATA_TAGS.ASSUMPTION;
+  store.state.timeSource = DATA_TAGS.ASSUMPTION;
   document.getElementById('welcome-overlay')?.classList.add('open');
 }
 const solver = new ThermalSolver2D();
@@ -147,6 +164,7 @@ const roofMapModalEl = document.getElementById('roof-map-modal');
 const toastEl = document.getElementById('toast-banner');
 
 let roofMapController = null;
+let radFetchSeq = 0;
 
 function openRoofMapModal() {
   const s = store.state;
@@ -154,12 +172,49 @@ function openRoofMapModal() {
   s.roofMapOpen = true;
   s.drawerOpen = false;
   s.scenariosOpen = false;
+  s.smartAnalyzerOpen = false;
   roofMapController?.open(s.siteRoof);
 }
 
 function closeRoofMapModal() {
   store.state.roofMapOpen = false;
   roofMapController?.close();
+}
+
+async function refreshRadiationForCurrentLocation({ forceRefresh = false, silent = true } = {}) {
+  const s = store.state;
+  const seq = ++radFetchSeq;
+  const reqLat = s.lat;
+  const reqLon = s.lon;
+  const rad = await fetchMonthlyRadiation(reqLat, reqLon, { forceRefresh });
+  if (seq !== radFetchSeq || Math.abs(store.state.lat - reqLat) > 0.08 || Math.abs(store.state.lon - reqLon) > 0.08) {
+    return;
+  }
+  s.climateData = rad;
+  if (!s.sizing.tariffManual) {
+    const defProf = getDefaultTariffProfileForLocation(s.lat, s.lon);
+    store.applyTariffProfile(defProf.id, { preserveManual: true });
+  }
+  cachedAnalyticsKey = '';
+  cachedAnalytics = null;
+  cachedShadingAnnualKey = '';
+  cachedShadingAnnual = null;
+
+  if (s.benchmark?.result && !s.benchmark.running) {
+    const updatedRes = computeRoofBenchmarkResult();
+    s.benchmark.result = updatedRes;
+    s.benchmark.selectedSystemId = updatedRes.winnerId;
+  }
+
+  syncHeaderAndLanding();
+  if (typeof rebuildActiveSheet === 'function' && s.activeView !== 'monitor') {
+    rebuildActiveSheet();
+  } else if (typeof updateActiveViewDynamics === 'function') {
+    updateActiveViewDynamics(computeSnapshot());
+  }
+  if (rad.isEstimate && !silent) {
+    showToast('⚠ تعذر الوصول لبيانات NASA POWER — تم اعتماد تقدير فلكي محلي');
+  }
 }
 
 function applyRoofSiteSelection(siteSnapshot, { showMessage = true, persist = true } = {}) {
@@ -169,11 +224,22 @@ function applyRoofSiteSelection(siteSnapshot, { showMessage = true, persist = tr
   s.lat = siteSnapshot.lat;
   s.lon = siteSnapshot.lon;
   s.tzOffset = siteSnapshot.tzOffset ?? inferTimezoneFromLon(siteSnapshot.lon);
-  s.locationSource = 'من الخريطة';
+  s.locationSource = DATA_TAGS.MAP;
   s.gpsLabel = siteSnapshot.label || `${s.lat.toFixed(2)}°N, ${s.lon.toFixed(2)}°E`;
 
   s.tiltDeg = annualOptimalTilt(s.lat);
   s.azimuthDeg = siteSnapshot.metrics?.roofAzimuthDeg ?? equatorAzimuth(s.lat);
+
+  if (siteSnapshot.presetFacilityType && persist) {
+    s.facilityType = siteSnapshot.presetFacilityType;
+    if (siteSnapshot.presetEnergyNeed) s.energyNeed = siteSnapshot.presetEnergyNeed;
+    if (siteSnapshot.presetTargetTempC != null) s.targetTempC = siteSnapshot.presetTargetTempC;
+  }
+
+  if (!s.sizing.tariffManual) {
+    const defProf = getDefaultTariffProfileForLocation(s.lat, s.lon);
+    store.applyTariffProfile(defProf.id, { preserveManual: true });
+  }
 
   if (siteSnapshot.climate) {
     const cf = clamp(siteSnapshot.climate.cloudFactor ?? 0.94, 0.25, 1.0);
@@ -194,6 +260,7 @@ function applyRoofSiteSelection(siteSnapshot, { showMessage = true, persist = tr
   s.shading.mode = 'roof';
   s.shading.rowCountManual = null;
   s.shading.scanReport = null;
+  if (!s.pinObstacles) s.shading.arraySetbackM = 0;
   s.shading.pitchM = Number(
     computeUnifiedRowPitch({
       lat: s.lat,
@@ -213,7 +280,7 @@ function applyRoofSiteSelection(siteSnapshot, { showMessage = true, persist = tr
       distM: siteSnapshot.obstacleMetrics.shadingDistM,
       widthM: 8,
       azDeg: siteSnapshot.obstacleMetrics.azimuthDeg,
-      source: siteSnapshot.osmInfo?.source ? 'من الخريطة' : 'يدوي'
+      source: siteSnapshot.osmInfo?.source ? DATA_TAGS.MAP : DATA_TAGS.MANUAL
     };
     if (s.pinObstacles) {
       const preserved = (Array.isArray(s.shading.obstacles) ? s.shading.obstacles : []).filter((o) => o && o.id !== 'map-obs');
@@ -238,9 +305,71 @@ function applyRoofSiteSelection(siteSnapshot, { showMessage = true, persist = tr
   if (typeof scene3D !== 'undefined' && scene3D) {
     scene3D._sceneDirty = true;
   }
+  refreshRadiationForCurrentLocation({ silent: true });
   if (showMessage) {
     showToast(`✓ تم تطبيق السطح (${Math.round(s.shading.roofAreaM2)} m²) ومناخ الموقع على المنظومة`);
   }
+}
+
+function computeRoofBenchmarkResult() {
+  const s = store.state;
+  const roof = s.siteRoof || buildPresetSiteRoof('engineering_tripoli');
+  const snap = computeSnapshot(true);
+  const safPct = snap.shadingData?.heatmap?.safPct ?? 95;
+  const roofSrc = s.locationSource === DATA_TAGS.MAP ? DATA_TAGS.MAP : DATA_TAGS.ASSUMPTION;
+  const rawRes = evaluateRoofThreeSystemBenchmark({
+    lat: s.lat,
+    lon: s.lon,
+    roofAreaM2: roof.metrics?.areaM2 || s.shading.roofAreaM2 || 150,
+    usableAreaM2: roof.metrics?.usableAreaM2 || null,
+    lengthM: roof.metrics?.lengthM || 15,
+    widthM: roof.metrics?.widthM || 10,
+    tiltDeg: s.tiltDeg,
+    roofAzimuthDeg: roof.metrics?.roofAzimuthDeg ?? s.azimuthDeg,
+    roofHeightM: roof.roofHeightM ?? 12,
+    safPct,
+    tAmb: s.params.tAmbient,
+    windSpeed: s.params.windSpeed,
+    cloudFactor: s.ptcParams.cloudFactor ?? 0.94,
+    tariffProfileId: s.sizing.tariffProfileId,
+    tariffUsd: s.sizing.tariffUsd,
+    fuelPriceUsd: s.sizing.fuelPriceUsd,
+    co2GridKgPerKwh: s.sizing.co2GridKgPerKwh,
+    facilityType: s.facilityType,
+    energyNeed: s.energyNeed,
+    targetTempC: s.targetTempC,
+    modulePresetId: s.modulePresetId,
+    orientationMode: s.shading.orientationMode,
+    obstacles: getActiveObstacles(s.shading),
+    selectedLayoutOption: s.selectedLayoutOption,
+    arraySetbackM: s.shading.arraySetbackM || 0,
+    monthlyRadiation: s.climateData,
+    roofSource: roofSrc,
+    label: roof.label
+  });
+
+  return reconcileBenchmarkWithRoofLayout({
+    baseResult: rawRes,
+    roof: {
+      areaM2: roof.metrics?.areaM2 || s.shading.roofAreaM2 || 150,
+      lengthM: roof.metrics?.lengthM,
+      widthM: roof.metrics?.widthM,
+      source: s.locationSource === DATA_TAGS.MAP ? DATA_TAGS.MAP : ''
+    },
+    lat: s.lat,
+    tiltDeg: s.tiltDeg,
+    modulePresetId: s.modulePresetId,
+    orientationMode: s.shading.orientationMode,
+    obstacles: getActiveObstacles(s.shading),
+    selectedLayoutOption: s.selectedLayoutOption,
+    arraySetbackM: s.shading.arraySetbackM || 0,
+    tariffUsd: s.sizing.tariffUsd,
+    unitDailyYields: {
+      flatplate: snap.daily?.totalEnergyKwh || 4.2,
+      concentrator: snap.ptcDaily?.totalKwh || 11.5,
+      pv: snap.pvDaily?.totalKwh || 2.4
+    }
+  });
 }
 
 function startRoofBenchmark(optionalSiteSnapshot = null) {
@@ -251,47 +380,7 @@ function startRoofBenchmark(optionalSiteSnapshot = null) {
   if (!s.siteRoof) s.siteRoof = buildPresetSiteRoof('engineering_tripoli');
   s.shading.scanningDay = false;
 
-  const snap = computeSnapshot(true);
-  const safPct = snap.shadingData?.heatmap?.safPct ?? 95;
-  const roof = s.siteRoof;
-  const rawRes = evaluateRoofThreeSystemBenchmark({
-    lat: s.lat,
-    lon: s.lon,
-    roofAreaM2: roof.metrics?.areaM2 || s.shading.roofAreaM2 || 150,
-    usableAreaM2: roof.metrics?.usableAreaM2 || (s.shading.roofAreaM2 || 150) * 0.78,
-    lengthM: roof.metrics?.lengthM || 15,
-    widthM: roof.metrics?.widthM || 10,
-    roofAzimuthDeg: roof.metrics?.roofAzimuthDeg ?? s.azimuthDeg,
-    roofHeightM: roof.roofHeightM ?? 12,
-    safPct,
-    tAmb: s.params.tAmbient,
-    windSpeed: s.params.windSpeed,
-    cloudFactor: s.ptcParams.cloudFactor ?? 0.94,
-    tariffUsd: s.sizing.tariffUsd,
-    fuelPriceUsd: s.sizing.fuelPriceUsd,
-    label: roof.label
-  });
-  const res = reconcileBenchmarkWithRoofLayout({
-    baseResult: rawRes,
-    roof: {
-      areaM2: roof.metrics?.areaM2 || s.shading.roofAreaM2 || 150,
-      lengthM: roof.metrics?.lengthM,
-      widthM: roof.metrics?.widthM,
-      source: s.locationSource === 'من الخريطة' ? 'من الخريطة' : ''
-    },
-    lat: s.lat,
-    tiltDeg: s.tiltDeg,
-    modulePresetId: s.modulePresetId,
-    orientationMode: s.shading.orientationMode,
-    obstacles: getActiveObstacles(s.shading),
-    selectedLayoutOption: s.selectedLayoutOption,
-    tariffUsd: s.sizing.tariffUsd,
-    unitDailyYields: {
-      flatplate: snap.daily?.totalEnergyKwh || 4.2,
-      concentrator: snap.ptcDaily?.totalEnergyKwh || 11.5,
-      pv: snap.pvDaily?.totalEnergyKwh || 2.4
-    }
-  });
+  const res = computeRoofBenchmarkResult();
 
   if (s.activeView !== 'compare') {
     store.setView('compare');
@@ -361,7 +450,7 @@ benchStageHudEl?.addEventListener('click', (e) => {
 sectionSheetEl.addEventListener('click', (e) => {
   if (e.target.closest('#btn-sh-open-map, #btn-cmp-open-map')) {
     openRoofMapModal();
-  } else if (e.target.closest('#btn-cmp-run-bench, #btn-sh-run-bench')) {
+  } else if (e.target.closest('#btn-cmp-run-bench')) {
     startRoofBenchmark();
   } else if (e.target.closest('#btn-bench-skip')) {
     finishRoofBenchmark();
@@ -748,6 +837,73 @@ let cachedAnalyticsKey = '';
 let cachedAnalytics = null;
 
 // Unified Snapshot Computing All 3 Systems + Sizing & Audit Metrics
+let cachedAnnualUnitKey = '';
+let cachedAnnualUnitVal = 1760;
+
+function getAnnualUnitYieldKwh(s) {
+  const rad = s.climateData || buildClearSkyFallbackClimatology(s.lat, s.lon, {
+    windMs: s.params.windSpeed,
+    tAmbBase: s.params.tAmbient,
+    cloudFactor: s.ptcParams.cloudFactor ?? 0.94
+  });
+  const pvMod = getCommercialPvModule(s.modulePresetId);
+  const key = [
+    s.activeSystem,
+    s.lat.toFixed(2),
+    s.lon.toFixed(2),
+    s.tiltDeg.toFixed(1),
+    Math.round(s.azimuthDeg),
+    pvMod.id,
+    s.targetTempC || 55,
+    rad.annualGhiKwhM2,
+    rad.annualDniKwhM2,
+    rad.source
+  ].join('|');
+
+  if (key !== cachedAnnualUnitKey) {
+    cachedAnnualUnitKey = key;
+    if (s.activeSystem === 'pv') {
+      const y = simulateAnnualPvYield({
+        lat: s.lat,
+        tiltDeg: s.tiltDeg,
+        azimuthDeg: s.azimuthDeg,
+        monthly: rad,
+        kWp: pvMod.wp / 1000,
+        systemLoss: SYSTEM_DEFAULTS.pvSystemLoss,
+        safPct: 100,
+        gammaPmp: pvMod.gammaPmp
+      });
+      cachedAnnualUnitVal = { layoutUnitKwh: y.annualKwh, sizingUnitKwh: y.annualKwh / (1 - SYSTEM_DEFAULTS.pvSystemLoss) };
+    } else if (s.activeSystem === 'concentrator') {
+      const y = simulateAnnualPtcYield({
+        lat: s.lat,
+        monthly: rad,
+        apertureAreaM2: COMMERCIAL_PTC_COLLECTOR.apertureAreaM2,
+        count: 1,
+        collector: COMMERCIAL_PTC_COLLECTOR,
+        tOperatingC: Math.max(100, s.targetTempC || 140),
+        safPct: 100
+      });
+      cachedAnnualUnitVal = { layoutUnitKwh: y.annualKwhTh, sizingUnitKwh: y.annualKwhTh };
+    } else {
+      const y = simulateAnnualFpcYield({
+        lat: s.lat,
+        tiltDeg: s.tiltDeg,
+        azimuthDeg: s.azimuthDeg,
+        monthly: rad,
+        apertureAreaM2: COMMERCIAL_FPC_COLLECTOR.apertureAreaM2,
+        count: 1,
+        collector: COMMERCIAL_FPC_COLLECTOR,
+        tInletC: 20,
+        tTargetC: clamp(s.targetTempC || 55, 40, 95),
+        safPct: 100
+      });
+      cachedAnnualUnitVal = { layoutUnitKwh: y.annualKwhTh, sizingUnitKwh: y.annualKwhTh };
+    }
+  }
+  return { ...cachedAnnualUnitVal, rad };
+}
+
 function computeSnapshot(includeDaily = false) {
   const s = store.state;
   const cloudFactor = s.ptcParams.cloudFactor ?? 1.0;
@@ -803,11 +959,15 @@ function computeSnapshot(includeDaily = false) {
     s.audit.measuredInitialized = true;
   }
 
+  const { layoutUnitKwh, sizingUnitKwh, rad: activeRad } = getAnnualUnitYieldKwh(s);
   const obsList = getActiveObstacles(s.shading);
   const obsKey = obsList.map((o) => `${o.type}:${o.heightM}:${o.distM}:${o.azDeg}`).join(',');
   const activeRoofArea = s.shading.mode === 'quick'
     ? (s.shading.roofAreaM2 || 150)
     : (s.siteRoof?.metrics?.areaM2 || s.shading.roofAreaM2 || 150);
+  const roofLenM = s.shading.mode === 'quick' ? null : (s.siteRoof?.metrics?.lengthM || null);
+  const roofWidM = s.shading.mode === 'quick' ? null : (s.siteRoof?.metrics?.widthM || null);
+  const arraySetbackVal = Number(s.shading.arraySetbackM) || 0;
 
   const roofLayout = computeRoofLayoutScenarios({
     lat: s.lat,
@@ -816,12 +976,14 @@ function computeSnapshot(includeDaily = false) {
     orientationMode: s.shading.orientationMode,
     modulePresetId: s.modulePresetId,
     roofAreaM2: activeRoofArea,
-    roofLengthM: s.shading.mode === 'quick' ? null : (s.siteRoof?.metrics?.lengthM || null),
-    roofWidthM: s.shading.mode === 'quick' ? null : (s.siteRoof?.metrics?.widthM || null),
-    roofSource: s.shading.mode === 'quick' ? 'يدوي' : (s.siteRoof ? 'من الخريطة' : 'افتراض'),
+    roofLengthM: roofLenM,
+    roofWidthM: roofWidM,
+    roofSource: s.shading.mode === 'quick' ? DATA_TAGS.MANUAL : (s.siteRoof ? DATA_TAGS.MAP : DATA_TAGS.ASSUMPTION),
     obstacles: obsList,
     customPitchM: s.shading.pitchM,
     customRowCount: s.shading.rowCountManual,
+    arraySetbackM: arraySetbackVal,
+    unitAnnualKwh: layoutUnitKwh,
     unitDailyKwh: unitKwh,
     tariffUsd: s.sizing.tariffUsd
   });
@@ -837,10 +999,12 @@ function computeSnapshot(includeDaily = false) {
     cloudFactor.toFixed(2),
     s.params.windSpeed.toFixed(1),
     s.params.tAmbient.toFixed(1),
-    unitKwh.toFixed(2),
+    layoutUnitKwh.toFixed(1),
     demandVal,
+    s.sizing.tariffProfileId,
     s.sizing.tariffUsd,
     s.sizing.fuelPriceUsd,
+    s.sizing.co2GridKgPerKwh,
     s.sizing.autonomyDays,
     s.audit.measuredIrr,
     s.audit.measuredOut,
@@ -853,9 +1017,15 @@ function computeSnapshot(includeDaily = false) {
     s.selectedLayoutOption,
     s.shading.mode,
     s.shading.pitchM.toFixed(2),
+    arraySetbackVal.toFixed(2),
     s.shading.rowCountManual || 0,
     Math.round(activeRoofArea),
-    obsKey
+    obsKey,
+    activeRad.annualGhiKwhM2,
+    activeRad.source,
+    s.facilityType,
+    s.energyNeed,
+    s.targetTempC
   ].join('|');
 
   if (analyticsKey !== cachedAnalyticsKey || !cachedAnalytics) {
@@ -863,11 +1033,14 @@ function computeSnapshot(includeDaily = false) {
     const sizingRes = computeSystemSizing({
       activeSystem: s.activeSystem,
       lat: s.lat,
+      lon: s.lon,
       tiltDeg: s.tiltDeg,
       dailyKwhPerUnit: unitKwh,
+      annualUnitKwh: sizingUnitKwh,
       demandValue: demandVal,
       tariffUsd: s.sizing.tariffUsd,
       fuelPriceUsd: s.sizing.fuelPriceUsd,
+      co2GridKgPerKwh: s.sizing.co2GridKgPerKwh,
       autonomyDays: s.sizing.autonomyDays,
       modulePresetId: s.modulePresetId,
       orientationMode: s.shading.orientationMode,
@@ -887,6 +1060,7 @@ function computeSnapshot(includeDaily = false) {
       cloudFactor,
       windSpeed: s.params.windSpeed,
       tAmb: s.params.tAmbient,
+      monthlyRadiation: s.climateData,
       compareMetrics
     });
     const maintenanceDecision = evaluateMaintenanceDecision({
@@ -918,12 +1092,13 @@ function computeSnapshot(includeDaily = false) {
   compareMetrics._v8Report = {
     roofLayout,
     sizingRes,
-    maintRes: maintenanceDecision
+    maintRes: maintenanceDecision,
+    radiationMeta: activeRad
   };
 
   let shadingData = null;
   if (s.activeView === 'shading' || includeDaily) {
-    shadingData = getShadingData(s);
+    shadingData = getShadingData(s, roofLayout, layoutUnitKwh);
   }
 
   return {
@@ -936,17 +1111,33 @@ function computeSnapshot(includeDaily = false) {
 let cachedShadingAnnualKey = '';
 let cachedShadingAnnual = null;
 
-function getShadingData(s) {
-  const sh = s.shading;
+function getShadingData(s, cachedLayout = null, unitAnnualKwh = null) {
+  const sh = { ...s.shading, tariffUsd: s.sizing.tariffUsd };
+  const sysId = s.activeSystem || 'pv';
+  const presetId = s.modulePresetId || 'jinko_440';
+  const activeRoofArea = sh.mode === 'quick'
+    ? (sh.roofAreaM2 || 150)
+    : (s.siteRoof?.metrics?.areaM2 || sh.roofAreaM2 || 150);
+  const roofMetrics = sh.mode === 'quick'
+    ? { areaM2: activeRoofArea }
+    : {
+        areaM2: activeRoofArea,
+        lengthM: s.siteRoof?.metrics?.lengthM || cachedLayout?.roofLengthM,
+        widthM: s.siteRoof?.metrics?.widthM || cachedLayout?.roofWidthM
+      };
+
   const instant = evaluateMultiShading({
     lat: s.lat, lon: s.lon, tzOffset: s.tzOffset, dayOfYear: s.dayOfYear, civilHour: s.civilHour,
-    tiltDeg: s.tiltDeg, azimuthDeg: s.azimuthDeg, cfg: sh
+    tiltDeg: s.tiltDeg, azimuthDeg: s.azimuthDeg, cfg: sh, activeSystem: sysId, modulePresetId: presetId
   });
 
   const obsKey = getActiveObstacles(sh).map((o) => `${o.type}:${o.heightM}:${o.distM}:${o.azDeg}`).join(',');
   const annualKey = [
+    sysId,
     s.lat.toFixed(2), s.lon.toFixed(2), s.tzOffset, s.tiltDeg.toFixed(1), Math.round(s.azimuthDeg),
-    sh.pitchM.toFixed(2), sh.rowCount || 3, s.modulePresetId, sh.orientationMode,
+    sh.pitchM.toFixed(2), Number(sh.arraySetbackM || 0).toFixed(2), sh.rowCount || 3,
+    presetId, sh.orientationMode, sh.tariffUsd, Math.round(activeRoofArea),
+    Math.round((roofMetrics.lengthM || 0) * 10), Math.round((roofMetrics.widthM || 0) * 10),
     sh.obstacleType, sh.obstacleHeightM.toFixed(1), sh.obstacleDistM.toFixed(1), Math.round(sh.obstacleAzDeg),
     obsKey
   ].join('|');
@@ -954,27 +1145,38 @@ function getShadingData(s) {
   if (annualKey !== cachedShadingAnnualKey || !cachedShadingAnnual) {
     cachedShadingAnnualKey = annualKey;
     const heatmap = computeAnnualHeatmap12x24({
-      lat: s.lat, lon: s.lon, tzOffset: s.tzOffset, tiltDeg: s.tiltDeg, azimuthDeg: s.azimuthDeg, cfg: sh
+      lat: s.lat, lon: s.lon, tzOffset: s.tzOffset, tiltDeg: s.tiltDeg, azimuthDeg: s.azimuthDeg,
+      cfg: sh, activeSystem: sysId, modulePresetId: presetId
     });
     const safePitchWinter = computeWinterWindowSafePitch({
-      lat: s.lat, lon: s.lon, tzOffset: s.tzOffset, tiltDeg: s.tiltDeg, azimuthDeg: s.azimuthDeg, orientationMode: sh.orientationMode
+      lat: s.lat, lon: s.lon, tzOffset: s.tzOffset, tiltDeg: s.tiltDeg, azimuthDeg: s.azimuthDeg,
+      orientationMode: sh.orientationMode, activeSystem: sysId, modulePresetId: presetId
     });
     const optCurve = computePitchOptimizationCurve({
-      lat: s.lat, lon: s.lon, tzOffset: s.tzOffset, tiltDeg: s.tiltDeg, azimuthDeg: s.azimuthDeg, cfg: sh
+      lat: s.lat, lon: s.lon, tzOffset: s.tzOffset, tiltDeg: s.tiltDeg, azimuthDeg: s.azimuthDeg,
+      cfg: sh, activeSystem: sysId, modulePresetId: presetId
     });
     const fourSeasons = computeFourSeasonAudit({
-      lat: s.lat, lon: s.lon, tzOffset: s.tzOffset, tiltDeg: s.tiltDeg, azimuthDeg: s.azimuthDeg, cfg: sh
+      lat: s.lat, lon: s.lon, tzOffset: s.tzOffset, tiltDeg: s.tiltDeg, azimuthDeg: s.azimuthDeg,
+      cfg: sh, activeSystem: sysId, modulePresetId: presetId
     });
     const obsLoss = computeObstacleIsolatedLoss({
-      lat: s.lat, lon: s.lon, tzOffset: s.tzOffset, tiltDeg: s.tiltDeg, azimuthDeg: s.azimuthDeg, cfg: sh
+      lat: s.lat, lon: s.lon, tzOffset: s.tzOffset, tiltDeg: s.tiltDeg, azimuthDeg: s.azimuthDeg,
+      cfg: sh, activeSystem: sysId, modulePresetId: presetId
     });
-    cachedShadingAnnual = { heatmap, safePitchWinter, optCurve, fourSeasons, obsLoss };
+    const optimization = optimizeFullYearShading({
+      lat: s.lat, lon: s.lon, tzOffset: s.tzOffset, tiltDeg: s.tiltDeg, azimuthDeg: s.azimuthDeg,
+      activeSystem: sysId, modulePresetId: presetId, cfg: sh, roofMetrics, unitAnnualKwh
+    });
+    cachedShadingAnnual = { heatmap, safePitchWinter, optCurve, fourSeasons, obsLoss, optimization };
   }
 
   const benefit = computePositiveShadeBenefit({
     lat: s.lat,
+    lon: s.lon,
     cfg: sh,
-    safPct: cachedShadingAnnual.heatmap.safPct
+    safPct: cachedShadingAnnual.heatmap.safPct,
+    modulePresetId: presetId
   });
 
   return {
@@ -1062,6 +1264,87 @@ const SYSTEM_META = {
   }
 };
 
+function syncSmartAnalyzerUI() {
+  const s = store.state;
+  const open = Boolean(s.smartAnalyzerOpen);
+  document.getElementById('btn-smart-analyzer')?.classList.toggle('open', open);
+  document.getElementById('smart-analyzer-backdrop')?.classList.toggle('open', open);
+  document.getElementById('smart-analyzer-popover')?.classList.toggle('open', open);
+
+  const stepStatus = {
+    map: Boolean(s.siteRoof && (s.locationSource === DATA_TAGS.MAP || s.benchmark?.result)),
+    compare: Boolean(s.benchmark?.result),
+    shading: s.activeView === 'shading' || s.activeView === 'sizing' || s.activeView === 'report' || Boolean(s.shading.scanReport) || (s.shading.arraySetbackM || 0) > 0,
+    sizing: s.activeView === 'sizing' || s.activeView === 'report',
+    report: s.activeView === 'report'
+  };
+  const activeStep = s.roofMapOpen ? 'map' : s.activeView;
+  const doneCount = Object.values(stepStatus).filter(Boolean).length;
+  const badgeEl = document.getElementById('smart-analyzer-badge');
+  if (badgeEl) badgeEl.textContent = `${doneCount}/5`;
+
+  const subMap = document.getElementById('an-sub-map');
+  if (subMap && s.siteRoof) {
+    subMap.textContent = `${s.siteRoof.label} (${Math.round(s.siteRoof.metrics?.areaM2 || s.shading.roofAreaM2)} m²)`;
+  }
+  const subCmp = document.getElementById('an-sub-compare');
+  if (subCmp) {
+    subCmp.textContent = s.benchmark?.result?.winner
+      ? `الأنسب: ${s.benchmark.result.winner.shortAr} (${s.benchmark.result.winner.score}%)`
+      : 'قارن الأنظمة وفق المنشأة والحاجة';
+  }
+  const subSh = document.getElementById('an-sub-shading');
+  if (subSh) {
+    subSh.textContent = `D=${s.shading.pitchM.toFixed(2)}m · ارتداد ${(s.shading.arraySetbackM || 0).toFixed(1)}m`;
+  }
+  const subSz = document.getElementById('an-sub-sizing');
+  if (subSz) {
+    subSz.textContent = `تعرفة $${s.sizing.tariffUsd.toFixed(3)}/kWh`;
+  }
+
+  document.querySelectorAll('#smart-analyzer-steps [data-analyzer-step]').forEach((btn) => {
+    const st = btn.dataset.analyzerStep;
+    const isActive = activeStep === st;
+    const isDone = stepStatus[st];
+    btn.classList.toggle('active', isActive);
+    btn.classList.toggle('done', !isActive && isDone);
+    const chk = document.getElementById(`an-chk-${st}`);
+    if (chk) chk.textContent = isDone ? '✓' : isActive ? '●' : '—';
+  });
+
+  const cta = document.getElementById('floating-next-cta');
+  if (cta) {
+    const showNext =
+      !s.roofMapOpen &&
+      !s.locTimeOpen &&
+      !s.chartsModalOpen &&
+      !s.drawerOpen &&
+      !s.scenariosOpen &&
+      !s.smartAnalyzerOpen &&
+      !s.panelCompact;
+    let nextView = '';
+    let nextLabel = '';
+    if (showNext && s.activeView === 'compare' && s.benchmark?.result) {
+      nextView = 'shading';
+      nextLabel = 'التالي: التظليل والتوزيع ←';
+    } else if (showNext && s.activeView === 'shading') {
+      nextView = 'sizing';
+      nextLabel = 'التالي: التحجيم والجدوى ←';
+    } else if (showNext && s.activeView === 'sizing') {
+      nextView = 'report';
+      nextLabel = 'التالي: التقرير الهندسي ←';
+    }
+    if (nextView) {
+      cta.style.display = 'inline-flex';
+      cta.dataset.nextView = nextView;
+      cta.textContent = nextLabel;
+    } else {
+      cta.style.display = 'none';
+      cta.dataset.nextView = '';
+    }
+  }
+}
+
 function syncHeaderAndLanding() {
   const s = store.state;
   const isShading = s.activeView === 'shading';
@@ -1078,20 +1361,7 @@ function syncHeaderAndLanding() {
     ? 'استوديو التظليل والتوزيع (Shading Studio 2D/3D)'
     : meta.subtitle;
 
-  // Sync 5-Step Connected Engineering Pipeline Stepper
-  const stepOrder = ['map', 'compare', 'shading', 'sizing', 'report'];
-  const curIdx = s.roofMapOpen ? 0 : stepOrder.indexOf(s.activeView);
-  document.querySelectorAll('#project-stepper [data-step]').forEach((btn) => {
-    const step = btn.dataset.step;
-    const isActive = (step === 'map' && s.roofMapOpen) || (!s.roofMapOpen && s.activeView === step);
-    const isDone =
-      (step === 'map' && Boolean(s.siteRoof)) ||
-      (step === 'compare' && Boolean(s.benchmark?.result)) ||
-      (step === 'shading' && curIdx > 2) ||
-      (step === 'sizing' && curIdx > 3);
-    btn.classList.toggle('active', isActive);
-    btn.classList.toggle('done', !isActive && isDone);
-  });
+  syncSmartAnalyzerUI();
 
   if (s.locTimeOpen) syncLocTimeModal();
 
@@ -1186,7 +1456,7 @@ function updateKpiFormulaPopover(computed) {
 
   if (s.activeView === 'shading' && computed.shadingData) {
     const sd = computed.shadingData;
-    const L = s.shading.orientationMode === 'landscape' ? 1.06 : 1.81;
+    const L = getModuleChordLength(s.shading.orientationMode, s.activeSystem, s.modulePresetId);
     if (key === 'temp') {
       title = 'معادلة معامل الوصول الشمسي السنوي (SAF)';
       eq = 'SAF = [Σ(W_i · (1 - Loss_i)) / Σ(W_i)] × 100%';
@@ -1524,11 +1794,13 @@ function updateActiveViewDynamics(computed) {
     setTxt('sh-pitch-kpi', `${sh.pitchM.toFixed(2)}m`);
     setTxt('sh-gcr-kpi', `${sd.instant.gcrPct.toFixed(0)}%`);
     setTxt('sh-saf-kpi', `${sd.heatmap.safPct.toFixed(1)}%`);
+    setTxt('sh-setback-kpi', `${(sh.arraySetbackM || 0).toFixed(1)}m`);
     setTxt('sh-ben-primary', sd.benefit.primaryMetricVal);
     setTxt('sh-ben-usd', `$${Math.round(sd.benefit.totalBenefitUsdYr).toLocaleString('en-US')}/yr`);
     if (sd.obsLoss?.active) {
+      const deltaM = sd.optimization?.zeroShadeSolution?.arraySetbackM ?? sd.obsLoss.arraySetbackDeltaM ?? 0;
       const sbBtn = document.getElementById('btn-sh-apply-setback');
-      if (sbBtn) sbBtn.textContent = `🛡️ تطبيق الارتداد الآمن (${sd.obsLoss.setbackM.toFixed(1)} م)`;
+      if (sbBtn) sbBtn.textContent = `🛡️ طبّق ارتداد الصفوف للداخل (${deltaM.toFixed(1)} م)`;
     }
     const cBp = document.getElementById('sh-roof-blueprint');
     if (cBp && computed.roofLayout) drawRoofLayoutBlueprint(cBp, computed.roofLayout, s.selectedLayoutOption);
@@ -1546,11 +1818,22 @@ function updateActiveViewDynamics(computed) {
     const cPitch = document.getElementById('chart-row-pitch');
     if (cPitch) drawRowPitchSchematic(cPitch, sizingRes.rowPitch);
     const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    const tInp = document.getElementById('input-sz-tariff');
+    if (tInp && document.activeElement !== tInp) tInp.value = s.sizing.tariffUsd.toFixed(3);
+    const tSl = document.getElementById('slider-sz-tariff');
+    if (tSl && document.activeElement !== tSl) tSl.value = s.sizing.tariffUsd;
+    setTxt('val-sz-tariff', `$${s.sizing.tariffUsd.toFixed(3)}/kWh`);
+    const fInp = document.getElementById('input-sz-fuel');
+    if (fInp && document.activeElement !== fInp) fInp.value = s.sizing.fuelPriceUsd.toFixed(3);
+    const fSl = document.getElementById('slider-sz-fuel');
+    if (fSl && document.activeElement !== fSl) fSl.value = s.sizing.fuelPriceUsd;
+    setTxt('val-sz-fuel', `$${s.sizing.fuelPriceUsd.toFixed(3)}/L`);
     setTxt('sz-count', `${sizingRes.primaryCount} وحدة`);
     setTxt('sz-cap', sizingRes.capacityText);
     setTxt('sz-store', sizingRes.storageText);
     setTxt('sz-area', `${Math.round(sizingRes.areaM2)} m² | ${sizingRes.annualMwh.toFixed(1)} MWh/yr`);
-    setTxt('sz-capex', `$${Math.round(sizingRes.capexUsd).toLocaleString('en-US')} | ${sizingRes.paybackYears.toFixed(1)} سنة`);
+    setTxt('sz-capex', `$${Math.round(sizingRes.capexUsd).toLocaleString('en-US')} | ${sizingRes.paybackLabel || `${sizingRes.paybackYears.toFixed(1)} سنة`}`);
+    setTxt('sz-econ-pb', sizingRes.economicPaybackYears ? `${sizingRes.economicPaybackYears.toFixed(1)} سنة (بدون دعم)` : '—');
     setTxt('sz-roi', `$${Math.round(sizingRes.annualSavingsUsd).toLocaleString('en-US')}/yr | -$${Math.round(sizingRes.annualOmUsd)}`);
     setTxt('sz-lcoe', `$${sizingRes.lcoeUsdKwh.toFixed(3)}/kWh (${sizingRes.gridParityPct >= 0 ? 'وفر ' : ''}${Math.round(sizingRes.gridParityPct)}%)`);
     setTxt('sz-irr', `${sizingRes.irrPct.toFixed(1)}% | $${Math.round(sizingRes.npvUsd).toLocaleString('en-US')}`);
@@ -1937,19 +2220,83 @@ function bindSheetEvents() {
       sh.scanReport = null;
       store.saveToStorage();
       rebuildActiveSheet();
-      showToast('تم ضبط التاريخ على الانقلاب الشتوي الساعة 09:00 صباحاً');
+      showToast(
+        s.lat >= 0
+          ? 'تم ضبط التاريخ على الانقلاب الشتوي (21 ديسمبر) الساعة 09:00 صباحاً'
+          : 'تم ضبط التاريخ على الانقلاب الشتوي الجنوبي (21 يونيو) الساعة 09:00 صباحاً'
+      );
     });
-    sectionSheetEl.querySelector('#btn-sh-optimize')?.addEventListener('click', () => {
-      const sd = getShadingData(s);
-      if (sd.optCurve?.bestPitch) {
-        sh.pitchM = Number(sd.optCurve.bestPitch.pitchM.toFixed(2));
-        sh.scanPausedAlert = null;
-        sh.scanReport = null;
-        store.saveToStorage();
-        rebuildActiveSheet();
-        showToast(`✓ تم تطبيق المسافة المثالية للعائد (${sh.pitchM.toFixed(2)}m — SAF ${sd.optCurve.bestPitch.safPct.toFixed(1)}%)`);
+    const runFullYearOptimizer = () => {
+      const unitKwh = getAnnualUnitYieldKwh(s);
+      const opt = optimizeFullYearShading({
+        lat: s.lat,
+        lon: s.lon,
+        tzOffset: s.tzOffset,
+        tiltDeg: s.tiltDeg,
+        azimuthDeg: s.azimuthDeg,
+        activeSystem: s.activeSystem,
+        modulePresetId: s.modulePresetId,
+        cfg: sh,
+        roofMetrics: s.siteRoof?.metrics || null,
+        unitAnnualKwh: unitKwh
+      });
+      if (!opt.changed) {
+        showToast('✓ التصميم مستقر بالفعل عند أفضل حل ممكن');
+        return;
       }
-    });
+      const sol = opt.zeroShadeSolution;
+      sh.pitchM = sol.pitchM;
+      sh.arraySetbackM = sol.setbackM ?? sol.arraySetbackM ?? sh.arraySetbackM ?? 0;
+      sh.scanPausedAlert = null;
+      sh.scanReport = null;
+      store.saveToStorage();
+      rebuildActiveSheet();
+      if (sol.impossibleReasonAr) {
+        showToast(`⚠ أفضل حل ضمن حدود السطح: D = ${sh.pitchM.toFixed(2)}m | ارتداد ${(sh.arraySetbackM || 0).toFixed(1)}m`);
+      } else {
+        showToast(`✓ تم تحسين التظليل بالكامل: D = ${sh.pitchM.toFixed(2)}m | ارتداد ${(sh.arraySetbackM || 0).toFixed(1)}m`);
+      }
+    };
+    const applyOptimizerVariant = (pickFn, toastPrefix) => {
+      const unitKwh = getAnnualUnitYieldKwh(s);
+      const opt = optimizeFullYearShading({
+        lat: s.lat,
+        lon: s.lon,
+        tzOffset: s.tzOffset,
+        tiltDeg: s.tiltDeg,
+        azimuthDeg: s.azimuthDeg,
+        activeSystem: s.activeSystem,
+        modulePresetId: s.modulePresetId,
+        cfg: sh,
+        roofMetrics: s.siteRoof?.metrics || null,
+        unitAnnualKwh: unitKwh
+      });
+      const sol = pickFn(opt);
+      if (!sol) return;
+      if (Number.isFinite(sol.pitchM)) sh.pitchM = sol.pitchM;
+      if (Number.isFinite(sol.arraySetbackM)) sh.arraySetbackM = sol.arraySetbackM;
+      else if (Number.isFinite(sol.setbackM)) sh.arraySetbackM = sol.setbackM;
+      if (sol.orientationMode) sh.orientationMode = sol.orientationMode;
+      if (Number.isFinite(sol.tiltDeg)) s.tiltDeg = sol.tiltDeg;
+      else if (Number.isFinite(sol.candTilt)) s.tiltDeg = sol.candTilt;
+      sh.scanPausedAlert = null;
+      sh.scanReport = null;
+      store.saveToStorage();
+      rebuildActiveSheet();
+      const msg = typeof toastPrefix === 'function' ? toastPrefix(sol) : toastPrefix;
+      showToast(`${msg} (D = ${sh.pitchM.toFixed(2)}m)`);
+    };
+    sectionSheetEl.querySelector('#btn-sh-optimize-all')?.addEventListener('click', runFullYearOptimizer);
+    sectionSheetEl.querySelector('#btn-sh-optimize')?.addEventListener('click', runFullYearOptimizer);
+    sectionSheetEl.querySelector('#btn-sh-apply-econ')?.addEventListener('click', () =>
+      applyOptimizerVariant((opt) => opt.economicOptimum, '✓ تم تطبيق الخيار الأمثل اقتصادياً لأعلى عائد سنوي')
+    );
+    sectionSheetEl.querySelector('#btn-sh-apply-landscape')?.addEventListener('click', () =>
+      applyOptimizerVariant((opt) => opt.landscapeAlternative, '✓ تم التحويل للوضع العرضي Landscape')
+    );
+    sectionSheetEl.querySelector('#btn-sh-apply-lowtilt')?.addEventListener('click', () =>
+      applyOptimizerVariant((opt) => opt.lowerTiltAlternative, () => `✓ تم خفض زاوية الميل إلى ${Math.round(s.tiltDeg)}°`)
+    );
     sectionSheetEl.querySelector('#btn-sh-scan')?.addEventListener('click', () => {
       if (sh.scanningDay) {
         sh.scanningDay = false;
@@ -1987,12 +2334,14 @@ function bindSheetEvents() {
       sh.scanPausedAlert = null;
       const nextRep = computeFullDayShadowScan({
         lat: s.lat, lon: s.lon, tzOffset: s.tzOffset, dayOfYear: s.dayOfYear,
-        tiltDeg: s.tiltDeg, azimuthDeg: s.azimuthDeg, cfg: sh
+        tiltDeg: s.tiltDeg, azimuthDeg: s.azimuthDeg, cfg: sh,
+        activeSystem: s.activeSystem, modulePresetId: s.modulePresetId,
+        roofMetrics: s.siteRoof?.metrics || null
       });
       const newSafPct = nextRep.beforeAfter.beforeSafPct;
       const newKwhYr = baseKwhYr * (newSafPct / Math.max(1, baseSafPct));
       const gainKwhYr = Math.max(0, newKwhYr - baseKwhYr);
-      const gainUsdYr = gainKwhYr * (sh.tariffUsd || 0.14);
+      const gainUsdYr = gainKwhYr * (s.sizing.tariffUsd ?? sh.tariffUsd ?? 0.011);
       nextRep.appliedFix = {
         label,
         fromSafPct: baseSafPct,
@@ -2009,22 +2358,25 @@ function bindSheetEvents() {
 
     sectionSheetEl.querySelector('#btn-sh-autofix-rows')?.addEventListener('click', () => {
       const rep = sh.scanReport;
-      const targetPitch = rep ? rep.recommendedPitchM : Number(Math.min(5.8, getShadingData(s).safePitchWinter + 0.08).toFixed(2));
+      const targetPitch = rep ? rep.recommendedPitchM : Number(getShadingData(s).safePitchWinter.toFixed(2));
       applyScanFix(`ضبط مسافة الصفوف إلى ${targetPitch.toFixed(2)}m`, () => {
         sh.pitchM = targetPitch;
       });
-      showToast(`✓ تم تصليح مسافة الصفوف إلى D = ${sh.pitchM.toFixed(2)}m بالمعادلات!`);
+      showToast(`✓ تم ضبط مسافة الصفوف إلى D = ${sh.pitchM.toFixed(2)}m بالمعادلات!`);
     });
     sectionSheetEl.querySelector('#btn-sh-autofix-obs')?.addEventListener('click', () => {
       const rep = sh.scanReport;
-      const setback = rep ? rep.recommendedSetbackM : getShadingData(s).obsLoss?.setbackM || sh.obstacleDistM;
-      const targetDist = Math.max(sh.obstacleDistM, setback);
-      applyScanFix(`ارتداد العائق إلى ${targetDist.toFixed(1)}m`, () => {
-        sh.obstacleDistM = targetDist;
-        const list = ensureObsList();
-        list.forEach((o) => { o.distM = Math.max(o.distM, targetDist); });
+      const sdNow = getShadingData(s);
+      const targetSetback = Number((
+        rep?.beforeAfter?.fixedArraySetbackM ??
+        sdNow.obsLoss?.arraySetbackDeltaM ??
+        sh.arraySetbackM ??
+        0
+      ).toFixed(1));
+      applyScanFix(`ارتداد الصفوف للداخل ${targetSetback.toFixed(1)}m`, () => {
+        sh.arraySetbackM = Math.max(sh.arraySetbackM || 0, targetSetback);
       });
-      showToast(`✓ تم تطبيق مسافة الارتداد الآمن للعائق (${sh.obstacleDistM.toFixed(1)}m)`);
+      showToast(`✓ تم تطبيق الارتداد الآمن للصفوف للداخل (${sh.arraySetbackM.toFixed(1)}m) دون تحريك المبنى`);
     });
     sectionSheetEl.querySelector('#btn-sh-switch-land')?.addEventListener('click', () => {
       applyScanFix('التحويل للوضع العرضي Landscape', () => {
@@ -2040,15 +2392,7 @@ function bindSheetEvents() {
       sh.showFourSeasons = !sh.showFourSeasons;
       rebuildActiveSheet();
     });
-    sectionSheetEl.querySelector('#btn-sh-fix-all-seasons')?.addEventListener('click', () => {
-      const sd = getShadingData(s);
-      sh.pitchM = Number(Math.min(5.5, sd.safePitchWinter + 0.12).toFixed(2));
-      sh.scanPausedAlert = null;
-      sh.scanReport = null;
-      store.saveToStorage();
-      rebuildActiveSheet();
-      showToast(`✓ تم التخلص من ظلال الصفوف في الفصول الأربعة (D = ${sh.pitchM.toFixed(2)}m)`);
-    });
+    sectionSheetEl.querySelector('#btn-sh-fix-all-seasons')?.addEventListener('click', runFullYearOptimizer);
 
     // Tab 2: Multi-Obstacles & Safe Setback
     sectionSheetEl.querySelector('#btn-sh-pin-obs')?.addEventListener('click', () => {
@@ -2195,12 +2539,12 @@ function bindSheetEvents() {
     sectionSheetEl.querySelector('#btn-sh-apply-setback')?.addEventListener('click', () => {
       const sd = getShadingData(s);
       if (sd.obsLoss?.active) {
-        sh.obstacleDistM = sd.obsLoss.setbackM;
-        const list = ensureObsList();
-        list.forEach((o) => { o.distM = Math.max(o.distM, sd.obsLoss.setbackM); });
-        syncLegacyFromObsList();
+        const deltaM = sd.optimization?.zeroShadeSolution?.arraySetbackM ?? sd.obsLoss.arraySetbackDeltaM ?? 0;
+        sh.arraySetbackM = Number(Math.max(sh.arraySetbackM || 0, deltaM).toFixed(2));
+        sh.scanReport = null;
+        store.saveToStorage();
         rebuildActiveSheet();
-        showToast(`🛡️ تم ضبط الارتداد الآمن (${sd.obsLoss.setbackM.toFixed(1)} م)`);
+        showToast(`🛡️ تم ضبط ارتداد الصفوف للداخل (${sh.arraySetbackM.toFixed(1)} م) دون تحريك المبنى`);
       }
     });
 
@@ -2430,22 +2774,63 @@ function bindSheetEvents() {
       store.saveToStorage();
       updateActiveViewDynamics(computeSnapshot(true));
     });
+    sectionSheetEl.querySelectorAll('[data-tariff-profile]').forEach((b) =>
+      b.addEventListener('click', () => {
+        store.applyTariffProfile(b.dataset.tariffProfile);
+        store.saveToStorage();
+        rebuildActiveSheet();
+      })
+    );
     sectionSheetEl.querySelector('#slider-sz-tariff')?.addEventListener('input', (e) => {
-      store.setTariffUsd(Number(e.target.value));
-      document.getElementById('val-sz-tariff').textContent = `$${s.sizing.tariffUsd.toFixed(2)}`;
+      store.setTariffUsd(Number(e.target.value), true);
       store.saveToStorage();
       updateActiveViewDynamics(computeSnapshot(true));
     });
+    sectionSheetEl.querySelector('#input-sz-tariff')?.addEventListener('input', (e) => {
+      const raw = Number(e.target.value);
+      if (!Number.isFinite(raw) || raw <= 0) return;
+      store.setTariffUsd(raw, true);
+      store.saveToStorage();
+      updateActiveViewDynamics(computeSnapshot(true));
+    });
+    sectionSheetEl.querySelector('#input-sz-tariff')?.addEventListener('change', () => rebuildActiveSheet());
     sectionSheetEl.querySelector('#slider-sz-fuel')?.addEventListener('input', (e) => {
-      s.sizing.fuelPriceUsd = Number(e.target.value);
-      document.getElementById('val-sz-fuel').textContent = `$${s.sizing.fuelPriceUsd.toFixed(2)}`;
+      store.setFuelPriceUsd(Number(e.target.value), true);
       store.saveToStorage();
       updateActiveViewDynamics(computeSnapshot(true));
     });
+    sectionSheetEl.querySelector('#input-sz-fuel')?.addEventListener('input', (e) => {
+      const raw = Number(e.target.value);
+      if (!Number.isFinite(raw) || raw <= 0) return;
+      store.setFuelPriceUsd(raw, true);
+      store.saveToStorage();
+      updateActiveViewDynamics(computeSnapshot(true));
+    });
+    sectionSheetEl.querySelector('#input-sz-fuel')?.addEventListener('change', () => rebuildActiveSheet());
     sectionSheetEl.querySelector('#btn-sizing-next-report')?.addEventListener('click', () => {
       store.setView('report');
     });
   } else if (s.activeView === 'compare') {
+    sectionSheetEl.querySelector('#select-cmp-facility')?.addEventListener('change', (e) => {
+      s.facilityType = e.target.value;
+      if (s.benchmark?.result) s.benchmark.result = computeRoofBenchmarkResult();
+      store.saveToStorage();
+      rebuildActiveSheet();
+    });
+    sectionSheetEl.querySelector('#select-cmp-need')?.addEventListener('change', (e) => {
+      s.energyNeed = e.target.value;
+      if (s.energyNeed === 'industrial_heat' && s.targetTempC < 120) s.targetTempC = 160;
+      else if (s.energyNeed === 'dhw' && s.targetTempC > 95) s.targetTempC = 60;
+      if (s.benchmark?.result) s.benchmark.result = computeRoofBenchmarkResult();
+      store.saveToStorage();
+      rebuildActiveSheet();
+    });
+    sectionSheetEl.querySelector('#input-cmp-temp')?.addEventListener('change', (e) => {
+      s.targetTempC = clamp(Number(e.target.value) || 55, 35, 350);
+      if (s.benchmark?.result) s.benchmark.result = computeRoofBenchmarkResult();
+      store.saveToStorage();
+      rebuildActiveSheet();
+    });
     sectionSheetEl.querySelector('#slider-cmp-cloud')?.addEventListener('input', (e) => {
       const pct = Number(e.target.value);
       syncCloudAllSystems(clamp(1 - pct / 100, 0.2, 1.0));
@@ -2603,9 +2988,11 @@ function applyLocation(lat, lon, tzOffset, fromGps = false, sourceTag = null) {
   s.locationSource = sourceTag || (fromGps ? 'GPS' : 'يدوي');
   s.gpsLabel = `${fromGps ? 'GPS حي' : 'يدوي'}: ${Math.abs(s.lat).toFixed(2)}°${s.lat >= 0 ? 'N' : 'S'}`;
 
+  store.applyTariffProfile(null, { preserveManual: true });
   if ((s.lat >= 0) !== prevHemi) scene3D.resetCameraToFront(s.azimuthDeg);
   store.notify('location');
   syncLiveLabBadges();
+  refreshRadiationForCurrentLocation({ silent: true });
 }
 
 function doyToIsoDate(doy) {
@@ -2635,6 +3022,12 @@ function syncLocTimeModal() {
   if (srcLocEl) srcLocEl.textContent = s.locationSource || 'افتراض';
   const srcTimeEl = document.getElementById('loctime-time-source');
   if (srcTimeEl) srcTimeEl.textContent = s.timeSource || 'افتراض';
+  const radSrcEl = document.getElementById('loctime-rad-source');
+  if (radSrcEl) {
+    radSrcEl.textContent = s.climateData?.dataTag
+      ? `${s.climateData.dataTag} · ${s.climateData.source}`
+      : 'جاري التحميل / تقدير';
+  }
   const roofBadge = document.getElementById('loctime-roof-badge');
   if (roofBadge) {
     const area = s.siteRoof?.metrics?.areaM2 ? ` (${Math.round(s.siteRoof.metrics.areaM2)} m²)` : '';
@@ -2773,11 +3166,33 @@ document.getElementById('btn-sys-shading')?.addEventListener('click', () => {
   }
 });
 
-// 5-Step Connected Engineering Pipeline Stepper
-document.querySelectorAll('#project-stepper [data-step]').forEach((btn) => {
+// Smart Analyzer Popover + Floating Next CTA (v9)
+document.getElementById('btn-smart-analyzer')?.addEventListener('click', () => {
+  document.getElementById('welcome-overlay')?.classList.remove('open');
+  store.state.smartAnalyzerOpen = !store.state.smartAnalyzerOpen;
+  if (store.state.smartAnalyzerOpen) {
+    store.state.drawerOpen = false;
+    store.state.locTimeOpen = false;
+    store.state.scenariosOpen = false;
+    syncDrawer();
+    syncLocTimeModal();
+  }
+  syncSmartAnalyzerUI();
+});
+
+const closeSmartAnalyzerPopover = () => {
+  store.state.smartAnalyzerOpen = false;
+  syncSmartAnalyzerUI();
+};
+document.getElementById('smart-analyzer-backdrop')?.addEventListener('click', closeSmartAnalyzerPopover);
+document.getElementById('btn-close-smart-analyzer')?.addEventListener('click', closeSmartAnalyzerPopover);
+
+document.querySelectorAll('#smart-analyzer-steps [data-analyzer-step]').forEach((btn) => {
   btn.addEventListener('click', () => {
     document.getElementById('welcome-overlay')?.classList.remove('open');
-    const step = btn.dataset.step;
+    closeSmartAnalyzerPopover();
+    const step = btn.dataset.analyzerStep;
+    if (!step) return;
     if (step === 'map') {
       openRoofMapModal();
       return;
@@ -2785,6 +3200,13 @@ document.querySelectorAll('#project-stepper [data-step]').forEach((btn) => {
     if (store.state.liveLabOpen) toggleLiveLab(false);
     store.setView(step);
   });
+});
+
+document.getElementById('floating-next-cta')?.addEventListener('click', (e) => {
+  const nextView = e.currentTarget?.dataset?.nextView;
+  if (!nextView) return;
+  if (store.state.liveLabOpen) toggleLiveLab(false);
+  store.setView(nextView);
 });
 
 // Welcome Overlay CTAs
@@ -3193,7 +3615,10 @@ function toggleSecretMode() {
     } else if (e.key === 'Escape') {
       if (store.state.roofMapOpen) closeRoofMapModal();
       else if (store.state.locTimeOpen) closeLocTimeModal();
-      else if (store.state.chartsModalOpen) closeChartsModal();
+      else if (store.state.smartAnalyzerOpen) {
+        store.state.smartAnalyzerOpen = false;
+        syncSmartAnalyzerUI();
+      } else if (store.state.chartsModalOpen) closeChartsModal();
       else if (store.state.scenariosOpen) closeScenariosModal();
       else if (store.state.activeKpiFormula) {
         store.state.activeKpiFormula = null;
@@ -3248,8 +3673,9 @@ if (store.state.activeView !== 'monitor') {
   scene3D.setActiveSystem(store.state.activeSystem);
   rebuildActiveSheet();
 }
+refreshRadiationForCurrentLocation({ silent: true });
 
-// Main 60fps Render Loop with 20Hz Thermal Solver Stepping & Shading Full-Day Scan
+// Main 60fps Render Loop with background-tab pause, 20Hz Thermal Solver Stepping & Shading Full-Day Scan
 let lastTime = performance.now();
 let thermalAccum = 0;
 let uiSyncAccum = 0;
@@ -3259,9 +3685,63 @@ let hasRenderedOnce = false;
 let pendingThermalUpload = true;
 let lastSceneStateKey = '';
 let lastFrameOut = { probeScreen: null, probeUV: null, probeHitName: null };
+let rafId = null;
+let isTabPaused = typeof document !== 'undefined' ? document.hidden : false;
+
+function scheduleTick() {
+  if (isTabPaused || rafId !== null) return;
+  rafId = requestAnimationFrame(tick);
+}
+
+function resumeSceneAndLighting() {
+  if (typeof document !== 'undefined' && document.hidden) return;
+  isTabPaused = false;
+  lastTime = performance.now();
+  lastRenderMs = 0;
+  pendingThermalUpload = true;
+  lastSceneStateKey = '';
+  try {
+    const s = store.state;
+    const snap = computeSnapshot(false);
+    scene3D.restoreLightingAndMaterials({
+      lat: s.lat,
+      lon: s.lon,
+      tzOffset: s.tzOffset,
+      dayOfYear: s.dayOfYear,
+      civilHour: s.civilHour,
+      liveLabActive: s.liveLabOpen,
+      effectiveGT: snap.effectiveGT,
+      liveIrradiance: s.liveLab.irradiance
+    });
+  } catch {
+    scene3D.restoreLightingAndMaterials();
+  }
+  scheduleTick();
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      isTabPaused = true;
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+    } else {
+      resumeSceneAndLighting();
+    }
+  });
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('focus', resumeSceneAndLighting);
+  window.addEventListener('pageshow', resumeSceneAndLighting);
+}
 
 function tick(now) {
-  requestAnimationFrame(tick);
+  rafId = null;
+  if (isTabPaused) return;
+  scheduleTick();
+
   const rawDt = Math.max(0.005, (now - lastTime) / 1000);
   const wallDt = Math.min(1.5, rawDt);
   const dt = Math.min(0.06, rawDt);
@@ -3291,7 +3771,10 @@ function tick(now) {
         dayOfYear: s.dayOfYear,
         tiltDeg: s.tiltDeg,
         azimuthDeg: s.azimuthDeg,
-        cfg: s.shading
+        cfg: s.shading,
+        activeSystem: s.activeSystem,
+        modulePresetId: s.modulePresetId,
+        roofMetrics: s.siteRoof?.metrics || null
       });
       s.shading.scanReport = report;
       s.civilHour = report.worstHour !== null ? report.worstHour : 12.0;
@@ -3354,7 +3837,7 @@ function tick(now) {
     s.tiltDeg.toFixed(1), s.azimuthDeg.toFixed(1), s.explode.toFixed(2), s.glassOpacity.toFixed(2),
     s.flirEnabled ? 1 : 0, s.flirSplit.toFixed(2), s.liveLabOpen ? 1 : 0,
     s.params.windSpeed.toFixed(1), s.faults.dust ? 1 : 0, s.faults.uConfig ? 1 : 0,
-    s.shading.pitchM, s.shading.roofAreaM2, s.shading.rowCount || 3, s.shading.orientationMode,
+    s.shading.pitchM, s.shading.arraySetbackM || 0, s.shading.roofAreaM2, s.shading.rowCount || 3, s.shading.orientationMode,
     s.shading.obstacleType, s.shading.obstacleHeightM, s.shading.obstacleDistM, s.shading.obstacleAzDeg,
     s.shading.benefitMode, JSON.stringify(getActiveObstacles(s.shading))
   ].join('|');
@@ -3389,7 +3872,7 @@ function tick(now) {
       ptcSolver, ptcPerf: computed.ptcEval.actual, ptcFaults: s.ptcFaults,
       pvSolver, pvPerf: computed.pvEval.actual, pvFaults: s.pvFaults,
       glassOpacity: s.glassOpacity, explode: s.explode, flirEnabled: s.flirEnabled, flirSplit: s.flirSplit,
-      liveLabActive: s.liveLabOpen, liveIrradiance: s.liveLab.irradiance, thermalDirty: pendingThermalUpload
+      liveLabActive: s.liveLabOpen, liveIrradiance: s.liveLab.irradiance, effectiveGT: computed.effectiveGT, thermalDirty: pendingThermalUpload
     });
     lastRenderMs = performance.now() - tR0;
     renderAccum = 0;
@@ -3447,4 +3930,7 @@ function tick(now) {
   }
 }
 
-requestAnimationFrame(tick);
+scheduleTick();
+if (!isTabPaused) {
+  setTimeout(resumeSceneAndLighting, 60);
+}

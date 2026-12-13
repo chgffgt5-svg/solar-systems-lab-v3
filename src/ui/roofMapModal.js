@@ -693,8 +693,12 @@ export class RoofMapController {
         })
       : null;
 
+    const presetMeta = this.presetId ? ROOF_MAP_PRESETS[this.presetId] : null;
     return {
       presetId: this.presetId,
+      presetFacilityType: presetMeta?.facilityType || null,
+      presetEnergyNeed: presetMeta?.energyNeed || null,
+      presetTargetTempC: presetMeta?.targetTempC ?? null,
       label: this.label,
       lat: roofLat,
       lon: roofLon,
