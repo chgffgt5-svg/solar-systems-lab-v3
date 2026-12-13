@@ -212,6 +212,15 @@ export class RoofMapController {
       this.syncReadouts();
       this.requestDraw();
     });
+    this.modalEl.querySelectorAll('[data-map-obs-floors]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const floors = Number(btn.dataset.mapObsFloors) || 1;
+        this.obstacleHeightM = clamp(floors * 3.5, 3, 45);
+        this.syncControlsUI();
+        this.syncReadouts();
+        this.requestDraw();
+      });
+    });
 
     // Re-fetch live Open-Meteo & Overpass data
     this._el('btn-roof-fetch-intel')?.addEventListener('click', () => this.refreshSiteIntelligence(true));
@@ -225,6 +234,8 @@ export class RoofMapController {
     });
 
     this.bindCanvasEvents();
+    window.addEventListener('online', () => this.syncOfflineBanner());
+    window.addEventListener('offline', () => this.syncOfflineBanner());
     window.addEventListener('resize', () => {
       if (this.modalEl?.classList.contains('open')) {
         this.resizeCanvas();
@@ -441,6 +452,13 @@ export class RoofMapController {
     }, { passive: false });
   }
 
+  syncOfflineBanner() {
+    const banner = this._el('map-offline-banner');
+    if (!banner) return;
+    const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    banner.style.display = isOffline ? 'block' : 'none';
+  }
+
   open(initialSiteRoof = null) {
     this.bindUI();
     if (initialSiteRoof && initialSiteRoof.points?.length >= 3) {
@@ -451,6 +469,7 @@ export class RoofMapController {
 
     this.backdropEl?.classList.add('open');
     this.modalEl?.classList.add('open');
+    this.syncOfflineBanner();
     this.resizeCanvas();
     this.syncControlsUI();
     this.syncReadouts();
@@ -639,7 +658,11 @@ export class RoofMapController {
 
     const parts = [];
     parts.push(climateRes.ok ? 'مناخ حي Open-Meteo' : 'مناخ تقديري محلي');
-    parts.push(heightRes.ok ? `ارتفاع OSM: ${heightRes.roofHeightM}m` : 'ارتفاع قياسي للمبنى');
+    parts.push(
+      heightRes.ok
+        ? `ارتفاع OSM: ${heightRes.roofHeightM}m`
+        : 'بيانات ارتفاع المبنى/العائق غير متوفرة من الخريطة — اضبط الارتفاع يدوياً أو بالأدوار'
+    );
     this.intelStatusText = parts.join(' • ');
 
     this.syncControlsUI();

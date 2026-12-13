@@ -1,4 +1,10 @@
 import { clamp, degToRad, formatHoursToClock } from './solar.js';
+import {
+  EQUIV_SUN_DAYS_YR,
+  DEFAULT_TARIFF_USD,
+  getModuleFootprint,
+  computeUnifiedRowPitch
+} from './roofLayout.js';
 
 /**
  * Exact Winter Solstice Inter-Row Shading Pitch Calculator (used by solar EPC engineers worldwide).
@@ -101,34 +107,73 @@ function computeFinancialLifecycle({
   };
 }
 
+function buildRoofSyncSummary(roofLayout, selectedLayoutOption, demandNeededUnits, pitchM) {
+  if (!roofLayout) return null;
+  const chosenScenario = !roofLayout.hasObstacle
+    ? roofLayout.caseA
+    : selectedLayoutOption === 'option2'
+      ? roofLayout.caseB?.option2
+      : roofLayout.caseB?.option1;
+  const roofMaxUnits = chosenScenario?.count || roofLayout.caseA?.count || 0;
+  return {
+    roofAreaM2: roofLayout.roofAreaM2,
+    usableAreaM2: roofLayout.hasObstacle && selectedLayoutOption !== 'option2'
+      ? roofLayout.clearUsableAreaM2
+      : roofLayout.usableAreaNoObsM2,
+    roofMaxUnits,
+    roofMaxKwp: chosenScenario?.kwp || 0,
+    roofAnnualMwh: Number(((chosenScenario?.annualKwh || 0) / 1000).toFixed(1)),
+    roofSafPct: chosenScenario?.safPct ?? 100,
+    fitsOnRoof: roofMaxUnits >= demandNeededUnits,
+    coverageRatioPct: clamp(Math.round((roofMaxUnits / Math.max(1, demandNeededUnits)) * 100), 1, 250),
+    rowCount: roofLayout.rowCount,
+    pitchM: pitchM ?? roofLayout.pitchM,
+    roofSource: roofLayout.sources?.roof || 'من الخريطة',
+    hasObstacle: roofLayout.hasObstacle
+  };
+}
+
 /**
  * Real-World System Sizing, Land/Roof Footprint, ROI Payback, 25-Year Financial Lifecycle,
- * and CO2 Reduction Calculator driven by live GPS single-unit daily yield for all 3 solar systems.
+ * and CO2 Reduction Calculator driven by live GPS single-unit daily yield & unified roof layout.
  */
 export function computeSystemSizing({
   activeSystem = 'pv',
-  lat = 30,
+  lat = 32.85,
   tiltDeg = 30,
   dailyKwhPerUnit = 2.0,
   demandValue = 25,       // PV: kWh/day | PTC: kW_th industrial load | FPC: Liters/day hot water
-  tariffUsd = 0.14,       // $/kWh electricity tariff
+  tariffUsd = DEFAULT_TARIFF_USD,
   fuelPriceUsd = 0.95,    // $/L diesel equivalent for industrial thermal
   autonomyDays = 1.0,     // PV battery storage days (0 = Grid-Tied)
   omPct = 1.5,
   degradationPct = 0.5,
   projectLifeYears = 25,
-  discountRate = 0.06
+  discountRate = 0.06,
+  modulePresetId = 'std_400',
+  orientationMode = 'portrait',
+  roofLayout = null,
+  selectedLayoutOption = 'option1'
 }) {
   const unitYield = Math.max(0.5, dailyKwhPerUnit);
-  const annualUnitKwh = unitYield * 320; // Realistic 320 equivalent operating sun-days/year
+  const annualUnitKwh = unitYield * EQUIV_SUN_DAYS_YR;
 
   if (activeSystem === 'pv') {
     const dailyLoadKwh = clamp(demandValue, 2, 5000);
     const prSystem = 0.84; // Wiring, mismatch & inverter system PR
+    const modSpec = getModuleFootprint(modulePresetId, orientationMode);
+    const panelWatts = modSpec.watts;
     const panelCount = Math.max(1, Math.ceil(dailyLoadKwh / (unitYield * prSystem)));
-    const arrayKwp = panelCount * 0.4; // 400 Wp per 60-cell module
-    const rowPitch = computeWinterRowPitch({ lat, tiltDeg, moduleLengthM: 1.81 });
-    const panelAreaM2 = panelCount * 1.92;
+    const arrayKwp = panelCount * (panelWatts / 1000);
+    const rowPitch = computeUnifiedRowPitch({
+      lat,
+      tiltDeg,
+      activeSystem: 'pv',
+      orientationMode,
+      modulePresetId
+    });
+    const effectivePitch = roofLayout?.pitchM || rowPitch.pitchM;
+    const panelAreaM2 = panelCount * modSpec.areaM2;
     const roofAreaM2 = panelAreaM2 / (rowPitch.gcrPct / 100);
     const inverterKw = Math.max(1.0, Math.ceil(arrayKwp * 0.9 * 2) / 2);
     const batteryKwh = autonomyDays > 0 ? Math.round((dailyLoadKwh * autonomyDays) / 0.85) : 0;
@@ -147,7 +192,7 @@ export function computeSystemSizing({
     return {
       activeSystem: 'pv',
       primaryCount: panelCount,
-      primaryLabel: 'عدد الألواح (400 Wp)',
+      primaryLabel: `عدد الألواح (${panelWatts} Wp)`,
       capacityLabel: 'القدرة الكلية / الإنفرتر',
       capacityText: `${arrayKwp.toFixed(1)} kWp | ${inverterKw.toFixed(1)} kW`,
       storageLabel: batteryKwh > 0 ? 'سعة البطارية المقترحة (LiFePO4)' : 'نظام الربط الكهربائي',
@@ -158,23 +203,29 @@ export function computeSystemSizing({
       annualSavingsUsd,
       paybackYears,
       co2TonsYr,
-      rowPitch,
+      rowPitch: { ...rowPitch, pitchM: effectivePitch },
+      modSpec,
+      roofSync: buildRoofSyncSummary(roofLayout, selectedLayoutOption, panelCount, effectivePitch),
       ...fin
     };
   }
 
   if (activeSystem === 'concentrator') {
-    // demandValue = Industrial process thermal load in kW_th (6 solar operating hours/day)
     const loadKwTh = clamp(demandValue, 5, 2000);
     const dailyThermalKwh = loadKwTh * 6.0;
     const troughUnits = Math.max(1, Math.ceil(dailyThermalKwh / unitYield));
     const apertureAreaM2 = troughUnits * 7.68;
-    const rowPitch = computeWinterRowPitch({ lat, tiltDeg: Math.min(45, Math.abs(lat)), moduleLengthM: 2.4 });
-    const landAreaM2 = apertureAreaM2 * 2.6; // Standard PTC field ground-to-aperture ratio
+    const rowPitch = computeUnifiedRowPitch({
+      lat,
+      tiltDeg: Math.min(45, Math.abs(lat)),
+      activeSystem: 'concentrator',
+      apertureWidthM: 2.2
+    });
+    const effectivePitch = roofLayout?.pitchM || rowPitch.pitchM;
+    const landAreaM2 = apertureAreaM2 * 2.6;
     const annualKwhTh = troughUnits * annualUnitKwh;
     const annualMwh = annualKwhTh / 1000;
 
-    // 1 L diesel at 82% industrial boiler efficiency ≈ 8.2 kWh_th
     const fuelLitersSavedYr = annualKwhTh / 8.2;
     const capexUsd = apertureAreaM2 * 310;
     const annualSavingsUsd = fuelLitersSavedYr * fuelPriceUsd;
@@ -199,7 +250,8 @@ export function computeSystemSizing({
       annualSavingsUsd,
       paybackYears,
       co2TonsYr,
-      rowPitch,
+      rowPitch: { ...rowPitch, pitchM: effectivePitch },
+      roofSync: buildRoofSyncSummary(roofLayout, selectedLayoutOption, troughUnits, effectivePitch),
       ...fin
     };
   }
@@ -210,7 +262,13 @@ export function computeSystemSizing({
   const collectorCount = Math.max(1, Math.ceil((dailyThermalKwh * 0.78) / unitYield));
   const tankLiters = Math.round(dailyLiters * 1.15);
   const solarFractionPct = clamp(((collectorCount * unitYield) / Math.max(0.1, dailyThermalKwh)) * 100, 15, 96);
-  const rowPitch = computeWinterRowPitch({ lat, tiltDeg, moduleLengthM: 2.0 });
+  const rowPitch = computeUnifiedRowPitch({
+    lat,
+    tiltDeg,
+    activeSystem: 'flatplate',
+    orientationMode
+  });
+  const effectivePitch = roofLayout?.pitchM || rowPitch.pitchM;
   const roofAreaM2 = (collectorCount * 2.0) / (rowPitch.gcrPct / 100);
   const annualKwhTh = collectorCount * annualUnitKwh;
   const annualMwh = annualKwhTh / 1000;
@@ -237,7 +295,8 @@ export function computeSystemSizing({
     annualSavingsUsd,
     paybackYears,
     co2TonsYr,
-    rowPitch,
+    rowPitch: { ...rowPitch, pitchM: effectivePitch },
+    roofSync: buildRoofSyncSummary(roofLayout, selectedLayoutOption, collectorCount, effectivePitch),
     ...fin
   };
 }
@@ -354,12 +413,14 @@ export function evaluateMaintenanceDecision({
   expectedW = 350,
   measuredW = 330,
   systemUnits = 10,
-  tariffUsd = 0.14,
-  cleaningCostUsd = 35
+  tariffUsd = DEFAULT_TARIFF_USD,
+  cleaningCostUsd = 35,
+  pshDay = 5.2
 }) {
+  const safePsh = clamp(Number(pshDay) || 5.2, 1.5, 9.5);
   const lossWPerUnit = Math.max(0, (expectedW || 0) - (measuredW || 0));
-  const dailyLostKwh = (lossWPerUnit * Math.max(1, systemUnits) * 5.2) / 1000;
-  const dailyLossUsd = dailyLostKwh * (tariffUsd || 0.14);
+  const dailyLostKwh = (lossWPerUnit * Math.max(1, systemUnits) * safePsh) / 1000;
+  const dailyLossUsd = dailyLostKwh * (tariffUsd || DEFAULT_TARIFF_USD);
   const monthlyLossUsd = dailyLossUsd * 30;
   const cleaningPaybackDays = dailyLossUsd > 0.05 ? Math.round(cleaningCostUsd / dailyLossUsd) : 999;
 

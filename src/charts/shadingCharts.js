@@ -1,5 +1,5 @@
 import { clamp, computeSolarPosition } from '../physics/solar.js';
-import { computeObstacleHorizonProfile } from '../physics/shadingStudio.js';
+import { computeMultiObstacleHorizonProfile } from '../physics/shadingStudio.js';
 
 function prepCanvas(canvas, minH = 185) {
   const rect = canvas.getBoundingClientRect();
@@ -162,7 +162,7 @@ export function drawHorizonObstructionChart(canvas, { lat, lon, tzOffset, cfg })
   }
 
   // Project 3D Obstacle Skyline Silhouette directly on top of the sun paths!
-  const horizon = computeObstacleHorizonProfile(cfg);
+  const horizon = computeMultiObstacleHorizonProfile(cfg);
   ctx.beginPath();
   ctx.moveTo(xOfAz(0), yOfAlt(0));
   for (let i = 0; i <= 72; i++) {
@@ -425,4 +425,193 @@ export function drawShadingIvPreview(canvas, instant, orientationMode = 'portrai
   ctx.fillStyle = '#7dd3fc';
   ctx.fillText('-- مرجع نظيف', w - 76, 14);
 }
+
+/**
+ * 4) Top-Down 2D Engineering Roof Blueprint (Case A vs Case B Option 1/Option 2).
+ * Renders true roof dimensions, perimeter safety margin, walkway, directional keepout zone
+ * on the exact shaded side of obstacles, and actual module/collector array layout.
+ */
+export function drawRoofLayoutBlueprint(canvas, layoutData, selectedOption = 'option1') {
+  if (!canvas || !layoutData?.blueprint) return;
+  const { ctx, w, h } = prepCanvas(canvas, 224);
+  ctx.clearRect(0, 0, w, h);
+
+  // Blueprint deep dark slate backdrop
+  ctx.fillStyle = '#09111f';
+  ctx.fillRect(0, 0, w, h);
+
+  const bp = layoutData.blueprint;
+  const pad = { top: 28, right: 26, bottom: 26, left: 26 };
+  const availW = Math.max(80, w - pad.left - pad.right);
+  const availH = Math.max(80, h - pad.top - pad.bottom);
+
+  const scale = Math.min(availW / Math.max(3, bp.roofLengthM), availH / Math.max(3, bp.roofWidthM));
+  const drawW = bp.roofLengthM * scale;
+  const drawH = bp.roofWidthM * scale;
+  const ox = pad.left + (availW - drawW) * 0.5;
+  const oy = pad.top + (availH - drawH) * 0.5;
+
+  // Map roof coords (x: 0..L west->east, y: 0..W south->north) -> canvas (south at bottom, north at top)
+  const cx = (mx) => ox + mx * scale;
+  const cy = (my, mh = 0) => oy + drawH - (my + mh) * scale;
+
+  // 1m faint engineering grid
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+  ctx.lineWidth = 1;
+  for (let gx = 0; gx <= bp.roofLengthM; gx += Math.max(1, Math.round(bp.roofLengthM / 8))) {
+    const px = cx(gx);
+    ctx.beginPath();
+    ctx.moveTo(px, oy);
+    ctx.lineTo(px, oy + drawH);
+    ctx.stroke();
+  }
+  for (let gy = 0; gy <= bp.roofWidthM; gy += Math.max(1, Math.round(bp.roofWidthM / 6))) {
+    const py = oy + drawH - gy * scale;
+    ctx.beginPath();
+    ctx.moveTo(ox, py);
+    ctx.lineTo(ox + drawW, py);
+    ctx.stroke();
+  }
+
+  // Roof concrete boundary
+  ctx.fillStyle = '#132036';
+  ctx.fillRect(ox, oy, drawW, drawH);
+  ctx.strokeStyle = '#64748b';
+  ctx.lineWidth = 1.6;
+  ctx.strokeRect(ox, oy, drawW, drawH);
+
+  // Perimeter fire/safety setback dashed rectangle
+  const m = bp.marginM * scale;
+  if (drawW > m * 2.2 && drawH > m * 2.2) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+    ctx.setLineDash([4, 3]);
+    ctx.lineWidth = 1;
+    ctx.strokeRect(ox + m, oy + m, drawW - 2 * m, drawH - 2 * m);
+    ctx.restore();
+  }
+
+  // Maintenance walkway band (>=120 m2)
+  if (bp.walkwayRect) {
+    const wr = bp.walkwayRect;
+    ctx.fillStyle = 'rgba(245, 158, 11, 0.14)';
+    ctx.fillRect(cx(wr.x), cy(wr.y, wr.h), wr.w * scale, wr.h * scale);
+    ctx.font = '500 8.5px "IBM Plex Sans Arabic", sans-serif';
+    ctx.fillStyle = '#fbbf24';
+    ctx.textAlign = 'center';
+    ctx.fillText('ممر صيانة 0.8م', cx(wr.x + wr.w * 0.5), cy(wr.y, wr.h * 0.35));
+  }
+
+  // Directional Keepout Shadow Zones (exact side of obstacles!)
+  for (const kr of bp.keepoutRects || []) {
+    const rx = cx(kr.x);
+    const ry = cy(kr.y, kr.h);
+    const rw = kr.w * scale;
+    const rh = kr.h * scale;
+    ctx.fillStyle = 'rgba(239, 68, 68, 0.25)';
+    ctx.fillRect(rx, ry, rw, rh);
+    ctx.save();
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = 1.3;
+    ctx.setLineDash([5, 3]);
+    ctx.strokeRect(rx, ry, rw, rh);
+    ctx.restore();
+
+    ctx.font = '600 9px "IBM Plex Sans Arabic", sans-serif';
+    ctx.fillStyle = '#fca5a5';
+    ctx.textAlign = 'center';
+    const labelText = `منطقة ظل (${kr.encroachM.toFixed(1)}م)`;
+    ctx.fillText(labelText, rx + rw * 0.5, Math.min(ry + rh - 5, ry + Math.max(12, rh * 0.52)));
+  }
+
+  // Placed Solar Slots (Option 1 clear vs Option 2 install-in-shade)
+  const slots = !layoutData.hasObstacle
+    ? (bp.caseASlots || [])
+    : selectedOption === 'option2'
+      ? (bp.option2Slots || [])
+      : (bp.option1Slots || []);
+
+  for (const s of slots) {
+    const sx = cx(s.x);
+    const sy = cy(s.y, s.h);
+    const sw = Math.max(2, s.w * scale);
+    const sh = Math.max(2, s.h * scale);
+    if (s.inShade) {
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.72)';
+      ctx.strokeStyle = '#fca5a5';
+    } else if (layoutData.activeSystem === 'flatplate') {
+      ctx.fillStyle = '#b45309';
+      ctx.strokeStyle = '#fcd34d';
+    } else if (layoutData.activeSystem === 'concentrator') {
+      ctx.fillStyle = '#0f766e';
+      ctx.strokeStyle = '#5eead4';
+    } else {
+      ctx.fillStyle = '#1d4ed8';
+      ctx.strokeStyle = '#60a5fa';
+    }
+    ctx.fillRect(sx, sy, sw, sh);
+    ctx.lineWidth = 0.7;
+    ctx.strokeRect(sx, sy, sw, sh);
+  }
+
+  // External Obstacle Markers around exact roof edge
+  for (const obs of bp.obstacleReports || []) {
+    ctx.fillStyle = '#ef4444';
+    ctx.strokeStyle = '#fecaca';
+    ctx.lineWidth = 1;
+    let bx = ox + drawW * 0.5;
+    let by = oy + drawH + 8;
+    let bw = Math.min(drawW * 0.75, Math.max(24, obs.widthM * scale * 0.6));
+    let bh = 7;
+    if (obs.side === 'north') {
+      by = oy - 13;
+    } else if (obs.side === 'east') {
+      bx = ox + drawW + 8;
+      by = oy + drawH * 0.5;
+      bw = 7;
+      bh = Math.min(drawH * 0.75, Math.max(24, obs.widthM * scale * 0.6));
+    } else if (obs.side === 'west') {
+      bx = ox - 15;
+      by = oy + drawH * 0.5;
+      bw = 7;
+      bh = Math.min(drawH * 0.75, Math.max(24, obs.widthM * scale * 0.6));
+    } else {
+      by = oy + drawH + 5;
+    }
+    const rectX = obs.side === 'east' || obs.side === 'west' ? bx : bx - bw * 0.5;
+    const rectY = obs.side === 'east' || obs.side === 'west' ? by - bh * 0.5 : by;
+    ctx.fillRect(rectX, rectY, bw, bh);
+    ctx.strokeRect(rectX, rectY, bw, bh);
+  }
+
+  // Compass badge (N top-right inside pad)
+  ctx.font = '700 9.5px "JetBrains Mono", monospace';
+  ctx.fillStyle = '#38bdf8';
+  ctx.textAlign = 'right';
+  ctx.fillText('N ▲', w - 10, 16);
+
+  // Top summary + Legend
+  ctx.textAlign = 'left';
+  ctx.font = '600 9.5px "IBM Plex Sans Arabic", sans-serif';
+  ctx.fillStyle = '#e2e8f0';
+  const activeCount = slots.length;
+  ctx.fillText(
+    `${bp.roofLengthM.toFixed(1)}×${bp.roofWidthM.toFixed(1)}م | الألواح: ${activeCount} | المسافة: ${layoutData.pitchM}م`,
+    8,
+    15
+  );
+
+  // Bottom legend
+  ctx.textAlign = 'center';
+  ctx.font = '500 8.5px "IBM Plex Sans Arabic", sans-serif';
+  ctx.fillStyle = '#93c5fd';
+  ctx.fillText(
+    layoutData.hasObstacle
+      ? (selectedOption === 'option2' ? '■ نظيف   ■ مظلل (داخل الارتداد)   ┄ حدود الأمان' : '■ ألواح موزعة بأمان   ┄ منطقة الارتداد المعزولة')
+      : '■ توزيع السطح الأقصى (الحالة أ — بلا عوائق)',
+    w * 0.5,
+    h - 7
+  );
+}
+
 

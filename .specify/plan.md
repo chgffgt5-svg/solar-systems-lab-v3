@@ -42,3 +42,9 @@ src/
 - **`src/physics/sitePlanner.js`:** Libya-only `ROOF_MAP_PRESETS` (default `engineering_tripoli`), `normalizeArabic`, `parseCoordinatesFromQuery`, `LIBYA_PLACES_INDEX` (30+ Libyan locations), and Libya-scoped Nominatim + Photon search.
 - **`src/ui/roofMapModal.js`:** Google Hybrid (`lyrs=y&hl=ar`) + Pure Satellite (`lyrs=s`) + Esri fallback, fractional Mercator zoom (`tileZ = floor(zoom)`, `scale = 2^(zoom - tileZ)`), parent-tile placeholder rendering, multi-touch pinch-to-zoom & double-tap, `requestDeviceGPS` 3-tier lock, debounced search autocomplete, and dynamic promotion of Shading 3D confirm action when `obstaclePin` is placed.
 - **`src/ui/panels.js` & `src/main.js` & CSS:** Sticky bottom action bar (`.roof-sticky-footer`), floating canvas toast (`.roof-map-toast`), direct `#btn-sh-run-bench` inside Shading Studio 3D, mobile header subtitle ellipsis (`layout.css`), and `solar-suite-v7-1` service worker bump.
+
+## 5. v8 Unification Architecture
+- **`src/physics/roofLayout.js`:** Unified `PV_MODULE_PRESETS`, `computeUnifiedRowPitch` (fixed tilt + PTC tracking), `computeDirectionalObstacleSetback`, and `computeRoofLayoutScenarios` (geometric margins/aisles, Case A vs Case B comparison, source metadata).
+- **`src/physics/shadingStudio.js` & `src/scene/ShadingStudioMesh.js`:** Multi-obstacle helpers (`getActiveObstacles`), 6 dynamic 3D collector rows, and 4 simultaneous 3D obstacle blocks.
+- **`src/charts/shadingCharts.js`:** `drawRoofLayoutBlueprint` top-down 2D roof, setback keepout, and array layout visualizer.
+- **`src/state/store.js`, `src/ui/panels.js`, `src/ui/drawer.js`, `src/ui/report.js`, `src/main.js`:** Unified Tripoli startup & `localStorage` auto-save (`solar_platform_project_v8`), top `#project-stepper`, `#btn-open-loc-time` / `#loctime-modal`, calm Compare 3-card sweep without 3D jumps, unified `view === 'om'`, 3-group drawer with collapsed `مختبر ومراجع`, and end-to-end report chain.

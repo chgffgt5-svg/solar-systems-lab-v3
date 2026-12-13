@@ -157,10 +157,61 @@ export class ShadingStudioMesh {
     this.obstacleMesh.add(this.obsCap);
   }
 
+  _mapClonedRowNodes(origNode, cloneNode, map = new Map()) {
+    map.set(origNode, cloneNode);
+    for (let i = 0; i < origNode.children.length; i++) {
+      this._mapClonedRowNodes(origNode.children[i], cloneNode.children[i], map);
+    }
+    return map;
+  }
+
+  _ensureRowPool(targetCount = 6) {
+    if (this.rows.length >= targetCount || !this.rows[0]) return;
+    const template = this.rows[0];
+    const parent = template.rowGroup.parent;
+    if (!parent) return;
+    while (this.rows.length < targetCount) {
+      const clonedGroup = template.rowGroup.clone(true);
+      const nodeMap = this._mapClonedRowNodes(template.rowGroup, clonedGroup);
+      const alertMesh = nodeMap.get(template.shadeAlertMesh);
+      const clonedAlertMat = template.shadeAlertMat.clone();
+      if (alertMesh) alertMesh.material = clonedAlertMat;
+      parent.add(clonedGroup);
+      this.rows.push({
+        rowGroup: clonedGroup,
+        tiltGroup: nodeMap.get(template.tiltGroup),
+        panelMesh: nodeMap.get(template.panelMesh),
+        edgeMesh: nodeMap.get(template.edgeMesh),
+        legL: nodeMap.get(template.legL),
+        legR: nodeMap.get(template.legR),
+        shadeAlertMesh: alertMesh,
+        shadeAlertMat: clonedAlertMat
+      });
+    }
+  }
+
+  _ensureObstaclePool(targetCount = 4) {
+    if (!this._obsPool) {
+      this._obsPool = [this.obstacleMesh];
+    }
+    const parent = this.obstacleMesh?.parent;
+    if (!parent) return;
+    while (this._obsPool.length < targetCount) {
+      const clone = this.obstacleMesh.clone();
+      clone.visible = false;
+      parent.add(clone);
+      this._obsPool.push(clone);
+    }
+  }
+
   updateFromStudio({ tiltDeg, azimuthDeg, cfg, instantShading, baseSystem = 'pv' }) {
     const s = this.scaleM;
     const L = getModuleChordLength(cfg.orientationMode) * s;
-    const roofAreaScale = Math.max(0.72, Math.min(1.35, Math.sqrt((cfg.roofAreaM2 || 150) / 150)));
+    const targetRows = clamp(Math.round(cfg.rowCount || 3), 1, 6);
+    this._ensureRowPool(6);
+    this._ensureObstaclePool(4);
+
+    const roofAreaScale = Math.max(0.75, Math.min(1.55, Math.sqrt((cfg.roofAreaM2 || 150) / 150)));
     this.roofSlab.scale.set(roofAreaScale, 1, roofAreaScale);
     if (this.roofTrim) {
       this.roofTrim.scale.set(roofAreaScale, 1, roofAreaScale);
@@ -180,15 +231,20 @@ export class ShadingStudioMesh {
       this.rowPanelMat.color.setHex(0xffffff);
     }
 
-    // Position 3 rows centered around Z = 0:
-    // Row 0 is front-most (+Z, closest to equator sun), Row 1 middle (0), Row 2 back (-Z)
+    // Center 1..6 rows around Z = 0: r=0 is front-most (+Z), r=targetRows-1 is back (-Z)
     const rowH = L * Math.sin(betaRad);
     const pivotY = 0.16 + rowH * 0.5;
     const shadeFrac = instantShading?.rowGeom || 0;
+    const centerIdx = (targetRows - 1) * 0.5;
 
-    for (let r = 0; r < 3; r++) {
+    for (let r = 0; r < this.rows.length; r++) {
       const row = this.rows[r];
-      const zPos = (1 - r) * pitchScene; // r=0 -> +pitch (front), r=1 -> 0, r=2 -> -pitch (back)
+      if (r >= targetRows) {
+        row.rowGroup.visible = false;
+        continue;
+      }
+      row.rowGroup.visible = true;
+      const zPos = (centerIdx - r) * pitchScene;
       row.rowGroup.position.set(0, 0, zPos);
       row.tiltGroup.position.set(0, pivotY, 0);
       row.tiltGroup.rotation.x = betaRad;
@@ -207,7 +263,6 @@ export class ShadingStudioMesh {
         const stripLen = L * clamp(shadeFrac, 0.05, 1);
         row.shadeAlertMesh.visible = true;
         row.shadeAlertMesh.scale.set(1, stripLen, 1);
-        // Lower edge of panel is at local +Z = +L/2
         row.shadeAlertMesh.position.z = L * 0.5 - stripLen * 0.5;
         const isSevere = (instantShading?.rowElec || 0) > 0.5;
         row.shadeAlertMat.color.setHex(isSevere ? 0xef4444 : 0xf59e0b);
@@ -217,52 +272,67 @@ export class ShadingStudioMesh {
       }
     }
 
-    // Update Cool-Blue Passive Cooling / Shade Asset Zone beneath the 3 rows
-    const totalDepth = pitchScene * 2 + L * Math.cos(betaRad);
+    // Update Cool-Blue Passive Cooling / Shade Asset Zone beneath active rows
+    const totalDepth = pitchScene * Math.max(1, targetRows - 1) + L * Math.cos(betaRad);
     this.coolingZone.scale.set(1, Math.max(0.5, totalDepth / 2.8), 1);
     if (cfg.benefitMode === 'agrivoltaics') {
-      this.coolingZoneMat.color.setHex(0x22c55e); // Emerald green under-canopy agricultural zone!
+      this.coolingZoneMat.color.setHex(0x22c55e);
       this.coolingZoneMat.opacity = 0.22;
     } else if (cfg.benefitMode === 'carport') {
-      this.coolingZoneMat.color.setHex(0xf59e0b); // Amber carport bay zone
+      this.coolingZoneMat.color.setHex(0xf59e0b);
       this.coolingZoneMat.opacity = 0.16;
     } else {
-      this.coolingZoneMat.color.setHex(0x38bdf8); // Cool sky-blue roof cooling zone
+      this.coolingZoneMat.color.setHex(0x38bdf8);
       this.coolingZoneMat.opacity = 0.22;
     }
 
-    // Update Toggleable 3D Surrounding Obstacle (Hidden completely when obstacleType === 'none'!)
-    const obs = getObstacleDims(cfg);
-    if (!obs) {
-      this.obstacleMesh.visible = false;
-    } else {
-      this.obstacleMesh.visible = true;
+    // Update up to 4 Simultaneous 3D Obstacles
+    const obsList = Array.isArray(cfg.obstacles) && cfg.obstacles.length > 0
+      ? cfg.obstacles.filter((o) => o && o.type && o.type !== 'none' && Number(o.heightM) > 0).slice(0, 4).map((o) => ({
+          type: o.type,
+          height: Number(o.heightM) || 5,
+          dist: Number(o.distM) || 6,
+          width: Number(o.widthM) || 6,
+          azDeg: Number(o.azDeg) ?? 180
+        }))
+      : (() => {
+          const single = getObstacleDims(cfg);
+          return single ? [single] : [];
+        })();
+
+    const rotY = this.arrayPivot.rotation.y;
+    const cosR = Math.cos(rotY);
+    const sinR = Math.sin(rotY);
+    const halfW = 1.44;
+    const halfD = pitchScene * Math.max(0.5, (targetRows - 1) * 0.5) + L * 0.48;
+
+    for (let i = 0; i < this._obsPool.length; i++) {
+      const mesh = this._obsPool[i];
+      const obs = obsList[i];
+      if (!obs) {
+        mesh.visible = false;
+        continue;
+      }
+      mesh.visible = true;
       const azRad = degToRad(obs.azDeg);
       const hScene = obs.height * s * 0.62;
-      const wScene = Math.min(3.4, obs.width * s * 0.52);
-      const dScene = Math.max(0.24, obs.depth * s * 0.52);
+      const wScene = Math.min(3.6, obs.width * s * 0.52);
+      const dScene = Math.max(0.24, Math.min(obs.type === 'wall' ? 0.6 : 5.5, obs.width * 0.45) * s * 0.52);
 
-      // Compute exact minimum clearance outside the 3-row array footprint along the obstacle's azimuth ray
       const wx = Math.sin(azRad);
       const wz = -Math.cos(azRad);
-      const rotY = this.arrayPivot.rotation.y;
-      const cosR = Math.cos(rotY);
-      const sinR = Math.sin(rotY);
       const lx = wx * cosR - wz * sinR;
       const lz = wx * sinR + wz * cosR;
-      const halfW = 1.44;
-      const halfD = pitchScene + L * 0.48;
       const edgeDist = Math.min(
         Math.abs(lx) > 0.02 ? halfW / Math.abs(lx) : 9,
         Math.abs(lz) > 0.02 ? halfD / Math.abs(lz) : 9
       );
       const minClearance = edgeDist + dScene * 0.5 + 0.14;
-      const distScene = clamp(minClearance + Math.max(0, obs.dist - 2.0) * 0.04, minClearance, 3.25);
+      const distScene = clamp(minClearance + Math.max(0, obs.dist - 2.0) * 0.04, minClearance, 3.6);
 
-      // ENU -> Three.js World: x = E = dist*sin(az), z = -N = -dist*cos(az)
-      this.obstacleMesh.position.set(wx * distScene, hScene * 0.5, wz * distScene);
-      this.obstacleMesh.rotation.y = -azRad;
-      this.obstacleMesh.scale.set(wScene, hScene, dScene);
+      mesh.position.set(wx * distScene, hScene * 0.5, wz * distScene);
+      mesh.rotation.y = -azRad;
+      mesh.scale.set(wScene, hScene, dScene);
     }
   }
 }

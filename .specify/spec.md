@@ -46,3 +46,17 @@ Upgrade the 3-in-1 Solar Energy Platform (FPC + PTC + PV + Shading Studio + Fina
 - [x] All Vitest specs pass including updated Libya presets, coordinate/URL parsing, Arabic-normalized Libya search, and 3-system benchmark verdicts.
 - [x] `npm run build` succeeds cleanly with unchanged `package.json` dependencies and 0 forbidden terminology matches outside `src/ui/secretGuide.js`.
 - [x] Live Browser QA (`https://chgffgt5-svg.github.io/solar-systems-lab-v3/?v=7.1`) verifies Libya presets only, Google Hybrid tiles, Libya search, neighbor-to-3D → compare flow, mobile (`390×844`) sticky footer & clean header, and 0 console errors.
+
+## 7. v8 Architectural Unification & Visual Hierarchy
+- **Connected Free Pipeline:** Top `#project-stepper` links Map -> Best System -> Shading & Layout -> Sizing -> Executive Report while keeping navigation free and non-blocking; every KPI displays its source tag (`من الخريطة` / `محسوب` / `يدوي` / `افتراض`).
+- **Single Source of Truth (`src/physics/roofLayout.js` + `src/state/store.js`):**
+  - Unified startup on Faculty of Engineering — Tripoli (`32.8520°N, 13.2196°E`), unified climate property names (`params.tAmbient`, `ptcParams.windMs`), unified tariff (`sizing.tariffUsd`), unified `EQUIV_SUN_DAYS_YR = 335`, dynamic `pshDay` for Maintenance, and shared `computeUnifiedRowPitch` & `PV_MODULE_PRESETS` (`400W`, `550W`, `600W`).
+  - `localStorage` auto-save (`solar_platform_project_v8`) for project settings, mapped roof, obstacles, and report inputs with clear/reset action.
+- **Unified Location & Time Bar (`#btn-open-loc-time` / `#loctime-modal`):** Single header button controlling GPS, Map modal trigger, manual coordinates, real-time `الآن` restore, seasonal presets, date picker, and solar hour (preserving existing 3D Sun Pill in all 3 models). Zero duplicate header/drawer buttons.
+- **Case A / B Roof Layout Engine & Multi-Obstacles:** Geometric usable area (perimeter safety margin + central walkway, replacing fixed 78%), Case A theoretical max vs Case B directional winter setback comparison (`ارتداد آمن` vs `تركيب في الظل`), editable Row Count (`1..40`, rendered up to `6` in 3D), Quick Calculator vs On-My-Roof modes, multiple obstacles (up to 4 in 3D), obstacle pin toggle, what-if `افترض مبنى`, hemisphere-aware azimuth wording, and 2D blueprint `<canvas id="sh-roof-blueprint">`.
+- **Calm Comparison & Clean Drawer Organization:** Stationary 3D scene during `0%→100%` benchmark card reveal with preliminary estimate disclaimer; unified 3-tab `O&M` section (`الأعطال وFLIR` + `التدقيق IEC` + `قرار الصيانة`); collapsed `مختبر ومراجع` section in 3-group drawer; offline banner + local system-font fallback clarity.
+
+### Acceptance Criteria (v8)
+- [ ] All Vitest suites pass including `tests/roofLayout.test.js` (geometric usable area, Case A vs B, directional setback, multi-obstacles, SH winter Jun 21, PTC tracking pitch, module presets, live PSH maintenance, and `localStorage` persistence).
+- [ ] `npm run build` succeeds cleanly with zero new npm dependencies and zero forbidden terminology matches outside `src/ui/secretGuide.js`.
+- [ ] Live Browser QA (`https://chgffgt5-svg.github.io/solar-systems-lab-v3/?v=8`) verifies Desktop & Mobile non-overlapping layout, unified Location/Time bar, calm Compare, Shading Case A/B + 2D blueprint + Quick mode, O&M 3-tab view, consistent panel counts across Compare/Shading/Sizing/Report, persistence across reload, and 0 uncaught JS errors.

@@ -246,6 +246,138 @@ export function computeWinterWindowSafePitch({ lat, lon, tzOffset, tiltDeg, azim
 }
 
 /**
+ * Normalizes single legacy obstacle fields OR multi-obstacle array (up to 4) into a clean array.
+ */
+export function getActiveObstacles(cfg) {
+  if (!cfg) return [];
+  if (Array.isArray(cfg.obstacles) && cfg.obstacles.length > 0) {
+    return cfg.obstacles
+      .filter((o) => o && o.type && o.type !== 'none' && Number(o.heightM) > 0)
+      .slice(0, 4)
+      .map((o, idx) => ({
+        id: o.id || `obs-${idx + 1}`,
+        label: o.label || (o.type === 'wall' ? 'جدار / سور' : o.type === 'tank' ? 'خزان مياه' : 'مبنى مجاور'),
+        type: o.type,
+        heightM: clamp(Number(o.heightM) || 4, 1.0, 60),
+        distM: clamp(Number(o.distM) || 6, 1.5, 60),
+        widthM: clamp(Number(o.widthM) || 6, 1.5, 40),
+        azDeg: ((Number(o.azDeg) ?? 180) % 360 + 360) % 360,
+        source: o.source || 'يدوي'
+      }));
+  }
+  const single = getObstacleDims(cfg);
+  if (!single) return [];
+  return [{
+    id: 'obs-1',
+    label: single.type === 'wall' ? 'جدار / سور' : single.type === 'tank' ? 'خزان مياه' : 'مبنى مجاور',
+    type: single.type,
+    heightM: single.height,
+    distM: single.dist,
+    widthM: single.width,
+    azDeg: single.azDeg,
+    source: cfg.obstacleSource || 'يدوي'
+  }];
+}
+
+/**
+ * Evaluates instant shading across 1..4 simultaneous obstacles seamlessly.
+ */
+export function evaluateMultiShading({ lat, lon, tzOffset, dayOfYear, civilHour, tiltDeg, azimuthDeg, cfg }) {
+  const obsList = getActiveObstacles(cfg);
+  if (obsList.length <= 1) {
+    const single = obsList[0];
+    const singleCfg = single
+      ? {
+          ...cfg,
+          obstacleType: single.type,
+          obstacleHeightM: single.heightM,
+          obstacleDistM: single.distM,
+          obstacleWidthM: single.widthM,
+          obstacleAzDeg: single.azDeg
+        }
+      : { ...cfg, obstacleType: 'none' };
+    return evaluateInstantShading({ lat, lon, tzOffset, dayOfYear, civilHour, tiltDeg, azimuthDeg, cfg: singleCfg });
+  }
+
+  let base = null;
+  let unblockedObsGeom = 1;
+  let unblockedObsElec = 1;
+  let worstObsCause = '';
+  let maxObsElec = 0;
+
+  for (const o of obsList) {
+    const ev = evaluateInstantShading({
+      lat, lon, tzOffset, dayOfYear, civilHour, tiltDeg, azimuthDeg,
+      cfg: {
+        ...cfg,
+        obstacleType: o.type,
+        obstacleHeightM: o.heightM,
+        obstacleDistM: o.distM,
+        obstacleWidthM: o.widthM,
+        obstacleAzDeg: o.azDeg
+      }
+    });
+    if (!base) base = ev;
+    unblockedObsGeom *= (1 - clamp(ev.obsGeom || 0, 0, 1));
+    unblockedObsElec *= (1 - clamp(ev.obsElec || 0, 0, 0.95));
+    if (ev.obsElec > maxObsElec) {
+      maxObsElec = ev.obsElec;
+      worstObsCause = o.label;
+    }
+  }
+
+  const obsGeom = clamp(1 - unblockedObsGeom, 0, 1);
+  const obsElec = clamp(1 - unblockedObsElec, 0, 0.95);
+  const rowGeom = base?.rowGeom || 0;
+  const rowElec = base?.rowElec || 0;
+  const rowCount = Math.max(1, cfg?.rowCount || 3);
+  const arrayRowFactor = rowCount > 1 ? (rowCount - 1) / rowCount : 0;
+  const totalGeom = clamp(Math.max(rowGeom, obsGeom), 0, 1);
+  const arrayElecLoss = clamp(1 - (1 - rowElec * arrayRowFactor) * (1 - obsElec), 0, 0.95);
+
+  let cause = 'مُشمس بدون تظليل';
+  if (obsGeom >= 0.05 && rowGeom >= 0.05) cause = `ظل الصفوف + ${worstObsCause || 'عائق مجاور'}`;
+  else if (obsGeom >= 0.05) cause = worstObsCause || 'ظل مبنى/عائق مجاور';
+  else if (rowGeom >= 0.05) cause = 'تظليل الصف الأمامي على الخلفي';
+
+  return {
+    ...base,
+    obsGeom,
+    obsElec,
+    totalGeom,
+    arrayElecLoss,
+    cause
+  };
+}
+
+/**
+ * Multi-obstacle sky horizon profile (altitude mask across azimuth 0..360°).
+ */
+export function computeMultiObstacleHorizonProfile(cfg) {
+  const obsList = getActiveObstacles(cfg);
+  if (obsList.length === 0) return computeObstacleHorizonProfile({ ...cfg, obstacleType: 'none' });
+  const profiles = obsList.map((o) => computeObstacleHorizonProfile({
+    ...cfg,
+    obstacleType: o.type,
+    obstacleHeightM: o.heightM,
+    obstacleDistM: o.distM,
+    obstacleWidthM: o.widthM,
+    obstacleAzDeg: o.azDeg
+  }));
+  const len = profiles[0]?.length || 73;
+  const merged = new Array(len).fill(0);
+  for (let i = 0; i < len; i++) {
+    let maxAlt = 0;
+    for (const p of profiles) {
+      const val = Number(p?.[i] || 0);
+      if (val > maxAlt) maxAlt = val;
+    }
+    merged[i] = maxAlt;
+  }
+  return merged;
+}
+
+/**
  * Computes the complete 12×24 Annual Solar Access Heatmap (288 month×hour cells) in < 2ms!
  * Returns: matrix[12][24], solarAccessFactorPct, annualShadingLossPct, shadedHoursYr.
  */
@@ -261,7 +393,7 @@ export function computeAnnualHeatmap12x24({ lat, lon, tzOffset, tiltDeg, azimuth
     const doy = midMonthDoys[m];
     const row = [];
     for (let h = 0; h < 24; h++) {
-      const ev = evaluateInstantShading({
+      const ev = evaluateMultiShading({
         lat, lon, tzOffset, dayOfYear: doy, civilHour: h + 0.5, tiltDeg, azimuthDeg, cfg
       });
       const daylight = ev.sun.U > 0.03;
@@ -352,7 +484,7 @@ export function computeFourSeasonAudit({ lat, lon, tzOffset, tiltDeg, azimuthDeg
   return seasons.map((s) => {
     let worst = null;
     for (let h = 9.0; h <= 15.0; h += 0.5) {
-      const ev = evaluateInstantShading({
+      const ev = evaluateMultiShading({
         lat, lon, tzOffset, dayOfYear: s.doy, civilHour: h, tiltDeg, azimuthDeg, cfg
       });
       if (ev.totalGeom >= 0.05 && (!worst || ev.arrayElecLoss > worst.arrayElecLoss)) {
@@ -471,41 +603,51 @@ export function computePositiveShadeBenefit({ lat, cfg, safPct = 95 }) {
  * during peak 09:00–15:00 solar window on the target day (default: Winter Solstice).
  */
 export function computeObstacleSetbackM({ lat, lon, tzOffset, dayOfYear = null, cfg }) {
-  const obs = getObstacleDims(cfg);
-  if (!obs) return 0;
-
-  const effH = obs.height - 0.85;
-  if (effH <= 0.05) return Number(obs.dist.toFixed(1));
+  const obsList = getActiveObstacles(cfg);
+  if (obsList.length === 0) return 0;
 
   const targetDoy = dayOfYear ?? (lat >= 0 ? 355 : 172);
-  const halfSpanDeg = radToDeg(Math.atan2(obs.width * 0.5, obs.dist));
-  let minAltDeg = Infinity;
+  let maxReqSetback = 0;
 
-  for (let h = 9.0; h <= 15.0; h += 0.25) {
-    const sun = computeSolarPosition({ lat, lon, tzOffset, dayOfYear: targetDoy, civilHour: h });
-    if (sun.U <= 0.03) continue;
-    let dAz = Math.abs(sun.azimuthDeg - obs.azDeg) % 360;
-    if (dAz > 180) dAz = 360 - dAz;
-    if (dAz <= halfSpanDeg + 6 && sun.altitudeDeg < minAltDeg) {
-      minAltDeg = sun.altitudeDeg;
+  for (const obs of obsList) {
+    const effH = obs.heightM - 0.85;
+    if (effH <= 0.05) {
+      if (obs.distM > maxReqSetback) maxReqSetback = obs.distM;
+      continue;
     }
+
+    const halfSpanDeg = radToDeg(Math.atan2(obs.widthM * 0.5, obs.distM));
+    let minAltDeg = Infinity;
+
+    for (let h = 9.0; h <= 15.0; h += 0.25) {
+      const sun = computeSolarPosition({ lat, lon, tzOffset, dayOfYear: targetDoy, civilHour: h });
+      if (sun.U <= 0.03) continue;
+      let dAz = Math.abs(sun.azimuthDeg - obs.azDeg) % 360;
+      if (dAz > 180) dAz = 360 - dAz;
+      if (dAz <= halfSpanDeg + 6 && sun.altitudeDeg < minAltDeg) {
+        minAltDeg = sun.altitudeDeg;
+      }
+    }
+
+    const reqDist = !Number.isFinite(minAltDeg)
+      ? obs.distM
+      : clamp(effH / Math.tan(degToRad(Math.max(8, minAltDeg - 2.5))), obs.distM, 25.0);
+    if (reqDist > maxReqSetback) maxReqSetback = reqDist;
   }
 
-  if (!Number.isFinite(minAltDeg)) {
-    return Number(obs.dist.toFixed(1));
-  }
-  const reqDist = effH / Math.tan(degToRad(Math.max(8, minAltDeg - 2.5)));
-  return Number(clamp(reqDist, obs.dist, 22.0).toFixed(1));
+  return Number(maxReqSetback.toFixed(1));
 }
 
 /**
- * Quantifies the isolated annual shading loss caused solely by the active 3D obstacle
- * (by comparing 12x24 SAF% with obstacle vs open site) plus safe Setback distance.
+ * Quantifies the isolated annual shading loss caused solely by all active 3D obstacles
+ * (by comparing 12x24 SAF% with obstacles vs open site) plus safe Setback distance.
  */
 export function computeObstacleIsolatedLoss({ lat, lon, tzOffset, tiltDeg, azimuthDeg, cfg }) {
-  if (!cfg || cfg.obstacleType === 'none') {
+  const obsList = getActiveObstacles(cfg);
+  if (obsList.length === 0) {
     return {
       active: false,
+      count: 0,
       lossPct: 0,
       lostHoursYr: 0,
       lostKwhYr: 0,
@@ -517,7 +659,7 @@ export function computeObstacleIsolatedLoss({ lat, lon, tzOffset, tiltDeg, azimu
   const hmWith = computeAnnualHeatmap12x24({
     lat, lon, tzOffset, tiltDeg, azimuthDeg, cfg
   });
-  const openCfg = { ...cfg, obstacleType: 'none' };
+  const openCfg = { ...cfg, obstacleType: 'none', obstacles: [] };
   const hmWithout = computeAnnualHeatmap12x24({
     lat, lon, tzOffset, tiltDeg, azimuthDeg, cfg: openCfg
   });
@@ -531,6 +673,7 @@ export function computeObstacleIsolatedLoss({ lat, lon, tzOffset, tiltDeg, azimu
 
   return {
     active: true,
+    count: obsList.length,
     lossPct,
     lostHoursYr,
     lostKwhYr,
@@ -565,7 +708,7 @@ export function computeFullDayShadowScan({ lat, lon, tzOffset, dayOfYear, tiltDe
 
   for (let idx = 0; idx <= 44; idx++) {
     const h = 6.5 + idx * 0.25;
-    const ev = evaluateInstantShading({
+    const ev = evaluateMultiShading({
       lat, lon, tzOffset, dayOfYear, civilHour: h, tiltDeg, azimuthDeg, cfg
     });
 
@@ -668,19 +811,27 @@ export function computeFullDayShadowScan({ lat, lon, tzOffset, dayOfYear, tiltDe
     : Number(cfg.pitchM.toFixed(2));
   const recommendedSetbackM = computeObstacleSetbackM({ lat, lon, tzOffset, dayOfYear, cfg });
   const needsRowFix = hasPeakRowShade && recommendedPitchM > cfg.pitchM + 0.02;
-  const needsObsFix = hasPeakObsShade && recommendedSetbackM > (cfg.obstacleDistM || 0) + 0.1;
+  const obsList = getActiveObstacles(cfg);
+  const baseObsDist = obsList[0]?.distM ?? (cfg.obstacleDistM || 0);
+  const needsObsFix = hasPeakObsShade && recommendedSetbackM > baseObsDist + 0.1;
 
   const hmBefore = computeAnnualHeatmap12x24({ lat, lon, tzOffset, tiltDeg, azimuthDeg, cfg });
   const benBefore = computePositiveShadeBenefit({ lat, cfg, safPct: hmBefore.safPct });
 
+  const fixedObstacles = Array.isArray(cfg.obstacles) && cfg.obstacles.length > 0
+    ? cfg.obstacles.map((o) => ({
+        ...o,
+        distM: needsObsFix ? Math.max(Number(o.distM) || 6, recommendedSetbackM) : o.distM
+      }))
+    : undefined;
   const fixedCfg = {
     ...cfg,
     pitchM: needsRowFix ? recommendedPitchM : cfg.pitchM,
-    obstacleDistM: needsObsFix ? Math.max(cfg.obstacleDistM || 6, recommendedSetbackM) : cfg.obstacleDistM
+    obstacleDistM: needsObsFix ? Math.max(cfg.obstacleDistM || 6, recommendedSetbackM) : cfg.obstacleDistM,
+    ...(fixedObstacles ? { obstacles: fixedObstacles } : {})
   };
   const hmAfter = computeAnnualHeatmap12x24({ lat, lon, tzOffset, tiltDeg, azimuthDeg, cfg: fixedCfg });
 
-  // Evaluate gain on the same installed array capacity before vs after clearing shade
   const beforeKwhYr = benBefore.solarGenKwhYr;
   const afterKwhYr = beforeKwhYr * (hmAfter.safPct / Math.max(1, hmBefore.safPct));
   const gainKwhYr = Math.max(0, afterKwhYr - beforeKwhYr);

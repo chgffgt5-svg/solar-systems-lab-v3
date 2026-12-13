@@ -126,7 +126,106 @@ export function renderLabReport(containerEl, { state, irr, twin, daily, sunEvent
         </div>
       </div>
 
-      <h3>1. المعطيات الفلكية والموقع الجغرافي</h3>
+      ${(() => {
+        const rep = compareMetrics?._v8Report || {};
+        const layout = rep.roofLayout || null;
+        const sizing = rep.sizingRes || null;
+        const maint = rep.maintRes || null;
+        const locSrc = state.locationSource || 'افتراض';
+        const timeSrc = state.timeSource || 'افتراض';
+        const obsRows = layout?.obstacleReports || [];
+
+        const obsTableHtml = obsRows.length > 0
+          ? `<table class="report-table" style="margin-top:6px">
+              <tr><th>العائق</th><th>الجهة</th><th>الارتفاع (م)</th><th>البعد (م)</th><th>عمق الظل الشتوي</th><th>المصدر</th></tr>
+              ${obsRows.map((o) => `<tr>
+                <td>${escapeHtml(o.label)}</td>
+                <td>${o.sideAr} (${Math.round(o.azDeg)}°)</td>
+                <td class="mono">${o.heightM.toFixed(1)}</td>
+                <td class="mono">${o.distM.toFixed(1)}</td>
+                <td class="mono">${o.encroachM.toFixed(1)} م</td>
+                <td><strong>${escapeHtml(o.source)}</strong></td>
+              </tr>`).join('')}
+            </table>`
+          : `<p style="margin:4px 0 8px;font-size:0.78rem;color:#0f766e"><strong>الحالة (أ):</strong> سطح مكشوف — لا توجد عوائق مجاورة (الارتداد = 0 م).</p>`;
+
+        const activeScen = layout
+          ? (!layout.hasObstacle ? layout.caseA : (state.selectedLayoutOption === 'option2' ? layout.caseB?.option2 : layout.caseB?.option1))
+          : null;
+
+        const layoutHtml = layout && activeScen ? `
+          <h3>2. بيانات السطح والعوائق المحيطة والتوزيع الهندسي (${layout.caseMode === 'B' ? 'الحالة ب: بوجود عوائق' : 'الحالة أ: بلا عوائق'})</h3>
+          <table class="report-table">
+            <tr>
+              <th>الموقع / المصدر</th>
+              <td>${escapeHtml(state.gpsLabel || 'موقع مخصص')} (${escapeHtml(locSrc)})</td>
+              <th>مصدر التوقيت</th>
+              <td>${escapeHtml(timeSrc)} (يوم ${state.dayOfYear})</td>
+            </tr>
+            <tr>
+              <th>مساحة السطح الكلية (${escapeHtml(layout.sources?.roof || 'افتراض')})</th>
+              <td class="mono">${layout.roofAreaM2.toFixed(0)} m² (${layout.roofLengthM}×${layout.roofWidthM}م)</td>
+              <th>المساحة المفيدة هندسياً</th>
+              <td class="mono">${(state.selectedLayoutOption === 'option2' ? layout.usableAreaNoObsM2 : layout.clearUsableAreaM2).toFixed(1)} m² (بعد حواف الأمان وممر ${layout.walkwayM}م)</td>
+            </tr>
+            <tr>
+              <th>نموذج اللوح / مسافة الصفوف</th>
+              <td class="mono">${escapeHtml(layout.modSpec?.shortLabel || '400 Wp')} | ${layout.pitchM} م</td>
+              <th>التوزيع الفعلي</th>
+              <td class="mono">${activeScen.count} وحدة (${activeScen.kwp} kWp) في ${layout.rowCount} صفوف | SAF ${activeScen.safPct}%</td>
+            </tr>
+          </table>
+          ${obsTableHtml}
+          ${layout.hasObstacle && layout.caseB ? `
+          <table class="report-table" style="margin-top:6px">
+            <tr><th>مقارنة خيارات العائق</th><th>عدد الوحدات</th><th>القدرة (kWp)</th><th>الإنتاج (kWh/yr)</th><th>SAF</th><th>الاسترداد</th></tr>
+            <tr>
+              <td>خيار 1: ارتداد آمن ${state.selectedLayoutOption !== 'option2' ? '✓ (المعتمد)' : ''}</td>
+              <td class="mono">${layout.caseB.option1.count}</td>
+              <td class="mono">${layout.caseB.option1.kwp}</td>
+              <td class="mono">${layout.caseB.option1.annualKwh.toLocaleString('en-US')}</td>
+              <td class="mono">${layout.caseB.option1.safPct}%</td>
+              <td class="mono">${layout.caseB.option1.paybackYr} سنة</td>
+            </tr>
+            <tr>
+              <td>خيار 2: داخل منطقة الظل ${state.selectedLayoutOption === 'option2' ? '✓ (المعتمد)' : ''}</td>
+              <td class="mono">${layout.caseB.option2.count}</td>
+              <td class="mono">${layout.caseB.option2.kwp}</td>
+              <td class="mono">${layout.caseB.option2.annualKwh.toLocaleString('en-US')} (-$${layout.caseB.option2.lostUsdYr})</td>
+              <td class="mono">${layout.caseB.option2.safPct}%</td>
+              <td class="mono">${layout.caseB.option2.paybackYr} سنة</td>
+            </tr>
+          </table>` : ''}
+        ` : '';
+
+        const sizingHtml = sizing ? `
+          <h3>3. التحجيم والجدوى الاقتصادية (25 سنة) والصيانة</h3>
+          <table class="report-table">
+            <tr>
+              <th>سعة النظام المطلوب للطلب</th>
+              <td class="mono">${sizing.primaryCount} وحدة (${escapeHtml(sizing.capacityText)})</td>
+              <th>مواءمة السطح المتاح</th>
+              <td>${sizing.roofSync ? `${sizing.roofSync.coverageRatioPct}% تغطية (${sizing.roofSync.roofMaxUnits} وحدة بالسطح)` : 'تحجيم مستقل'}</td>
+            </tr>
+            <tr>
+              <th>التكلفة التقديرية CAPEX</th>
+              <td class="mono">$${Math.round(sizing.capexUsd).toLocaleString('en-US')}</td>
+              <th>الوفر السنوي / الاسترداد</th>
+              <td class="mono">$${Math.round(sizing.annualSavingsUsd).toLocaleString('en-US')}/yr | ${sizing.paybackYears.toFixed(1)} سنة (التعرفة $${(state.sizing?.tariffUsd || 0.14).toFixed(2)})</td>
+            </tr>
+            <tr>
+              <th>LCOE / IRR / صافي 25 سنة</th>
+              <td class="mono">$${sizing.lcoeUsdKwh.toFixed(3)}/kWh | IRR ${sizing.irrPct.toFixed(1)}% | $${Math.round(sizing.netProfit25YrUsd).toLocaleString('en-US')}</td>
+              <th>تقييم O&amp;M الميداني</th>
+              <td>${maint ? `${escapeHtml(maint.badge)} ($${maint.monthlyLossUsd.toFixed(0)}/شهر)` : 'نظام سليم'}</td>
+            </tr>
+          </table>
+        ` : '';
+
+        return `${layoutHtml}${sizingHtml}`;
+      })()}
+
+      <h3>${compareMetrics?._v8Report?.roofLayout ? '4' : '1'}. المعطيات الفلكية والموقع الجغرافي</h3>
       <table class="report-table">
         <tr>
           <th>خط العرض / خط الطول</th>
@@ -142,17 +241,15 @@ export function renderLabReport(containerEl, { state, irr, twin, daily, sunEvent
         </tr>
       </table>
 
-      <h3>2. القراءات الفيزيائية اللحظية واليومية</h3>
+      <h3>القراءات الفيزيائية اللحظية والتشخيص الهندسي</h3>
       <table class="report-table">${kpiRowsHtml}</table>
-
-      <h3>3. التشخيص الهندسي والتوصية</h3>
-      <p style="margin:4px 0 10px;font-size:0.8rem">${diagText}</p>
+      <p style="margin:6px 0 10px;font-size:0.8rem">${diagText}</p>
 
       <div class="${hasNotes ? '' : 'is-empty-optional'}" style="margin-bottom:10px;padding:8px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:6px">
         <strong>ملاحظات هندسية وتشغيلية:</strong> ${escapeHtml(meta.notes)}
       </div>
 
-      <h3>4. المنحنيات البيانية القياسية</h3>
+      <h3>المنحنيات البيانية القياسية ومقارنة الأنظمة</h3>
       <div class="report-charts-grid">
         <div>
           <div style="font-size:0.75rem;font-weight:700;margin-bottom:4px">${chart1Title}</div>
