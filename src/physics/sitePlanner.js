@@ -616,34 +616,40 @@ export async function searchMapLocation(queryText = '') {
   scoredLocal.sort((a, b) => b.score - a.score);
   const localHits = scoredLocal.slice(0, 4).map((x) => x.item);
 
+  // Instant zero-latency return when local Libyan index has strong exact/prefix hits
+  if ((scoredLocal[0]?.score ?? 0) >= 85 && localHits.length >= 1) {
+    return localHits;
+  }
+
   if (typeof fetch !== 'function') return localHits;
 
   let remoteHits = [];
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 4000);
+  const timer = setTimeout(() => controller.abort(), 3500);
   try {
-    // 3. Libya-scoped Nominatim query (Arabic preferred)
-    const nomUrl =
-      `https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=ly&accept-language=ar&addressdetails=1` +
-      `&q=${encodeURIComponent(q)}`;
-    const res = await fetch(nomUrl, { signal: controller.signal });
+    // 3. CORS-enabled ArcGIS World Geocoder scoped strictly to Libya (LBY)
+    const arcUrl =
+      `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates` +
+      `?f=json&countryCode=LBY&langCode=ar&maxLocations=5&SingleLine=${encodeURIComponent(q)}`;
+    const res = await fetch(arcUrl, { signal: controller.signal });
     if (res.ok) {
-      const items = await res.json();
-      if (Array.isArray(items) && items.length > 0) {
-        remoteHits = items.map((item) => ({
-          displayName: item.display_name || q,
-          lat: Number(item.lat),
-          lon: Number(item.lon),
+      const data = await res.json();
+      const cands = Array.isArray(data?.candidates) ? data.candidates : [];
+      remoteHits = cands
+        .filter((c) => Number.isFinite(c?.location?.y) && Number.isFinite(c?.location?.x))
+        .map((c) => ({
+          displayName: c.address || q,
+          lat: Number(c.location.y),
+          lon: Number(c.location.x),
           tzOffset: 2,
-          zoom: 17.5,
-          source: 'nominatim-ly'
+          zoom: (c.score || 0) >= 95 ? 17.5 : 16.5,
+          source: 'arcgis-ly'
         }));
-      }
     }
 
-    // 4. Photon fallback biased toward Tripoli/Libya bounding box if Nominatim had no results
+    // 4. Photon fallback biased toward Tripoli/Libya bounding box if ArcGIS returned no matches
     if (remoteHits.length === 0) {
-      const phUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lat=32.85&lon=13.20&limit=6`;
+      const phUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lat=32.85&lon=13.20&limit=5`;
       const phRes = await fetch(phUrl, { signal: controller.signal });
       if (phRes.ok) {
         const phJson = await phRes.json();

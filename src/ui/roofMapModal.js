@@ -562,7 +562,7 @@ export class RoofMapController {
             source: 'gps-high'
           }),
           (err) => reject(err),
-          { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
+          { enableHighAccuracy: true, timeout: 4500, maximumAge: 60000 }
         );
       });
 
@@ -570,8 +570,8 @@ export class RoofMapController {
       let loc;
       try {
         loc = await tryHighAccuracyNative();
-      } catch {
-        loc = await requestDeviceGPS();
+      } catch (nativeErr) {
+        loc = await requestDeviceGPS({ nativeFn: () => Promise.reject(nativeErr) });
       }
 
       this.userGpsPos = { lat: loc.lat, lon: loc.lon, accuracy: loc.accuracy, source: loc.source };
@@ -1029,6 +1029,9 @@ export class RoofMapController {
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         metrics.edges.forEach((edge) => {
+          const spA = this.latLonToScreen(edge.a.lat, edge.a.lon);
+          const spB = this.latLonToScreen(edge.b.lat, edge.b.lon);
+          if (Math.hypot(spB.x - spA.x, spB.y - spA.y) < 46) return;
           const mid = this.latLonToScreen(edge.midLat, edge.midLon);
           const label = `${edge.lengthM.toFixed(1)}m`;
           const bw = ctx.measureText(label).width + 10;
