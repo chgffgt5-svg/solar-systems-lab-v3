@@ -50,6 +50,7 @@ import {
   computeFullDayShadowScan
 } from './physics/shadingStudio.js';
 import {
+  computeUnifiedRowPitch,
   computeRoofLayoutScenarios,
   reconcileBenchmarkWithRoofLayout
 } from './physics/roofLayout.js';
@@ -118,6 +119,9 @@ if (!store.state.siteRoof) {
   store.state.siteRoof = buildPresetSiteRoof('engineering_tripoli');
 }
 if (!restoredFromSave) {
+  applyRoofSiteSelection(store.state.siteRoof, { showMessage: false, persist: false });
+  store.state.locationSource = 'افتراض';
+  store.state.timeSource = 'افتراض';
   document.getElementById('welcome-overlay')?.classList.add('open');
 }
 const solver = new ThermalSolver2D();
@@ -158,7 +162,7 @@ function closeRoofMapModal() {
   roofMapController?.close();
 }
 
-function applyRoofSiteSelection(siteSnapshot, { showMessage = true } = {}) {
+function applyRoofSiteSelection(siteSnapshot, { showMessage = true, persist = true } = {}) {
   if (!siteSnapshot) return;
   const s = store.state;
   s.siteRoof = siteSnapshot;
@@ -168,9 +172,8 @@ function applyRoofSiteSelection(siteSnapshot, { showMessage = true } = {}) {
   s.locationSource = 'من الخريطة';
   s.gpsLabel = siteSnapshot.label || `${s.lat.toFixed(2)}°N, ${s.lon.toFixed(2)}°E`;
 
-  const opt = dailyOptimalOrientation(s.lat, s.dayOfYear);
-  s.tiltDeg = opt.tilt;
-  s.azimuthDeg = siteSnapshot.metrics?.roofAzimuthDeg ?? opt.azimuth;
+  s.tiltDeg = annualOptimalTilt(s.lat);
+  s.azimuthDeg = siteSnapshot.metrics?.roofAzimuthDeg ?? equatorAzimuth(s.lat);
 
   if (siteSnapshot.climate) {
     const cf = clamp(siteSnapshot.climate.cloudFactor ?? 0.94, 0.25, 1.0);
@@ -191,6 +194,15 @@ function applyRoofSiteSelection(siteSnapshot, { showMessage = true } = {}) {
   s.shading.mode = 'roof';
   s.shading.rowCountManual = null;
   s.shading.scanReport = null;
+  s.shading.pitchM = Number(
+    computeUnifiedRowPitch({
+      lat: s.lat,
+      tiltDeg: s.tiltDeg,
+      activeSystem: s.activeSystem,
+      modulePresetId: s.modulePresetId,
+      orientationMode: s.shading.orientationMode
+    }).pitchM.toFixed(2)
+  );
 
   if (siteSnapshot.obstacleMetrics?.hasShadowImpact) {
     const mapObs = {
@@ -222,7 +234,7 @@ function applyRoofSiteSelection(siteSnapshot, { showMessage = true } = {}) {
   }
 
   store.notify('location');
-  store.saveToStorage();
+  if (persist) store.saveToStorage();
   if (typeof scene3D !== 'undefined' && scene3D) {
     scene3D._sceneDirty = true;
   }
@@ -270,6 +282,7 @@ function startRoofBenchmark(optionalSiteSnapshot = null) {
     lat: s.lat,
     tiltDeg: s.tiltDeg,
     modulePresetId: s.modulePresetId,
+    orientationMode: s.shading.orientationMode,
     obstacles: getActiveObstacles(s.shading),
     selectedLayoutOption: s.selectedLayoutOption,
     tariffUsd: s.sizing.tariffUsd,
@@ -364,8 +377,17 @@ sectionSheetEl.addEventListener('click', (e) => {
     if (s.activeSystem !== chosenId) {
       store.setSystem(chosenId);
     }
-    if (s.siteRoof) applyRoofSiteSelection(s.siteRoof, { showMessage: false });
     s.shading.mode = 'roof';
+    s.shading.rowCountManual = null;
+    s.shading.pitchM = Number(
+      computeUnifiedRowPitch({
+        lat: s.lat,
+        tiltDeg: s.tiltDeg,
+        activeSystem: chosenId,
+        modulePresetId: s.modulePresetId,
+        orientationMode: s.shading.orientationMode
+      }).pitchM.toFixed(2)
+    );
     s.shading.subTab = getActiveObstacles(s.shading).length > 0 ? 'obstacles' : 'rows';
     store.setView('shading');
     const chosenName = s.benchmark?.result?.candidatesById?.[chosenId]?.shortAr || chosenId;
@@ -1048,7 +1070,7 @@ function syncHeaderAndLanding() {
   const hemi = s.lat >= 0 ? 'N' : 'S';
   const locShort = s.siteRoof?.shortLabel || s.siteRoof?.label || `${Math.abs(s.lat).toFixed(1)}°${hemi}`;
   const gpsLblEl = document.getElementById('gps-label');
-  if (gpsLblEl) gpsLblEl.textContent = `${locShort.split('—')[0].trim()} · ${s.locationSource || 'افتراض'}`;
+  if (gpsLblEl) gpsLblEl.textContent = locShort.split('—')[0].trim();
   const timePillEl = document.getElementById('header-time-pill');
   if (timePillEl) timePillEl.textContent = s.timeSource && s.timeSource !== 'افتراض' ? s.timeSource : formatHoursToClock(s.civilHour);
   document.getElementById('gps-dot')?.classList.toggle('live', s.gpsStatus === 'locked');

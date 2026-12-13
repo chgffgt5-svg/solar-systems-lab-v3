@@ -588,6 +588,7 @@ export function reconcileBenchmarkWithRoofLayout({
   lat = 32.85,
   tiltDeg = 30,
   modulePresetId = 'std_400',
+  orientationMode = 'portrait',
   obstacles = [],
   selectedLayoutOption = 'option1',
   tariffUsd = DEFAULT_TARIFF_USD,
@@ -606,6 +607,7 @@ export function reconcileBenchmarkWithRoofLayout({
       lat,
       activeSystem: sysId,
       tiltDeg: sysId === 'concentrator' ? Math.min(45, Math.abs(lat)) : tiltDeg,
+      orientationMode,
       modulePresetId,
       roofAreaM2: roofArea,
       roofLengthM: roof?.lengthM || baseResult.lengthM || null,
@@ -657,6 +659,32 @@ export function reconcileBenchmarkWithRoofLayout({
   const ranked = [...updatedList].sort((a, b) => (b.score || 0) - (a.score || 0));
   const winner = ranked[0] || baseResult.winner;
   const pvCand = ranked.find((c) => c.id === 'pv') || winner;
+  const dniShare = baseResult.dniSharePct ?? 65;
+  const pshDay = baseResult.pshDay ?? 5.5;
+  const roofH = baseResult.roofHeightM ?? 12;
+  const winUsable = Math.round(winner?.usableAreaM2 || baseResult.usableAreaM2 || 110);
+  const winPitch = Number(winner?.pitchM || baseResult.rowPitchM || 2.4).toFixed(2);
+
+  let reasons = baseResult.reasons || [];
+  if (winner?.id === 'concentrator') {
+    reasons = [
+      `المساحة المفيدة (${winUsable} m²) تتسع لـ ${winner.unitCount} وحدة مركّز بقدرة ${winner.capacityValue} مع مسافة صفوف ${winPitch} m.`,
+      `الإشعاع المباشر المرتفع (${dniShare}% DNI) يمنح أعلى كثافة حرارية بمتوسط ${winner.annualKwh.toLocaleString('en-US')} kWh/yr.`,
+      `توفير سنوي يُقدّر بنحو $${winner.annualSavingsUsd.toLocaleString('en-US')} وفترة استرداد أولية ${winner.paybackYears} سنة.`
+    ];
+  } else if (winner?.id === 'flatplate') {
+    reasons = [
+      `المساحة المفيدة (${winUsable} m²) تستوعب ${winner.unitCount} مجمّعاً مسطّحاً (${winner.capacityValue}) بتباعد شتوي ${winPitch} m.`,
+      `إنتاجية حرارية سنوية تُقدّر بـ ${winner.annualKwh.toLocaleString('en-US')} kWh/yr وتوفير $${winner.annualSavingsUsd.toLocaleString('en-US')}/yr.`,
+      `معامل الوصول الشمسي (${Math.round(winner.safPct || 90)}% SAF) واسترداد مبدئي خلال ${winner.paybackYears} سنة فقط.`
+    ];
+  } else if (winner) {
+    reasons = [
+      `التوزيع الهندسي يستغل ${winUsable} m² لتركيب ${winner.unitCount} لوح بقدرة ${winner.capacityValue} وإنتاج ${winner.annualKwh.toLocaleString('en-US')} kWh/yr.`,
+      `وفورات أولية تبلغ $${winner.annualSavingsUsd.toLocaleString('en-US')}/yr باسترداد مبدئي ${winner.paybackYears} سنة وSAF ${Math.round(winner.safPct || 90)}%.`,
+      `مساحة السطح (${Math.round(roofArea)} m²، ارتفاع ${roofH} m، سطوع ${pshDay} h/d) متوافقة مع مسافة الصفوف ${winPitch} m.`
+    ];
+  }
 
   return {
     ...baseResult,
@@ -666,6 +694,7 @@ export function reconcileBenchmarkWithRoofLayout({
     rowPitchM: pvCand?.pitchM || baseResult.rowPitchM,
     ranked,
     candidates: ranked,
+    reasons,
     candidatesById: {
       flatplate: ranked.find((c) => c.id === 'flatplate'),
       concentrator: ranked.find((c) => c.id === 'concentrator'),

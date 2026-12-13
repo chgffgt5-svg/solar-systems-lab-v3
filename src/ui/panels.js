@@ -36,8 +36,8 @@ export function buildAppShellHTML() {
     <nav id="project-stepper" class="project-stepper" aria-label="مسار المشروع المترابط">
       <button class="step-pill" data-step="map" type="button"><span class="step-num">1</span> السطح</button>
       <button class="step-pill" data-step="compare" type="button"><span class="step-num">2</span> الأنسب</button>
-      <button class="step-pill" data-step="shading" type="button"><span class="step-num">3</span> التظليل والتوزيع</button>
-      <button class="step-pill" data-step="sizing" type="button"><span class="step-num">4</span> التحجيم والجدوى</button>
+      <button class="step-pill" data-step="shading" type="button"><span class="step-num">3</span> التظليل</button>
+      <button class="step-pill" data-step="sizing" type="button"><span class="step-num">4</span> التحجيم</button>
       <button class="step-pill" data-step="report" type="button"><span class="step-num">5</span> التقرير</button>
     </nav>
 
@@ -671,7 +671,7 @@ function renderRoofBenchmarkSection(state) {
           <div class="bench-choice-bar"><div style="width:${Math.min(100, Math.max(10, c.score))}%"></div></div>
           <div class="bench-choice-metrics num">
             <div><span>الملاءمة:</span> <strong>${c.score}%</strong></div>
-            <div><span>الكمية:</span> <strong>${unitCount} وحدة</strong></div>
+            <div><span>السعة:</span> <strong>${c.unitLabel || `${unitCount} وحدة`}</strong></div>
             <div><span>الإنتاج:</span> <strong>${(c.annualKwh || 0).toLocaleString('en-US')} kWh</strong></div>
             <div><span>الاسترداد:</span> <strong>${c.paybackYears} سنة</strong></div>
           </div>

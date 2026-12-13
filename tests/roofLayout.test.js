@@ -131,6 +131,8 @@ describe('v8 Unified Roof Layout & Engineering Pipeline', () => {
       roofAreaM2: 180, roofLengthM: 15, roofWidthM: 12
     });
     expect(rec.candidatesById.pv.panelsCount).toBe(pvLayout.caseA.count);
+    expect(rec.reasons.join(' ')).toContain(String(rec.winner.unitCount));
+    expect(rec.reasons.join(' ')).toContain(rec.winner.capacityValue);
 
     const sizing = computeSystemSizing({
       activeSystem: 'pv',

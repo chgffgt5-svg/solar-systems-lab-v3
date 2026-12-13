@@ -53,7 +53,7 @@ export function createInitialState() {
     lon: defaultLon,
     tzOffset: 2,
     gpsStatus: 'manual',
-    gpsLabel: 'وضع يدوي عام (30.0°N)',
+    gpsLabel: 'كلية الهندسة — طرابلس',
     dayOfYear: 172,
     civilHour: 12.2,
     playing24h: false,
