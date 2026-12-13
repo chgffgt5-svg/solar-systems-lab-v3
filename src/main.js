@@ -76,13 +76,23 @@ import { renderEnergySankey } from './charts/sankey.js';
 
 import { AppStore, getTodayDayOfYear } from './state/store.js';
 import { renderDrawerContent } from './ui/drawer.js';
-import { buildAppShellHTML, renderSectionSheet, renderChartsModalHTML } from './ui/panels.js';
+import {
+  buildAppShellHTML,
+  renderSectionSheet,
+  renderChartsModalHTML,
+  renderBenchStageHud
+} from './ui/panels.js';
 import { renderLabReport } from './ui/report.js';
 import {
   renderSecretPill,
   renderSecretPopupModal,
   resolveGuideKeyFromElement
 } from './ui/secretGuide.js';
+import {
+  buildPresetSiteRoof,
+  evaluateRoofThreeSystemBenchmark
+} from './physics/sitePlanner.js';
+import { RoofMapController } from './ui/roofMapModal.js';
 
 // Register Offline PWA Service Worker scoped to Vite BASE_URL
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
@@ -96,6 +106,9 @@ const appEl = document.getElementById('app');
 appEl.innerHTML = buildAppShellHTML();
 
 const store = new AppStore();
+if (!store.state.siteRoof) {
+  store.state.siteRoof = buildPresetSiteRoof('cairo_commercial');
+}
 const solver = new ThermalSolver2D();
 const ptcSolver = new ConcentratorThermalSolver();
 const pvSolver = new PvThermalSolver();
@@ -113,7 +126,193 @@ const scenariosBackdropEl = document.getElementById('scenarios-backdrop');
 const scenariosPopoverEl = document.getElementById('popover-scenarios');
 const chartsModalBackdropEl = document.getElementById('charts-modal-backdrop');
 const chartsModalEl = document.getElementById('charts-modal');
+const benchStageHudEl = document.getElementById('bench-stage-hud');
+const roofMapBackdropEl = document.getElementById('roof-map-backdrop');
+const roofMapModalEl = document.getElementById('roof-map-modal');
 const toastEl = document.getElementById('toast-banner');
+
+let roofMapController = null;
+
+function openRoofMapModal() {
+  const s = store.state;
+  if (!s.siteRoof) s.siteRoof = buildPresetSiteRoof('cairo_commercial');
+  s.roofMapOpen = true;
+  s.drawerOpen = false;
+  s.scenariosOpen = false;
+  roofMapController?.open(s.siteRoof);
+}
+
+function closeRoofMapModal() {
+  store.state.roofMapOpen = false;
+  roofMapController?.close();
+}
+
+function applyRoofSiteSelection(siteSnapshot, { showMessage = true } = {}) {
+  if (!siteSnapshot) return;
+  const s = store.state;
+  s.siteRoof = siteSnapshot;
+  s.lat = siteSnapshot.lat;
+  s.lon = siteSnapshot.lon;
+  s.tzOffset = siteSnapshot.tzOffset ?? inferTimezoneFromLon(siteSnapshot.lon);
+
+  const opt = dailyOptimalOrientation(s.lat, s.dayOfYear);
+  s.tiltDeg = opt.tilt;
+  s.azimuthDeg = siteSnapshot.metrics?.roofAzimuthDeg ?? opt.azimuth;
+
+  if (siteSnapshot.climate) {
+    const cf = clamp(siteSnapshot.climate.cloudFactor ?? 0.94, 0.25, 1.0);
+    const tAmb = clamp(siteSnapshot.climate.tAmb ?? 27, -5, 50);
+    const wind = clamp(siteSnapshot.climate.windSpeed ?? 3.0, 0.2, 16);
+    s.params.tAmb = tAmb;
+    s.ptcParams.tAmb = tAmb;
+    s.pvParams.tAmb = tAmb;
+    s.params.windSpeed = wind;
+    s.ptcParams.windSpeed = wind;
+    s.pvParams.windMs = wind;
+    s.params.cloudFactor = cf;
+    s.ptcParams.cloudFactor = cf;
+    s.pvParams.cloudFactor = cf;
+  }
+
+  s.shading.roofAreaM2 = clamp(Math.round(siteSnapshot.metrics?.areaM2 || 150), 40, 2000);
+  if (siteSnapshot.obstacleMetrics?.hasShadowImpact) {
+    s.shading.obstacleType = 'building';
+    s.shading.obstacleHeightM = siteSnapshot.obstacleMetrics.shadingHeightM;
+    s.shading.obstacleDistM = siteSnapshot.obstacleMetrics.shadingDistM;
+    s.shading.obstacleAzDeg = siteSnapshot.obstacleMetrics.azimuthDeg;
+  } else if (!siteSnapshot.obstaclePin) {
+    s.shading.obstacleType = 'none';
+  }
+
+  store.notify('location');
+  if (typeof scene3D !== 'undefined' && scene3D) {
+    scene3D._sceneDirty = true;
+  }
+  if (showMessage) {
+    showToast(`✓ تم تطبيق السطح (${Math.round(s.shading.roofAreaM2)} m²) ومناخ الموقع على المنظومة`);
+  }
+}
+
+function startRoofBenchmark(optionalSiteSnapshot = null) {
+  if (optionalSiteSnapshot) {
+    applyRoofSiteSelection(optionalSiteSnapshot, { showMessage: false });
+  }
+  const s = store.state;
+  if (!s.siteRoof) s.siteRoof = buildPresetSiteRoof('cairo_commercial');
+  s.shading.scanningDay = false;
+
+  const snap = computeSnapshot(true);
+  const safPct = snap.shadingData?.heatmap?.safPct ?? 95;
+  const roof = s.siteRoof;
+  const res = evaluateRoofThreeSystemBenchmark({
+    lat: s.lat,
+    lon: s.lon,
+    roofAreaM2: roof.metrics?.areaM2 || s.shading.roofAreaM2 || 150,
+    usableAreaM2: roof.metrics?.usableAreaM2 || (s.shading.roofAreaM2 || 150) * 0.78,
+    lengthM: roof.metrics?.lengthM || 15,
+    widthM: roof.metrics?.widthM || 10,
+    roofAzimuthDeg: roof.metrics?.roofAzimuthDeg ?? s.azimuthDeg,
+    roofHeightM: roof.roofHeightM ?? 12,
+    safPct,
+    tAmb: s.params.tAmb,
+    windSpeed: s.params.windSpeed,
+    cloudFactor: s.ptcParams.cloudFactor ?? 0.94,
+    tariffUsd: s.sizing.tariffUsd,
+    fuelPriceUsd: s.sizing.fuelPriceUsd,
+    label: roof.label
+  });
+
+  if (s.activeView !== 'compare') {
+    store.setView('compare');
+  }
+  s.benchmark = {
+    running: true,
+    progress: 0,
+    phase: 'flatplate',
+    result: res
+  };
+  if (s.activeSystem !== 'flatplate') {
+    store.setSystem('flatplate');
+  }
+  if (typeof scene3D !== 'undefined' && scene3D) {
+    scene3D.setShadingMode(false);
+    scene3D.setActiveSystem('flatplate');
+    scene3D.resetCameraToFront(s.azimuthDeg);
+    scene3D._sceneDirty = true;
+  }
+  renderBenchStageHud(benchStageHudEl, s);
+  rebuildActiveSheet();
+}
+
+function finishRoofBenchmark() {
+  const s = store.state;
+  const res = s.benchmark?.result;
+  const winnerId = res?.winnerId || 'pv';
+  s.benchmark = {
+    running: false,
+    progress: 100,
+    phase: 'done',
+    result: res || null
+  };
+  if (s.activeSystem !== winnerId) {
+    store.setSystem(winnerId);
+  }
+  if (typeof scene3D !== 'undefined' && scene3D) {
+    scene3D.setShadingMode(false);
+    scene3D.setActiveSystem(winnerId);
+    scene3D.resetCameraToFront(s.azimuthDeg);
+    scene3D._sceneDirty = true;
+  }
+  renderBenchStageHud(benchStageHudEl, s);
+  rebuildActiveSheet();
+  if (res?.winner) {
+    showToast(`🏆 اكتمل الفحص (100%): النظام الأنسب لسطحك هو ${res.winner.nameAr}`);
+  }
+}
+
+roofMapController = new RoofMapController({
+  modalEl: roofMapModalEl,
+  backdropEl: roofMapBackdropEl,
+  onClose: closeRoofMapModal,
+  onConfirmCompare: (siteSnap) => {
+    closeRoofMapModal();
+    startRoofBenchmark(siteSnap);
+  },
+  onConfirmShading: (siteSnap) => {
+    closeRoofMapModal();
+    applyRoofSiteSelection(siteSnap, { showMessage: false });
+    store.state.shading.subTab = siteSnap.obstacleMetrics?.hasShadowImpact ? 'obstacles' : 'rows';
+    store.setView('shading');
+    showToast(`⛅ تم نقل السطح (${Math.round(siteSnap.metrics?.areaM2 || 140)} m²) لاستوديو التظليل 3D`);
+  }
+});
+
+document.getElementById('btn-open-roof-map')?.addEventListener('click', openRoofMapModal);
+benchStageHudEl?.addEventListener('click', (e) => {
+  if (e.target.closest('#btn-bench-hud-skip')) {
+    finishRoofBenchmark();
+  }
+});
+sectionSheetEl.addEventListener('click', (e) => {
+  if (e.target.closest('#btn-sh-open-map, #btn-cmp-open-map')) {
+    openRoofMapModal();
+  } else if (e.target.closest('#btn-cmp-run-bench')) {
+    startRoofBenchmark();
+  } else if (e.target.closest('#btn-bench-skip')) {
+    finishRoofBenchmark();
+  } else if (e.target.closest('#btn-bench-to-shading')) {
+    const s = store.state;
+    if (s.siteRoof) applyRoofSiteSelection(s.siteRoof, { showMessage: false });
+    s.shading.subTab = s.siteRoof?.obstacleMetrics?.hasShadowImpact ? 'obstacles' : 'rows';
+    store.setView('shading');
+  } else if (e.target.closest('#btn-bench-to-sizing')) {
+    const winnerId = store.state.benchmark?.result?.winnerId || store.state.activeSystem;
+    if (store.state.activeSystem !== winnerId) {
+      store.setSystem(winnerId);
+    }
+    store.setView('sizing');
+  }
+});
 
 let toastTimer = null;
 function showToast(msg) {
@@ -1393,6 +1592,12 @@ function syncDrawer() {
     toggleLiveLab(!store.state.liveLabOpen);
     syncDrawer();
   });
+
+  drawerEl.querySelector('[data-action="open-roof-map"]')?.addEventListener('click', () => {
+    store.state.drawerOpen = false;
+    syncDrawer();
+    openRoofMapModal();
+  });
 }
 
 function performResetAll() {
@@ -1404,6 +1609,7 @@ function performResetAll() {
     arFinder = null;
   }
   closeChartsModal();
+  closeRoofMapModal();
   scene3D.clearProbe();
   document.getElementById('thermal-probe-pin').classList.remove('visible');
   scada.samples = [];
@@ -1417,6 +1623,8 @@ function performResetAll() {
   cachedAnalytics = null;
 
   store.resetAll();
+  store.state.siteRoof = buildPresetSiteRoof('cairo_commercial');
+  renderBenchStageHud(benchStageHudEl, store.state);
   scene3D.setActiveSystem('flatplate');
   const snap = computeSnapshot(true);
   solver.reset(store.state.params.tInlet);
@@ -2056,6 +2264,15 @@ document.addEventListener(
 document.querySelectorAll('#system-switcher .sys-tab[data-sys]').forEach((btn) => {
   btn.addEventListener('click', () => {
     const sys = btn.dataset.sys;
+    if (store.state.benchmark?.running) {
+      store.state.benchmark = {
+        ...store.state.benchmark,
+        running: false,
+        progress: 100,
+        phase: 'done'
+      };
+      renderBenchStageHud(benchStageHudEl, store.state);
+    }
     if (store.state.activeView === 'compare' || store.state.activeView === 'shading') {
       store.state.activeView = 'monitor';
     }
@@ -2265,13 +2482,10 @@ function runShowcaseScenario(id) {
     s.playing24h = false;
     s.flirEnabled = false;
     scene3D.setShadingMode(false);
-    syncCloudAllSystems(0.65);
-    syncWindAllSystems(8.5);
-    s.activeView = 'compare';
-    rebuildActiveSheet();
+    startRoofBenchmark();
     syncHeaderAndLanding();
     syncDrawer();
-    showToast('✓ سيناريو تقييم صلاحية الموقع: غيوم 35% + رياح 8.5 m/s');
+    showToast('🚀 جاري تشغيل المقارنة الحية (0→100%) على السطح المحدد...');
   } else if (id === 'pv_hotspot') {
     s.shading.scanningDay = false;
     s.playing24h = false;
@@ -2435,7 +2649,8 @@ function toggleSecretMode() {
         toggleSecretMode();
       }
     } else if (e.key === 'Escape') {
-      if (store.state.chartsModalOpen) closeChartsModal();
+      if (store.state.roofMapOpen) closeRoofMapModal();
+      else if (store.state.chartsModalOpen) closeChartsModal();
       else if (store.state.scenariosOpen) closeScenariosModal();
       else if (store.state.activeKpiFormula) {
         store.state.activeKpiFormula = null;
@@ -2466,6 +2681,7 @@ store.subscribe((_, reason) => {
   const isSh = store.state.activeView === 'shading';
   if (!isSh) store.state.shading.scanningDay = false;
   scene3D.setShadingMode(isSh);
+  scene3D.setActiveSystem(store.state.activeSystem);
   syncHeaderAndLanding();
   syncDrawer();
   if (reason === 'view' || reason === 'system') rebuildActiveSheet();
@@ -2532,6 +2748,38 @@ function tick(now) {
     }
   }
 
+  if (!s.siteRoof) {
+    s.siteRoof = buildPresetSiteRoof('cairo_commercial');
+  }
+
+  // Live Animated 0% -> 100% 3-System Morphing Roof Benchmark
+  if (s.benchmark?.running) {
+    s.benchmark.progress = Math.min(100, s.benchmark.progress + wallDt * (100 / 5.4));
+    const pct = Math.round(s.benchmark.progress);
+    const nextPhase = s.benchmark.progress < 33 ? 'flatplate' : s.benchmark.progress < 66 ? 'concentrator' : 'pv';
+
+    renderBenchStageHud(benchStageHudEl, s);
+    const livePctEl = document.getElementById('bench-live-pct');
+    const liveBarEl = document.getElementById('bench-live-bar');
+    if (livePctEl) livePctEl.textContent = `${pct}%`;
+    if (liveBarEl) liveBarEl.style.width = `${pct}%`;
+
+    if (s.benchmark.progress >= 100) {
+      finishRoofBenchmark();
+    } else if (nextPhase !== s.benchmark.phase) {
+      s.benchmark.phase = nextPhase;
+      store.setSystem(nextPhase);
+      scene3D.setShadingMode(false);
+      scene3D.setActiveSystem(nextPhase);
+      scene3D._sceneDirty = true;
+      renderAccum = 1.5;
+      renderBenchStageHud(benchStageHudEl, s);
+      rebuildActiveSheet();
+    }
+  } else if (benchStageHudEl?.classList.contains('open')) {
+    renderBenchStageHud(benchStageHudEl, s);
+  }
+
   const computed = computeSnapshot(false);
   const perf = computed.twin.actual;
 
@@ -2551,6 +2799,7 @@ function tick(now) {
   const isAnimating =
     s.playing24h ||
     (s.activeView === 'shading' && s.shading.scanningDay) ||
+    Boolean(s.benchmark?.running) ||
     s.liveLabOpen ||
     Math.abs(s.explode - (scene3D.collectorMesh?.explodeCurrent ?? 0)) > 0.01;
 
@@ -2559,7 +2808,7 @@ function tick(now) {
     s.tiltDeg.toFixed(1), s.azimuthDeg.toFixed(1), s.explode.toFixed(2), s.glassOpacity.toFixed(2),
     s.flirEnabled ? 1 : 0, s.flirSplit.toFixed(2), s.liveLabOpen ? 1 : 0,
     s.params.windSpeed.toFixed(1), s.faults.dust ? 1 : 0, s.faults.uConfig ? 1 : 0,
-    s.shading.pitchM, s.shading.orientationMode, s.shading.obstacleType,
+    s.shading.pitchM, s.shading.roofAreaM2, s.shading.orientationMode, s.shading.obstacleType,
     s.shading.obstacleHeightM, s.shading.obstacleDistM, s.shading.obstacleAzDeg, s.shading.benefitMode
   ].join('|');
   if (sceneStateKey !== lastSceneStateKey) {

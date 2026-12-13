@@ -1,4 +1,4 @@
-const CACHE_NAME = 'solar-suite-v6-1';
+const CACHE_NAME = 'solar-suite-v7';
 const BASE = '/solar-systems-lab-v3/';
 const CORE_ASSETS = [
   BASE,

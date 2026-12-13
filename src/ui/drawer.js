@@ -54,6 +54,14 @@ export const DRAWER_GROUPS = [
         icon: '⊞'
       },
       {
+        id: 'roofmap',
+        action: 'open-roof-map',
+        guide: 'btn-open-roof-map',
+        title: 'اختيار السطح عبر الأقمار الصناعية',
+        sub: 'رسم مساحة السطح الحقيقية، ارتفاع المبنى، وتحديد عوائق الجوار',
+        icon: '🛰️'
+      },
+      {
         id: 'report',
         title: 'التقرير الهندسي التنفيذي (PDF / CSV)',
         sub: 'تقرير احترافي جاهز للطباعة وتصدير جداول البيانات',

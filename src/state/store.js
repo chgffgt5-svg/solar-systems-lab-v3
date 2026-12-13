@@ -30,6 +30,16 @@ export function createInitialState() {
     activeKpiFormula: null,
     scenariosOpen: false,
 
+    // Satellite Roof Picker & 0->100% Morphing Benchmark State (v7)
+    roofMapOpen: false,
+    siteRoof: null,
+    benchmark: {
+      running: false,
+      progress: 0,
+      phase: 'idle',
+      result: null
+    },
+
     // Shared Location & Time (location-agnostic defaults)
     lat: defaultLat,
     lon: defaultLon,
@@ -146,6 +156,15 @@ export class AppStore {
     this.state.panelCompact = false;
     this.state.activeKpiFormula = null;
     this.state.scenariosOpen = false;
+    this.state.roofMapOpen = false;
+    if (view !== 'compare' && this.state.benchmark?.running) {
+      this.state.benchmark = {
+        ...this.state.benchmark,
+        running: false,
+        progress: 100,
+        phase: 'done'
+      };
+    }
     if (view !== 'monitor' && this.state.liveLabOpen) {
       this.state.liveLabOpen = false;
     }

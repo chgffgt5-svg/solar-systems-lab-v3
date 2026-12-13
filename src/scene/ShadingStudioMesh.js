@@ -60,6 +60,7 @@ export class ShadingStudioMesh {
     const trim = new THREE.LineSegments(trimGeo, new THREE.LineBasicMaterial({ color: 0x334155 }));
     trim.position.y = -0.04;
     this.root.add(trim);
+    this.roofTrim = trim;
 
     // Array Pivot rotated to compass Azimuth (matches ENU convention: rotation.y = Math.PI - azRad)
     this.arrayPivot = new THREE.Group();
@@ -159,6 +160,11 @@ export class ShadingStudioMesh {
   updateFromStudio({ tiltDeg, azimuthDeg, cfg, instantShading, baseSystem = 'pv' }) {
     const s = this.scaleM;
     const L = getModuleChordLength(cfg.orientationMode) * s;
+    const roofAreaScale = Math.max(0.72, Math.min(1.35, Math.sqrt((cfg.roofAreaM2 || 150) / 150)));
+    this.roofSlab.scale.set(roofAreaScale, 1, roofAreaScale);
+    if (this.roofTrim) {
+      this.roofTrim.scale.set(roofAreaScale, 1, roofAreaScale);
+    }
     const pitchScene = clamp(cfg.pitchM, 1.1, 6.2) * s;
     const betaRad = degToRad(clamp(tiltDeg, 2, 72));
 

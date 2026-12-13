@@ -1,11 +1,10 @@
-# Implementation Tasks — Seamless Solar Engineering Platform (v6)
+# Implementation Tasks — Satellite Roof Picker & 3-System Morphing Benchmark (v7)
 
-- [x] **T0:** Bootstrap environment (`npm ci`), verify baseline `npm test` (42 tests), and push `v5-shading-backup` tag to `origin`.
-- [x] **T1:** Update Spec Kit files (`.specify/spec.md`, `.specify/plan.md`, `.specify/tasks.md`) for v6.
-- [x] **T2:** Extend `src/physics/shadingStudio.js` with `computeObstacleSetbackM`, `computeObstacleIsolatedLoss`, and `computeFullDayShadowScan`.
-- [x] **T3:** Extend `src/physics/engineeringTools.js` with 25-year financial modeling (`LCOE`, `IRR`, `NPV`, `O&M`, `cashflow25Yr`), `evaluateMaintenanceDecision`, and `evaluateSiteSuitability`.
-- [x] **T4:** Add `drawCashflow25YrChart` in `src/charts/charts.js` and `drawShadingIvPreview` in `src/charts/shadingCharts.js`.
-- [x] **T5:** Overhaul navigation, shell, and sheets in `src/ui/drawer.js`, `src/ui/panels.js`, `src/styles/layout.css`, and `src/styles/components.css` (remove `#charts-prompt-bar`, move sensors to Drawer Group 5, add `#sun-control-pill`, `#kpi-formula-popover`, `#popover-scenarios`, Shading 2.0 report/setback/preview, Sizing 25-yr Cashflow/LCOE, Audit Smart Maintenance, Compare Site Suitability, and Faults micro-enhancements).
-- [x] **T6:** Wire runtime, continuous full-day scan loop, state (`src/state/store.js`), `src/main.js`, `src/ui/secretGuide.js`, and bump `public/sw.js` (`solar-suite-v6`).
-- [x] **T7:** Add comprehensive Vitest unit tests in `tests/shadingStudio.test.js` and `tests/engineeringTools.test.js`, run `npm test`, `npm run build`, and commercial terminology audit.
-- [x] **T8:** Commit, push to `origin` (`solar-systems-lab-v3`), wait for GitHub Actions deploy, and execute live Desktop + Mobile browser QA with screenshots (including v6.1 adaptive WebGL/software-GL pacing, wall-clock scan progression, and Shading Auto-Fix baseline/peak-clearance polish).
+- [x] **T0:** Create and push `v6-seamless-backup` git tag on `chgffgt5-svg/solar-systems-lab-v3`, and update `.specify/spec.md`, `.specify/plan.md`, and `.specify/tasks.md` for v7.
+- [x] **T1:** Implement `src/physics/sitePlanner.js` (Web Mercator helpers, `createDefaultRoofRectangle`, `computeRoofPolygonMetrics`, `computeObstacleFromMapPin`, `ROOF_MAP_PRESETS`, `fetchSiteClimate`, `fetchNearbyBuildingHeight`, `searchMapLocation`, `evaluateRoofThreeSystemBenchmark`).
+- [x] **T2:** Implement `src/ui/roofMapModal.js` (`RoofMapController` native Canvas satellite/OSM tile map, polygon roof drawing, neighbor obstacle pin, search, GPS, presets, live readouts, and height sliders).
+- [x] **T3:** Extend `src/state/store.js` with `roofMapOpen`, `siteRoof`, and `benchmark` state; update `src/scene/ShadingStudioMesh.js` to scale roof slab from `roofAreaM2`.
+- [x] **T4:** Update `src/ui/panels.js`, `src/ui/drawer.js`, `src/ui/secretGuide.js`, `src/styles/layout.css`, and `src/styles/components.css` with top header roof button, `#bench-stage-hud`, `#roof-map-modal`, live `0%→100%` benchmark cards, `#bench-winner-card`, and mobile non-overlap rules.
+- [x] **T5:** Wire `RoofMapController`, `applyRoofSiteSelection`, animated `0%→100%` 3-system morphing loop (`startRoofBenchmark`/`finishRoofBenchmark`), Scenario 1 update, and `sw.js` bump (`solar-suite-v7`) in `src/main.js`.
+- [x] **T6:** Add unit tests in `tests/sitePlanner.test.js`, run `npm test`, `npm run build`, and commercial terminology audit (`rg`).
+- [ ] **T7:** Mark Spec Kit criteria complete, commit & push to `origin main`, wait for GitHub Actions deploy, and execute live Desktop (`1280×800`) + Mobile (`390×844`) browser QA with screenshots.

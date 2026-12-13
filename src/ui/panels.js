@@ -21,6 +21,9 @@ export function buildAppShellHTML() {
       </div>
 
       <div class="header-end">
+        <button id="btn-open-roof-map" class="header-roof-btn" type="button" title="اختيار السطح من خريطة الأقمار الصناعية">
+          <span>🛰️</span><span class="roof-btn-label">السطح</span>
+        </button>
         <button id="btn-reset-all" class="header-reset-btn" type="button" title="إعادة تعيين المنظومة للوضع القياسي">
           <span>↺</span><span class="reset-label">إعادة الكل</span>
         </button>
@@ -232,8 +235,8 @@ export function buildAppShellHTML() {
       </div>
       <div class="scenarios-list">
         <button class="scenario-card" data-scenario="site_compare" type="button">
-          <span class="scenario-title">1. تقييم صلاحية الموقع ومقارنة الأنظمة</span>
-          <span class="scenario-sub">تطبيق اختبار الغيوم والرياح على FPC وPTC وPV وتحديد النظام الأنسب لإحداثيات GPS</span>
+          <span class="scenario-title">1. مقارنة الأنظمة الـ 3 على السطح (0→100%)</span>
+          <span class="scenario-sub">اختبار تفاعلي حي يعرض FPC وPTC وPV بالتتابع على السطح المختار ويرسّخ النظام الأفضل</span>
         </button>
         <button class="scenario-card" data-scenario="pv_hotspot" type="button">
           <span class="scenario-title">2. النقطة الساخنة 140°C بكاميرا FLIR</span>
@@ -250,12 +253,113 @@ export function buildAppShellHTML() {
       </div>
     </div>
 
+    <!-- Floating 0%->100% 3-System Morphing Benchmark Stage HUD -->
+    <div id="bench-stage-hud" class="bench-stage-hud" aria-live="polite"></div>
+
     <!-- Active Sub-View Sheet -->
     <section id="section-sheet" class="section-sheet" aria-live="polite"></section>
 
     <!-- Full-Size On-Demand Charts & Telemetry Modal -->
     <div id="charts-modal-backdrop" class="charts-modal-backdrop"></div>
     <section id="charts-modal" class="charts-modal" aria-label="نافذة المخططات والقراءات الحية"></section>
+
+    <!-- Satellite Roof & Neighbor Obstacle Picker Modal -->
+    <div id="roof-map-backdrop" class="roof-map-backdrop"></div>
+    <section id="roof-map-modal" class="roof-map-modal" aria-label="تحديد السطح عبر الأقمار الصناعية">
+      <div class="roof-map-head">
+        <div class="roof-map-title-group">
+          <span class="roof-map-title">🛰️ اختيار السطح الحقيقي وتحديد عوائق الجوار</span>
+          <span class="roof-map-sub">ارسم حدود السطح لحساب المساحة (m²) والأبعاد، واجلب المناخ وارتفاع المبنى تلقائياً</span>
+        </div>
+        <button id="btn-roof-map-close" class="btn sm" type="button">إغلاق ×</button>
+      </div>
+
+      <div class="roof-map-toolbar">
+        <div class="roof-search-box">
+          <input id="roof-search-input" class="input-sm" type="search" placeholder="ابحث عن مدينة أو حي (مثل: طرابلس، سبها، القاهرة، لندن)..." />
+          <button id="btn-roof-search" class="btn sm" type="button">بحث</button>
+          <button id="btn-roof-gps" class="btn sm primary" type="button">📍 موقعي GPS</button>
+          <div id="roof-search-results" class="roof-search-results"></div>
+        </div>
+        <div class="roof-preset-row">
+          <button class="roof-preset-btn" data-preset="tripoli_home" type="button">طرابلس (منزل)</button>
+          <button class="roof-preset-btn" data-preset="sebha_industrial" type="button">سبها (صناعي)</button>
+          <button class="roof-preset-btn" data-preset="cairo_commercial" type="button">القاهرة (تجاري)</button>
+          <button class="roof-preset-btn" data-preset="london_cloudy" type="button">لندن (غائم)</button>
+          <span class="roof-layer-group">
+            <button class="roof-layer-btn active" data-layer="satellite" type="button">قمر صناعي</button>
+            <button class="roof-layer-btn" data-layer="osm" type="button">شوارع</button>
+          </span>
+        </div>
+      </div>
+
+      <div class="roof-map-body">
+        <div class="roof-canvas-stage">
+          <div class="roof-tools-bar">
+            <button class="roof-tool-btn active" data-tool="pan" type="button">✋ تحريك / تعديل أركان</button>
+            <button class="roof-tool-btn" data-tool="draw_roof" type="button">✏️ إضافة نقاط السطح</button>
+            <button class="roof-tool-btn" data-tool="place_obs" type="button">🏢 وضع عائق مجاور</button>
+            <button id="btn-roof-new-poly" class="btn xs" type="button">رسم سطح جديد</button>
+            <button id="btn-roof-undo" class="btn xs" type="button">↩ تراجع</button>
+            <button id="btn-roof-default-rect" class="btn xs" type="button">▢ مستطيل</button>
+            <button id="btn-roof-clear-obs" class="btn xs" type="button">مسح العائق</button>
+          </div>
+
+          <div class="roof-canvas-wrap">
+            <canvas id="roof-map-canvas"></canvas>
+            <div class="roof-zoom-controls">
+              <button id="btn-roof-zoom-in" class="btn xs" type="button">+</button>
+              <span id="roof-zoom-badge" class="roof-zoom-badge num">Z18</span>
+              <button id="btn-roof-zoom-out" class="btn xs" type="button">−</button>
+            </div>
+            <div id="roof-tool-hint" class="roof-tool-hint">اسحب الخريطة للتحريك أو اسحب أركان المضلع لتعديل مساحة السطح.</div>
+          </div>
+        </div>
+
+        <aside class="roof-map-sidebar">
+          <div class="roof-stats-grid">
+            <div class="roof-stat-box">
+              <span class="roof-stat-label">الإحداثيات والتوقيت</span>
+              <span id="roof-val-coords" class="roof-stat-val num">—</span>
+            </div>
+            <div class="roof-stat-box highlight">
+              <span class="roof-stat-label">المساحة الفعلية والمتاحة</span>
+              <span id="roof-val-area" class="roof-stat-val num">—</span>
+            </div>
+            <div class="roof-stat-box">
+              <span class="roof-stat-label">الأبعاد والتوجيه</span>
+              <span id="roof-val-dims" class="roof-stat-val num">—</span>
+            </div>
+            <div class="roof-stat-box">
+              <span class="roof-stat-label">العائق المجاور للظلال</span>
+              <span id="roof-val-obs" class="roof-stat-val num">—</span>
+            </div>
+            <div class="roof-stat-box">
+              <span class="roof-stat-label">مناخ الموقع الحي</span>
+              <span id="roof-val-climate" class="roof-stat-val num">—</span>
+            </div>
+          </div>
+
+          <div class="roof-sliders-box">
+            <div class="slider-row">
+              <div class="slider-head"><span>ارتفاع المبنى (السطح)</span><span id="val-roof-height" class="num">15 m</span></div>
+              <input id="slider-roof-height" type="range" min="3" max="40" step="1" value="15" />
+            </div>
+            <div class="slider-row">
+              <div class="slider-head"><span>ارتفاع العائق المجاور</span><span id="val-obs-height" class="num">17 m</span></div>
+              <input id="slider-obs-height" type="range" min="3" max="45" step="1" value="17" />
+            </div>
+            <div id="roof-val-intel-status" class="roof-intel-status">جاهز</div>
+            <button id="btn-roof-fetch-intel" class="btn sm" type="button" style="width:100%">🔄 تحديث المناخ والارتفاع الحي (Open-Meteo / OSM)</button>
+          </div>
+
+          <div class="roof-confirm-actions">
+            <button id="btn-roof-confirm-compare" class="btn primary" type="button" style="width:100%">🚀 اعتمد السطح وابدأ مقارنة الأنظمة الـ 3 (0→100%)</button>
+            <button id="btn-roof-confirm-shading" class="btn" type="button" style="width:100%">⛅ نقل السطح والعائق لاستوديو التظليل 3D</button>
+          </div>
+        </aside>
+      </div>
+    </section>
 
     <!-- Slide-out Categorized RTL Drawer -->
     <div id="drawer-backdrop" class="drawer-backdrop"></div>
@@ -395,6 +499,197 @@ export function renderChartsModalHTML(modalEl, state, computed) {
   `;
 }
 
+export function renderBenchStageHud(hudEl, state) {
+  if (!hudEl) return;
+  const bench = state.benchmark;
+  if (!bench || !bench.running) {
+    hudEl.classList.remove('open');
+    hudEl.dataset.phase = '';
+    hudEl.innerHTML = '';
+    return;
+  }
+
+  hudEl.classList.add('open');
+  const pct = Math.max(0, Math.min(100, Math.round(bench.progress || 0)));
+  const phaseMap = {
+    flatplate: { step: '1/3', name: 'السخان المسطّح (FPC)', color: '#fb923c' },
+    concentrator: { step: '2/3', name: 'المركّز الشمسي المكافئ (PTC)', color: '#a78bfa' },
+    pv: { step: '3/3', name: 'الألواح الكهروضوئية (PV)', color: '#38bdf8' }
+  };
+  const info = phaseMap[bench.phase] || phaseMap.flatplate;
+  const phaseOrder = ['flatplate', 'concentrator', 'pv'];
+  const activeIdx = phaseOrder.indexOf(bench.phase);
+
+  if (hudEl.dataset.phase === bench.phase && hudEl.querySelector('#bench-hud-pct')) {
+    const pctEl = hudEl.querySelector('#bench-hud-pct');
+    const barEl = hudEl.querySelector('#bench-hud-bar');
+    if (pctEl) pctEl.textContent = `${pct}%`;
+    if (barEl) barEl.style.width = `${pct}%`;
+    return;
+  }
+
+  hudEl.dataset.phase = bench.phase;
+  const pillsHtml = phaseOrder.map((pid, i) => {
+    const label = pid === 'flatplate' ? 'FPC' : pid === 'concentrator' ? 'PTC' : 'PV';
+    const cls = i < activeIdx ? 'done' : i === activeIdx ? 'active' : 'wait';
+    return `<span class="bench-hud-pill ${cls}">${i < activeIdx ? '✓ ' : ''}${label}</span>`;
+  }).join('');
+
+  hudEl.innerHTML = `
+    <div class="bench-hud-top">
+      <span class="bench-hud-badge" style="color:${info.color}">اختبار ${info.step} • ${info.name}</span>
+      <span id="bench-hud-pct" class="bench-hud-pct num">${pct}%</span>
+    </div>
+    <div class="bench-hud-track"><div id="bench-hud-bar" class="bench-hud-bar" style="width:${pct}%;background:${info.color}"></div></div>
+    <div class="bench-hud-foot">
+      <div class="bench-hud-pills">${pillsHtml}</div>
+      <button id="btn-bench-hud-skip" class="btn xs" type="button">تخطي للمتصدّر ⏭</button>
+    </div>
+  `;
+}
+
+function renderRoofBenchmarkSection(state) {
+  const roof = state.siteRoof;
+  const areaM2 = Math.round(roof?.metrics?.areaM2 || 180);
+  const usableM2 = Math.round(roof?.metrics?.usableAreaM2 || 140);
+  const lenM = (roof?.metrics?.lengthM || 18).toFixed(1);
+  const widM = (roof?.metrics?.widthM || 10).toFixed(1);
+  const heightM = roof?.roofHeightM || 15;
+  const obsTxt = roof?.obstacleMetrics
+    ? `عائق مجاور: ${roof.obstacleMetrics.distanceM} m (${roof.obstacleMetrics.relHeightM > 0 ? `+${roof.obstacleMetrics.relHeightM}m` : 'منخفض'})`
+    : 'بدون عوائق جوار محيطة';
+  const locationName = roof?.label || `${state.lat.toFixed(2)}°, ${state.lon.toFixed(2)}°`;
+
+  const bench = state.benchmark || { running: false, progress: 0, phase: 'idle', result: null };
+  let benchStatusHtml = '';
+
+  if (bench.running) {
+    const pct = Math.max(0, Math.min(100, Math.round(bench.progress || 0)));
+    const phaseOrder = ['flatplate', 'concentrator', 'pv'];
+    const activeIdx = phaseOrder.indexOf(bench.phase);
+    const meta = {
+      flatplate: { title: 'السخان المسطّح (FPC)', sub: 'اختبار الكفاءة الحرارية على السطح' },
+      concentrator: { title: 'المركّز الشمسي (PTC)', sub: 'فحص شروط المساحة ≥120 m² وDNI' },
+      pv: { title: 'الألواح الكهروضوئية (PV)', sub: 'تقدير القدرة الكلية والعائد الكهربائي' }
+    };
+    const candMap = bench.result?.candidatesById || {};
+    const stepCardsHtml = phaseOrder.map((pid, idx) => {
+      const stateCls = idx < activeIdx ? 'done' : idx === activeIdx ? 'active' : 'wait';
+      const cand = candMap[pid];
+      const statusTxt = idx < activeIdx
+        ? (cand?.eligible === false ? `غير مؤهل (${cand.score})` : `انتهى: ${cand?.score ?? '—'}/100`)
+        : idx === activeIdx
+          ? 'جاري المحاكاة والقياس على 3D...'
+          : 'في الانتظار...';
+      return `
+        <div class="bench-step-card ${stateCls}" data-bench-id="${pid}">
+          <div class="bench-step-title">${meta[pid].title}</div>
+          <div class="bench-step-sub">${statusTxt}</div>
+        </div>
+      `;
+    }).join('');
+
+    benchStatusHtml = `
+      <div id="bench-live-card" class="bench-live-card">
+        <div class="bench-live-head">
+          <span>⚙️ جاري تقييم ومقارنة الأنظمة الـ 3 على سطحك الفعلي...</span>
+          <span id="bench-live-pct" class="num" style="color:var(--copper-bright);font-weight:800">${pct}%</span>
+        </div>
+        <div class="bench-live-track">
+          <div id="bench-live-bar" class="bench-live-bar" style="width:${pct}%"></div>
+        </div>
+        <div class="bench-steps-grid">${stepCardsHtml}</div>
+        <div style="display:flex;justify-content:flex-end;margin-top:6px">
+          <button id="btn-bench-skip" class="btn sm" type="button">تخطي وعرض النتيجة النهائية ⏭</button>
+        </div>
+      </div>
+    `;
+  } else if (bench.result) {
+    const res = bench.result;
+    const w = res.winner;
+    const rowsHtml = res.ranked.map((c, idx) => `
+      <tr class="${c.id === res.winnerId ? 'bench-row-winner' : ''}">
+        <td>${idx === 0 ? '🏆 #1' : `#${idx + 1}`}</td>
+        <td><strong>${c.shortAr}</strong></td>
+        <td class="num">${c.score}/100</td>
+        <td class="num">${c.unitLabel}</td>
+        <td class="num">${c.annualKwh.toLocaleString('en-US')} ${c.energyUnit === 'kWh_e' ? 'kWhₑ' : 'kWhₜₕ'}</td>
+        <td class="num">$${c.annualSavingsUsd.toLocaleString('en-US')}</td>
+        <td class="num">${c.paybackYears} yr | $${c.lcoeUsdKwh}</td>
+        <td><span class="bench-elig-pill ${c.eligible ? 'ok' : 'no'}">${c.eligibilityLabel}</span></td>
+      </tr>
+    `).join('');
+
+    const reasonsHtml = res.reasons.map((r) => `<li class="bench-reason-item">${r}</li>`).join('');
+    const tradeoffsHtml = res.runnerUpTradeoffs.map((t) => `
+      <div class="bench-tradeoff-item">
+        <div class="bench-tradeoff-title">${t.title}</div>
+        <div class="bench-tradeoff-detail">${t.detail}</div>
+      </div>
+    `).join('');
+
+    benchStatusHtml = `
+      <div id="bench-winner-card" class="bench-winner-card">
+        <div class="bench-winner-head">
+          <div>
+            <div class="bench-winner-eyebrow">النتيجة النهائية لاختبار السطح (100%)</div>
+            <div class="bench-winner-title">🏆 النظام الأنسب لسطحك: ${w.nameAr}</div>
+          </div>
+          <div class="bench-winner-score num">${w.score}<span>/100</span></div>
+        </div>
+        <div class="bench-winner-kpis">
+          <span>المساحة المستغلة: <strong class="num">${res.usableAreaM2} m²</strong></span>
+          <span>التركيب المقترح: <strong class="num">${w.unitLabel}</strong></span>
+          <span>التوفير السنوي: <strong class="num">$${w.annualSavingsUsd.toLocaleString('en-US')}/yr</strong></span>
+          <span>الاسترداد / IRR: <strong class="num">${w.paybackYears} yr (${w.irrPct}%)</strong></span>
+        </div>
+        <div class="bench-reasons-box">
+          <div class="bench-subhead">لماذا تم ترشيح هذا النظام تحديداً؟</div>
+          <ul class="bench-reasons-list">${reasonsHtml}</ul>
+        </div>
+        <div class="bench-table-wrap">
+          <table class="bench-table">
+            <thead>
+              <tr>
+                <th>الترتيب</th>
+                <th>النظام</th>
+                <th>التقييم</th>
+                <th>السعة على السطح</th>
+                <th>الإنتاج السنوي</th>
+                <th>العائد/سنة</th>
+                <th>استرداد | LCOE</th>
+                <th>الأهلية</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>
+        <div class="bench-tradeoffs-grid">${tradeoffsHtml}</div>
+        <div class="bench-handoff-row">
+          <button id="btn-bench-to-shading" class="btn sm primary" type="button">⛅ فحص الظل والسطح في الاستوديو 3D</button>
+          <button id="btn-bench-to-sizing" class="btn sm" type="button">📊 تحليل التكلفة والعائد 25 سنة للنظام الفائز</button>
+        </div>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="roof-bench-shell">
+      <div class="roof-active-strip">
+        <div class="roof-active-info">
+          <span class="roof-active-name">🛰️ ${locationName}</span>
+          <span class="roof-active-meta num">${areaM2} m² (متاح ${usableM2} m²) · ${lenM}×${widM} m · ارتفاع ${heightM} m · ${obsTxt}</span>
+        </div>
+        <div class="btn-row">
+          <button id="btn-cmp-open-map" class="btn sm" type="button">🛰️ اختر / ارسم السطح من الخريطة</button>
+          <button id="btn-cmp-run-bench" class="btn sm primary" type="button">🚀 ابدأ مقارنة الأنظمة الـ 3 (0→100%)</button>
+        </div>
+      </div>
+      ${benchStatusHtml}
+    </div>
+  `;
+}
+
 export function renderSectionSheet(sheetEl, state, computed) {
   const view = state.activeView;
   const sys = state.activeSystem;
@@ -430,9 +725,14 @@ export function renderSectionSheet(sheetEl, state, computed) {
     const optD = shadingData.optCurve?.bestPitch?.pitchM || safePitch;
     const scanPct = Math.max(0, Math.min(100, Math.round(((state.civilHour - 6.5) / 11.0) * 100)));
 
-    let scanBannerHtml = '';
+    let scanBannerHtml = `
+      <div class="roof-sh-strip">
+        <span class="roof-sh-meta">🛰️ السطح: <strong>${state.siteRoof?.label || `${state.lat.toFixed(2)}°, ${state.lon.toFixed(2)}°`}</strong> (${Math.round(sh.roofAreaM2 || 120)} m²${state.siteRoof?.obstacleMetrics ? ` | عائق ${state.siteRoof.obstacleMetrics.distanceM}m` : ''})</span>
+        <button id="btn-sh-open-map" class="btn xs" type="button">🛰️ جلب السطح والعائق من الخريطة</button>
+      </div>
+    `;
     if (sh.scanningDay) {
-      scanBannerHtml = `
+      scanBannerHtml += `
         <div class="fault-sub-panel" style="border-color:rgba(56,189,248,0.6);background:rgba(14,165,233,0.1)">
           <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.78rem;font-weight:700;color:#7dd3fc">
             <span>🔍 جارٍ مسح اليوم كاملاً (06:30 – 17:30)...</span>
@@ -1232,6 +1532,7 @@ export function renderSectionSheet(sheetEl, state, computed) {
         </div>
       </div>
       <div class="sheet-body">
+        ${renderRoofBenchmarkSection(state)}
         ${
           suit
             ? `<div id="compare-suitability-card" class="card-block" style="border-color:rgba(217,130,69,0.55);background:rgba(217,130,69,0.08)">

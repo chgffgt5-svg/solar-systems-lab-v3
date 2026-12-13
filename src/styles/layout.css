@@ -613,3 +613,74 @@ html.software-webgl .kpi-formula-popover {
   -webkit-backdrop-filter: none !important;
 }
 
+
+/* Satellite Roof Picker Header Button & Floating Benchmark Morphing HUD (v7) */
+.header-roof-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(56, 189, 248, 0.48);
+  background: rgba(14, 165, 233, 0.16);
+  color: #7dd3fc;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.header-roof-btn:hover {
+  background: rgba(14, 165, 233, 0.28);
+  border-color: rgba(56, 189, 248, 0.75);
+}
+
+.bench-stage-hud {
+  display: none;
+  position: fixed;
+  top: calc(var(--header-h) + var(--safe-top) + 54px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(440px, calc(100vw - 24px));
+  z-index: 46;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  background: rgba(10, 18, 34, 0.9);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 12px 32px rgba(2, 6, 23, 0.65);
+  color: var(--ink-primary);
+}
+
+.bench-stage-hud.open {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+@media (min-width: 960px) {
+  .bench-stage-hud {
+    left: 72px;
+    transform: none;
+    width: min(430px, calc(46vw - 88px));
+  }
+}
+
+@media (max-width: 640px) {
+  .roof-btn-label {
+    display: none;
+  }
+  .header-roof-btn {
+    padding: 5px 8px;
+  }
+  .bench-stage-hud {
+    top: calc(var(--header-h) + var(--safe-top) + 48px);
+    width: calc(100vw - 20px);
+    padding: 8px 10px;
+  }
+}
+
+html.software-webgl .roof-map-modal,
+html.software-webgl .bench-stage-hud {
+  backdrop-filter: none !important;
+}
