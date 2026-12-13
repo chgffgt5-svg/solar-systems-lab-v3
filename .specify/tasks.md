@@ -7,4 +7,4 @@
 - [x] **T4:** Update `src/ui/panels.js`, `src/ui/drawer.js`, `src/ui/secretGuide.js`, `src/styles/layout.css`, and `src/styles/components.css` with top header roof button, `#bench-stage-hud`, `#roof-map-modal`, live `0%→100%` benchmark cards, `#bench-winner-card`, and mobile non-overlap rules.
 - [x] **T5:** Wire `RoofMapController`, `applyRoofSiteSelection`, animated `0%→100%` 3-system morphing loop (`startRoofBenchmark`/`finishRoofBenchmark`), Scenario 1 update, and `sw.js` bump (`solar-suite-v7`) in `src/main.js`.
 - [x] **T6:** Add unit tests in `tests/sitePlanner.test.js`, run `npm test`, `npm run build`, and commercial terminology audit (`rg`).
-- [ ] **T7:** Mark Spec Kit criteria complete, commit & push to `origin main`, wait for GitHub Actions deploy, and execute live Desktop (`1280×800`) + Mobile (`390×844`) browser QA with screenshots.
+- [x] **T7:** Mark Spec Kit criteria complete, commit & push to `origin main`, wait for GitHub Actions deploy, and execute live Desktop (`1280×800`) + Mobile (`390×844`) browser QA with screenshots.

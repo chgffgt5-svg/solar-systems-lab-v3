@@ -33,4 +33,4 @@ Upgrade the 3-in-1 Solar Energy Platform (FPC + PTC + PV + Shading Studio + Fina
 - [x] All Vitest suites pass 100% including `tests/sitePlanner.test.js` (Mercator round-trip, polygon area/azimuth, obstacle pin math, and Sebha/Cairo/Cloudy 3-system benchmark verdicts).
 - [x] `npm run build` succeeds with zero new npm dependencies.
 - [x] Commercial terminology audit returns 0 forbidden matches outside `src/ui/secretGuide.js`.
-- [ ] Live browser QA on `https://chgffgt5-svg.github.io/solar-systems-lab-v3/` verifies Satellite Roof Picker, Sebha PTC win + Tripoli Shading handoff, `0% → 100%` 3-system morphing countdown locking onto the winning 3D rig, Desktop (`1280×800`) + Mobile (`390×844`) non-overlapping layout, and 0 console errors.
+- [x] Live browser QA on `https://chgffgt5-svg.github.io/solar-systems-lab-v3/` verifies Satellite Roof Picker, Sebha PTC win + Tripoli Shading handoff, `0% → 100%` 3-system morphing countdown locking onto the winning 3D rig, Desktop (`1280×800`) + Mobile (`390×844`) non-overlapping layout, and 0 console errors.
