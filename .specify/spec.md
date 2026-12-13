@@ -1,45 +1,53 @@
-# Functional & Technical Specification — Shading Studio & Planning Engine (v5)
+# Functional & Technical Specification — Seamless 3-in-1 Solar Engineering Platform (v6)
 
-## 1. Mission & Integration Philosophy
-Add an independent, ultra-smooth (60fps on Android Chrome) **«استوديو التظليل والتخطيط» (Shading Studio)** alongside Flat Plate (`FPC`), Concentrator (`PTC`), and Photovoltaic (`PV`) — turning shading from a simple fault into a **PVsyst-grade interactive site planning, shadow-detection, and dual-use engineering studio**.
-- **Zero Regression:** 100% of existing FPC, PTC, PV, Live Telemetry, Sizing, Field Audit, Compare, AR, and Secret Mode features remain untouched.
-- **Zero Clutter:** Surrounding obstacles/buildings are **OFF by default** (`obstacleType = 'none'`) and only appear when explicitly toggled ON. Controls are organized cleanly into 3 compact inner sub-tabs (`1. الصفوف والمسح` | `2. العوائق و12×24` | `3. الاستفادة من الظل`), while full-size charts (`12×24 Heatmap`, `Horizon Sun-Path Obstruction Chart`, `GCR vs Yield Curve`) open on-demand inside the spacious `#charts-modal`!
-- **Commercial Enterprise Terminology:** Zero academic words outside `secretGuide.js`.
+## 1. Mission & Product Direction
+Upgrade the 3-in-1 Solar Energy Platform (FPC + PTC + PV + Shading Studio) into a cohesive, seamless, commercial/engineering-grade dashboard:
+- **Zero Regression:** Preserve 100% of FPC, PTC, PV, Shading Studio, Sizing, Field Audit, Compare, WebAR, Offline PWA, and Secret Mode capabilities.
+- **Commercial Enterprise Terminology:** 100% commercial/engineering UI outside `src/ui/secretGuide.js` (zero forbidden academic words or `توأم` outside `src/ui/secretGuide.js`).
 
-## 2. Physics & Analytical Shading Engine (`src/physics/shadingStudio.js`)
-### 2.1 Multi-Row Inter-Row Shading + Portrait vs Landscape Electrical Collapse
-- Computes exact solar position `(E, N, U)` and solar profile angle $\alpha_p = \arctan(\tan\alpha_s / \cos(\gamma_s - \gamma_c))$ relative to collector azimuth $\gamma_c$.
-- Exact geometric linear shadow fraction $f_{\text{geom}} \in [0, 1]$ cast by Row 1 onto the lower edge of Row 2 for any Row Pitch $D$, tilt $\beta$, and module chord length $L$ (`Portrait: L = 1.81 m`, `Landscape: L = 1.06 m`).
-- **Real Electrical Shading Loss (`Portrait vs Landscape` + `Half-Cut`):**
-  - `Portrait (3 substrings running vertically)`: even a `15%` bottom shadow crosses all 3 substrings → electrical power drops sharply (`~75–92%` loss!).
-  - `Landscape (3 substrings running horizontally)`: a `15%` bottom shadow hits ONLY Substring 1 → bypass diode D1 isolates 1/3 (`~33%` loss!), preserving `~67%` full power!
-  - `Half-Cut Twin-Half`: halves the affected vertical segment (`~18–45%` loss depending on depth).
-- **Winter Solstice Safe Pitch (9:00 AM – 3:00 PM Dec 21 NH / Jun 21 SH):** Computes exact shadow-free pitch $D_{\text{safe,9-15}}$ across the 9:00–15:00 solar window AND **Auto-Optimize Pitch** sweeping $D \in [1.5, 5.5]\text{ m}$ to maximize annual energy yield per $\text{m}^2$ of roof (`GCR% × (1 - loss%)`).
+## 2. Seamless UX & Navigation Overhaul
+- **Zero Auto-Prompt Distractions:** Remove all automatic `promptShowCharts` notification bars on edits/faults/scans; charts remain instantly accessible on demand via the top `📊` modal button.
+- **Persistent Sun Control Pill (`#sun-control-pill`):** Floating capsule directly above the bottom KPI strip with Play/Pause (`▶`/`⏸`), live hour slider (`05:30–18:30`), clock readout, 1-tap season cycle (`☀ صيف` / `◐ اعتدال` / `❄ شتاء`), and instant Showcase Scenarios button (`⚡ سيناريوهات`) — usable on top of any active sheet (`monitor`, `faults`, `shading`, `compare`, etc.) without switching to `sunpath`.
+- **De-cluttered Main Dock:** Remove Phone Field Sensors (`القياس الميداني الحي`) from the primary bottom dock and relocate it into Group 5 of the Slide-Out Drawer (`أدوات ميدانية ثانوية`).
+- **5-Group Organized Drawer (`src/ui/drawer.js`):**
+  1. `1. المراقبة والأعطال الحية` (`monitor`, `faults`)
+  2. `2. استوديو التظليل والتخطيط 2.0` (`shading`)
+  3. `3. التحجيم، التكلفة، والصيانة الذكية` (`sizing`, `audit`)
+  4. `4. المقارنة، صلاحية الموقع، والتقارير` (`compare`, `report`)
+  5. `5. أدوات ميدانية ثانوية والإعدادات` (`open-livelab`, `ar`, `params`, `sunpath`)
+- **Tap-to-Inspect Live KPI Formula Popover (`#kpi-formula-popover`):** Tapping any of the 4 KPI cards opens a compact live formula overlay displaying the exact governing equation and live substituted numbers for the active mode (`flatplate`, `concentrator`, `pv`, or `shading`).
+- **4 Instant Engineering Showcase Scenarios (`#popover-scenarios`):**
+  1. Site Suitability & Weather Stress Comparison (`compare` + cloud/wind test)
+  2. PV Hot-Spot Thermal Inspection (`pv` + `faults` + `bypassDiodeFail` + FLIR curtain)
+  3. Shading Studio Full-Day Cycle Scan & Resolution (`shading` + Dec 21 tight pitch + full scan)
+  4. Cool Roof Passive Cooling Dual-Use (`shading` + `benefit` cooling mode)
 
-### 2.2 3D Surrounding Obstacle Ray-Box Intersection + 12×24 Heatmap + Horizon Skyline
-- Obstacle types: `'none'` (default), `'parapet'` (جدار سطح), `'building'` (مبنى مجاور), `'tower'` (برج/مدخنة).
-- Analytical 3D ray-box intersection from array center `(0, h_array, 0)` along solar unit vector `(E, U, -N)` against the obstacle bounding box positioned at `(dist, azimuth, width, depth, height)` yields exact `obstacleShadowFrac` at any date/time.
-- **12×24 Annual Solar Access Matrix (`288` slots: 15th of Jan..Dec × 00:00..23:00):**
-  - Computes in `< 2 ms`, memoized cleanly.
-  - Each cell stores `{ daylight, rowShade, obsShade, totalGeomShade, elecLoss, solarAccess }`.
-  - Yields exact **Annual Solar Access Factor (`SAF %`)**, **Annual Shading Energy Loss (`%`)**, and **Annual Shaded Hours**.
-- **Horizon Obstruction Skyline (`0°..360°` Azimuth):** Computes exact obstacle elevation angle silhouette `elevDeg(az)` overlaid directly on June 21, Equinox, and December 21 solar altitude curves!
+## 3. Shading Studio 2.0 (`src/physics/shadingStudio.js` & `src/charts/shadingCharts.js`)
+- **Full-Day Continuous Cycle Scan (`computeFullDayShadowScan`):**
+  - Sweeps `06:30 → 17:30` continuously without pausing repeatedly on every shadow hit.
+  - Produces a unified **Scan Report Card** listing all contiguous shaded intervals (`startStr – endStr`, cause, peak geometric & electrical loss%) with clickable jump-to-hour chips.
+  - Computes physics-based Auto-Fix (`recommendedPitchM` for rows, `recommendedSetbackM` for obstacles) with quantified **Before vs After** annual comparison (`SAF %`, `kWh/yr`, `$/yr`) and a Landscape orientation hint when in Portrait mode.
+- **Isolated Obstacle Analytics (`computeObstacleSetbackM`, `computeObstacleIsolatedLoss`):**
+  - Quantifies the isolated annual energy/financial impact (`%`, `h/yr`, `kWh/yr`, `$/yr`) of the active 3D obstacle (building/parapet/tower) and provides a 1-tap safe Setback (`Setback m`) applicator.
+- **Live Orientation I–V / P–V Contrast Canvas (`drawShadingIvPreview`):**
+  - Compact live P–V curve preview inside Shading Studio Tab 1 showing why `Portrait` collapses (~80% drop) while `Landscape` preserves ~67% via bypass diodes.
 
-### 2.3 Auto-Scan & Pause-on-Shadow Inspector + 4-Season Audit
-- **Live Day Scan (`🔍 مسح وكشف الظل`):** Smoothly advances `civilHour` from `07:00` to `17:30`; **auto-pauses** the instant `totalGeomShade >= 0.05` (5% shadow detected!), emits an alert banner with the exact clock time, shadow cause (`ظل الصف الأمامي` vs `ظل المبنى/العائق`), geometric vs electrical loss, and 1-tap **«✨ معالجة تلقائية»** (auto-widens Pitch $D$ or flips to Landscape) + **«▶ متابعة المسح»**!
-- **4-Season Instant Audit:** Scans all 4 key astronomical days (`21 مارس`, `21 يونيو`, `21 سبتمبر`, `21 ديسمبر`) across `09:00–15:00` and reports per-season shadow status (`✓ سليم` vs `⚠ ظل مرصود عند HH:MM`)!
+## 4. Financial 25-Year Cashflow, Smart Maintenance & Site Suitability (`src/physics/engineeringTools.js`)
+- **25-Year Financial Model & Chart (`computeSystemSizing` + `drawCashflow25YrChart`):**
+  - Extends all 3 systems with `lcoeUsdKwh`, `gridParityPct`, `npvUsd`, `irrPct`, `netProfit25YrUsd`, `annualOmUsd` (`1.5%/yr` O&M + `0.5%/yr` degradation), and 26-point `cashflow25Yr` array plotted with Break-Even marker.
+- **Smart Maintenance Decision Engine (`evaluateMaintenanceDecision`):**
+  - Evaluates field PR% + system capacity + electricity tariff + cleaning visit cost → classifies into `none` (`لا يحتاج صيانة`), `scheduled` (`صيانة وقائية مجدولة`), or `urgent` (`صيانة عاجلة مطلوبة`), computes daily/monthly financial bleed and cleaning payback days, and supplies a 4-step system-specific diagnostic checklist.
+- **Site Suitability & Optimal Technology Engine (`evaluateSiteSuitability`):**
+  - Uses live GPS latitude, cloud clarity, ambient temperature, and wind speed to score solar suitability (`suitabilityScore%`, `suitabilityGrade`, `pshDay`, `annualGhiKwhM2`, `dniSharePct`) and recommend the best technology (`PV` vs `FPC` vs `PTC`) with clear engineering justification.
 
-### 2.4 Positive Dual-Use Benefits of Shade (`3 Modes`)
-1. **تبريد أسطح المباني (`Cool Roof Passive Cooling`):** Sol-Air temperature model (`α_roof = 0.72`, `h_o = 18 W/m²·K`), roof insulation `U_roof` (`غير معزول 1.65` vs `معزول قياسياً 0.72 W/m²·K`), AC `COP` (`2.5–4.0`) → computes roof temp drop `ΔT_roof (°C)`, annual AC electricity saved (`kWh_e/yr`), financial savings (`$/yr`), and `CO₂` avoided (`t/yr`) alongside solar generation!
-2. **مواقف السيارات الشمسية (`Solar Carport & EV`):** Computes shaded parking bays, cabin temperature reduction (`~66°C → ~37°C`), and daily EV driving range powered (`km/day`)!
-3. **الزراعة الشمسية (`Agrivoltaics — Agri-PV`):** Uses Pitch $D$ & `GCR%` to compute under-canopy `PAR %` light availability, evapotranspiration irrigation water saved (`%` & `m³/yr`), and crop heat-stress relief (`°C`)!
+## 5. Per-System Fault View Micro-Enhancements
+- **FPC:** Live `ΔT = T_out - T_in`, heat removal factor `F_R`, and Stagnation/Boil (`>95°C`) status badge.
+- **PTC:** Live Optical vs Thermal Loss breakdown split bar (`فقد بصري` vs `فقد حراري`).
+- **PV:** Live 3-Substring Bypass Diode (`D1, D2, D3`) status chips (`سليم` / `تجاوز نشط` / `عطل Hot-Spot!`) + live Hot-Spot (`>=95°C`) alert banner.
 
-## 3. Lightweight 60fps 3D Scene (`src/scene/ShadingStudioMesh.js`)
-- `< 500` triangles total: dark slate rooftop slab receiving crisp shadows, cool blue passive-cooling thermal zone beneath the rows, 3 consecutive tiltable/orientable solar rows (visualizing Portrait vs Landscape geometry & highlighting the exact shaded strip on rear rows in glowing amber/red!), and the toggleable 3D obstacle building/parapet/tower with crisp architectural styling.
-- `SunDome.js` expands directional shadow camera frustum (`d = 5.2`) automatically when Shading Studio is active and restores `d = 2.6` for single-panel views.
-
-## 4. Acceptance Criteria (v5)
-- [ ] Safe backup tag `v4-enterprise-backup` pushed to `origin` and `v3`.
-- [ ] All Vitest suites pass 100% (existing 37 + new `tests/shadingStudio.test.js` covering Portrait vs Landscape electrical loss, Winter 9–15h safe pitch, 3D obstacle shadow & 12×24 SAF%, 4-Season audit, and all 3 Positive Shade Benefit models).
-- [ ] Zero academic terms or `توأم` outside `secretGuide.js`.
-- [ ] Full browser QA on live `https://chgffgt5-svg.github.io/solar-systems-lab-v3/` (Desktop `1280×800` & Mobile `390×844`) verifying 3D multi-row array, Portrait⇄Landscape toggle, obstacle toggle OFF-by-default then ON, Auto-Scan pausing on shadow, 12×24 Heatmap + Horizon Sun-Path Chart in Charts Modal, and 3 Passive Cooling/Dual-Use modes with 0 console errors.
+## 6. Acceptance Criteria (v6)
+- [ ] Safe backup tag `v5-shading-backup` pushed to `origin` (`chgffgt5-svg/solar-systems-lab-v3`).
+- [ ] All Vitest suites pass 100% including new v6 tests in `tests/shadingStudio.test.js` and `tests/engineeringTools.test.js`.
+- [ ] `npm run build` succeeds with zero errors.
+- [ ] Commercial terminology audit (`rg -n "دكتور|أستاذ|طالب|باحث|مناقشة|توأم" index.html src/ --glob '!src/ui/secretGuide.js'`) returns zero matches.
+- [ ] Live browser verification on `https://chgffgt5-svg.github.io/solar-systems-lab-v3/` (Desktop `1280×800` & Mobile `390×844`) confirms zero console errors, zero mobile overlap, zero auto-popups, and all v6 features working smoothly.

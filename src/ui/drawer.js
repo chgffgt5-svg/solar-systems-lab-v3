@@ -1,64 +1,82 @@
 export const DRAWER_GROUPS = [
   {
-    groupTitle: '1. التشغيل والمراقبة الميدانية',
+    groupTitle: '1. المراقبة والأعطال الحية',
     items: [
       {
         id: 'monitor',
-        title: 'المراقبة الحية 3D والقياس الميداني',
-        sub: 'المجسّم 3D + 4 مؤشرات + حساسات الجهاز وSCADA',
+        title: 'المراقبة الحية 3D والقياس النقطي',
+        sub: 'المجسّم 3D + الكاميرا الحرارية FLIR + المسبار',
         icon: '◈'
       },
       {
         id: 'faults',
         title: 'التشخيص ومحاكي الأعطال',
-        sub: 'اختبار الأعطال بتنظيم متدرّج + التشخيص الفوري',
+        sub: 'اختبار الأعطال التدريجي + الدايودات والفواقد الحية',
         icon: '⚠'
-      },
-      {
-        id: 'ar',
-        title: 'مسح الموقع بالواقع المعزّز (WebAR)',
-        sub: 'كشف التظليل وتوجيه التركيب ميدانياً بالكاميرا',
-        icon: '⌖'
       }
     ]
   },
   {
-    groupTitle: '2. التصميم والقياس الهندسي (للشركات)',
+    groupTitle: '2. استوديو التظليل والتخطيط 2.0',
     items: [
       {
         id: 'shading',
         title: 'استوديو التظليل والتخطيط (Shading Studio)',
-        sub: 'صفوف 3D، مسح الظلال، مصفوفة 12×24، وتبريد المباني',
+        sub: 'مسح اليوم الكامل، الارتداد الآمن، 12×24، وتبريد المباني',
         icon: '◩'
-      },
+      }
+    ]
+  },
+  {
+    groupTitle: '3. التحجيم، التكلفة، والصيانة الذكية',
+    items: [
       {
         id: 'sizing',
-        title: 'التحجيم والجدوى والمسافة الآمنة',
-        sub: 'عدد الألواح/المرايا + Row Pitch الشتوي + ROI وCO₂',
+        title: 'التحجيم، LCOE والتدفق النقدي 25 سنة',
+        sub: 'عدد الوحدات + Row Pitch + IRR وNPV ومنحنى الاسترداد',
         icon: '📐'
       },
       {
         id: 'audit',
-        title: 'تدقيق القياسات الميدانية (PR + CSV)',
-        sub: 'مطابقة قياس الموقع (IEC 61724) + تصدير Excel',
+        title: 'التدقيق الميداني وقرار الصيانة الذكية',
+        sub: 'مطابقة IEC 61724 + هل يحتاج صيانة؟ + Excel CSV',
         icon: '✓'
       }
     ]
   },
   {
-    groupTitle: '3. التحليل والمقارنة والتقارير',
+    groupTitle: '4. المقارنة، صلاحية الموقع، والتقارير',
     items: [
       {
-        id: 'sunpath',
-        title: 'مسار الشمس والإنتاج اليومي (24 ساعة)',
-        sub: 'التوقيت الشمسي، حركة الشمس، والمخططات الحية',
-        icon: '☀'
+        id: 'compare',
+        title: 'صلاحية الموقع (GPS) ومقارنة الأنظمة',
+        sub: 'ترشيح النظام الأنسب للموقع + مقارنة FPC وPTC وPV',
+        icon: '⊞'
       },
       {
-        id: 'compare',
-        title: 'مقارنة الأنظمة الثلاثة',
-        sub: 'المسطّح FPC vs المركّز PTC vs الكهروضوئي PV',
-        icon: '⊞'
+        id: 'report',
+        title: 'التقرير الهندسي التنفيذي (PDF / CSV)',
+        sub: 'تقرير احترافي جاهز للطباعة وتصدير جداول البيانات',
+        icon: '▤'
+      }
+    ]
+  },
+  {
+    groupTitle: '5. أدوات ميدانية ثانوية والإعدادات',
+    items: [
+      {
+        id: 'livelab',
+        action: 'open-livelab',
+        guide: 'btn-toggle-livelab',
+        title: 'مختبر حساسات الهاتف وSCADA',
+        sub: 'الجيروسكوب + الكاميرا الضوئية + ميكروفون الرياح',
+        icon: '⚡'
+      },
+      {
+        id: 'ar',
+        title: 'مسح الموقع بالواقع المعزّز (WebAR)',
+        sub: 'فحص التوجيه وتحديد الزاوية ميدانياً بالكاميرا',
+        icon: '⌖'
       },
       {
         id: 'params',
@@ -67,10 +85,10 @@ export const DRAWER_GROUPS = [
         icon: '⚙'
       },
       {
-        id: 'report',
-        title: 'التقرير الهندسي (PDF / Excel CSV)',
-        sub: 'تقرير احترافي للطباعة وتصدير جداول البيانات',
-        icon: '▤'
+        id: 'sunpath',
+        title: 'مسار الشمس 24 ساعة وميزان الطاقة',
+        sub: 'قوس الشمس الفلكي + مخطط تدفق الطاقة Sankey',
+        icon: '☀'
       }
     ]
   }
@@ -82,7 +100,7 @@ const SYSTEM_SUBTITLES = {
   pv: 'النظام النشط: النظام الكهروضوئي (60 خلية PV)'
 };
 
-export function renderDrawerContent(drawerEl, activeView, activeSystem = 'flatplate') {
+export function renderDrawerContent(drawerEl, activeView, activeSystem = 'flatplate', liveLabOpen = false) {
   drawerEl.innerHTML = `
     <div class="drawer-header">
       <div>
@@ -96,11 +114,15 @@ export function renderDrawerContent(drawerEl, activeView, activeSystem = 'flatpl
         (grp) => `
         <div class="drawer-group-title">${grp.groupTitle}</div>
         ${grp.items
-          .map(
-            (r) => `
+          .map((r) => {
+            const isActive = r.action === 'open-livelab' ? liveLabOpen : activeView === r.id && !liveLabOpen;
+            const attr = r.action ? `data-action="${r.action}"` : `data-route="${r.id}"`;
+            const guideAttr = r.guide ? `data-guide="${r.guide}"` : '';
+            return `
           <button
-            class="drawer-item ${activeView === r.id ? 'active' : ''}"
-            data-route="${r.id}"
+            class="drawer-item ${isActive ? 'active' : ''}"
+            ${attr}
+            ${guideAttr}
             type="button"
           >
             <span style="font-size:1.08rem;width:24px;text-align:center">${r.icon}</span>
@@ -108,8 +130,8 @@ export function renderDrawerContent(drawerEl, activeView, activeSystem = 'flatpl
               <span class="drawer-item-title">${r.title}</span>
               <span class="drawer-item-sub">${r.sub}</span>
             </span>
-          </button>`
-          )
+          </button>`;
+          })
           .join('')}
       `
       ).join('')}

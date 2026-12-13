@@ -31,9 +31,79 @@ export function computeWinterRowPitch({ lat = 30, tiltDeg = 30, moduleLengthM = 
   };
 }
 
+function computeFinancialLifecycle({
+  capexUsd,
+  annualKwh,
+  annualSavingsUsd,
+  benchmarkTariff,
+  omPct = 1.5,
+  degradationPct = 0.5,
+  projectLifeYears = 25,
+  discountRate = 0.06
+}) {
+  const annualOmUsd = capexUsd * (omPct / 100);
+  const cashflow25Yr = [{ year: 0, annualNetUsd: -capexUsd, cumulativeUsd: -capexUsd }];
+  const yearlyNets = [];
+  let cumUsd = -capexUsd;
+  let npvEnergyKwh = 0;
+  let npvOmUsd = 0;
+  let npvNetCash = 0;
+
+  for (let yr = 1; yr <= projectLifeYears; yr++) {
+    const degFactor = Math.pow(1 - degradationPct / 100, yr - 1);
+    const yrEnergyKwh = annualKwh * degFactor;
+    const yrSavingsUsd = annualSavingsUsd * degFactor;
+    const yrNetUsd = yrSavingsUsd - annualOmUsd;
+    cumUsd += yrNetUsd;
+
+    const disc = Math.pow(1 + discountRate, yr);
+    npvEnergyKwh += yrEnergyKwh / disc;
+    npvOmUsd += annualOmUsd / disc;
+    npvNetCash += yrNetUsd / disc;
+    yearlyNets.push(yrNetUsd);
+    cashflow25Yr.push({
+      year: yr,
+      annualNetUsd: yrNetUsd,
+      cumulativeUsd: cumUsd
+    });
+  }
+
+  const lcoeUsdKwh = (capexUsd + npvOmUsd) / Math.max(1, npvEnergyKwh);
+  const gridParityPct = clamp(((benchmarkTariff - lcoeUsdKwh) / Math.max(0.01, benchmarkTariff)) * 100, -100, 95);
+  const npvUsd = npvNetCash - capexUsd;
+  const netProfit25YrUsd = cumUsd;
+
+  let irrPct = 0;
+  const totalUndiscounted = yearlyNets.reduce((a, b) => a + b, 0);
+  if (totalUndiscounted > capexUsd && capexUsd > 0) {
+    let lo = 0;
+    let hi = 1.5;
+    for (let iter = 0; iter < 32; iter++) {
+      const mid = (lo + hi) * 0.5;
+      let npvAtMid = -capexUsd;
+      for (let i = 0; i < yearlyNets.length; i++) {
+        npvAtMid += yearlyNets[i] / Math.pow(1 + mid, i + 1);
+      }
+      if (npvAtMid > 0) lo = mid;
+      else hi = mid;
+    }
+    irrPct = ((lo + hi) * 0.5) * 100;
+  }
+
+  return {
+    lcoeUsdKwh,
+    gridParityPct,
+    npvUsd,
+    irrPct,
+    netProfit25YrUsd,
+    annualOmUsd,
+    cashflow25Yr
+  };
+}
+
 /**
- * Real-World System Sizing, Land/Roof Footprint, ROI Payback, and CO2 Reduction Calculator
- * driven by the user's live GPS single-unit daily yield for all 3 solar systems.
+ * Real-World System Sizing, Land/Roof Footprint, ROI Payback, 25-Year Financial Lifecycle,
+ * and CO2 Reduction Calculator driven by live GPS single-unit daily yield for all 3 solar systems.
  */
 export function computeSystemSizing({
   activeSystem = 'pv',
@@ -43,7 +113,11 @@ export function computeSystemSizing({
   demandValue = 25,       // PV: kWh/day | PTC: kW_th industrial load | FPC: Liters/day hot water
   tariffUsd = 0.14,       // $/kWh electricity tariff
   fuelPriceUsd = 0.95,    // $/L diesel equivalent for industrial thermal
-  autonomyDays = 1.0      // PV battery storage days (0 = Grid-Tied)
+  autonomyDays = 1.0,     // PV battery storage days (0 = Grid-Tied)
+  omPct = 1.5,
+  degradationPct = 0.5,
+  projectLifeYears = 25,
+  discountRate = 0.06
 }) {
   const unitYield = Math.max(0.5, dailyKwhPerUnit);
   const annualUnitKwh = unitYield * 320; // Realistic 320 equivalent operating sun-days/year
@@ -65,6 +139,10 @@ export function computeSystemSizing({
     const annualSavingsUsd = annualKwh * tariffUsd;
     const paybackYears = annualSavingsUsd > 1 ? capexUsd / annualSavingsUsd : 99;
     const co2TonsYr = (annualKwh * 0.48) / 1000;
+    const fin = computeFinancialLifecycle({
+      capexUsd, annualKwh, annualSavingsUsd, benchmarkTariff: tariffUsd,
+      omPct, degradationPct, projectLifeYears, discountRate
+    });
 
     return {
       activeSystem: 'pv',
@@ -80,7 +158,8 @@ export function computeSystemSizing({
       annualSavingsUsd,
       paybackYears,
       co2TonsYr,
-      rowPitch
+      rowPitch,
+      ...fin
     };
   }
 
@@ -101,6 +180,10 @@ export function computeSystemSizing({
     const annualSavingsUsd = fuelLitersSavedYr * fuelPriceUsd;
     const paybackYears = annualSavingsUsd > 1 ? capexUsd / annualSavingsUsd : 99;
     const co2TonsYr = (fuelLitersSavedYr * 2.68) / 1000;
+    const fin = computeFinancialLifecycle({
+      capexUsd, annualKwh: annualKwhTh, annualSavingsUsd, benchmarkTariff: fuelPriceUsd / 8.2,
+      omPct, degradationPct, projectLifeYears, discountRate
+    });
 
     return {
       activeSystem: 'concentrator',
@@ -116,7 +199,8 @@ export function computeSystemSizing({
       annualSavingsUsd,
       paybackYears,
       co2TonsYr,
-      rowPitch
+      rowPitch,
+      ...fin
     };
   }
 
@@ -134,6 +218,10 @@ export function computeSystemSizing({
   const annualSavingsUsd = annualKwhTh * tariffUsd;
   const paybackYears = annualSavingsUsd > 1 ? capexUsd / annualSavingsUsd : 99;
   const co2TonsYr = (annualKwhTh * 0.45) / 1000;
+  const fin = computeFinancialLifecycle({
+    capexUsd, annualKwh: annualKwhTh, annualSavingsUsd, benchmarkTariff: tariffUsd,
+    omPct, degradationPct, projectLifeYears, discountRate
+  });
 
   return {
     activeSystem: 'flatplate',
@@ -149,7 +237,8 @@ export function computeSystemSizing({
     annualSavingsUsd,
     paybackYears,
     co2TonsYr,
-    rowPitch
+    rowPitch,
+    ...fin
   };
 }
 
@@ -254,3 +343,155 @@ export function buildAuditLogCsv(logs = []) {
   }
   return '\uFEFF' + rows.map((r) => r.join(',')).join('\n');
 }
+
+/**
+ * Smart Maintenance Decision Engine ("Does the plant need maintenance?")
+ * Weighs field Performance Ratio (PR%) and daily financial loss against visit cost.
+ */
+export function evaluateMaintenanceDecision({
+  activeSystem = 'pv',
+  prPct = 95,
+  expectedW = 350,
+  measuredW = 330,
+  systemUnits = 10,
+  tariffUsd = 0.14,
+  cleaningCostUsd = 35
+}) {
+  const lossWPerUnit = Math.max(0, (expectedW || 0) - (measuredW || 0));
+  const dailyLostKwh = (lossWPerUnit * Math.max(1, systemUnits) * 5.2) / 1000;
+  const dailyLossUsd = dailyLostKwh * (tariffUsd || 0.14);
+  const monthlyLossUsd = dailyLossUsd * 30;
+  const cleaningPaybackDays = dailyLossUsd > 0.05 ? Math.round(cleaningCostUsd / dailyLossUsd) : 999;
+
+  let level = 'none';
+  let badge = 'لا يحتاج صيانة';
+  let color = '#22c55e';
+  let recommendation = `الأداء الميداني ممتاز (${prPct.toFixed(1)}%) — الخسارة اليومية ضئيلة ولا تبرر تكلفة زيارة صيانة حالياً.`;
+
+  if (prPct < 75) {
+    level = 'urgent';
+    badge = 'صيانة عاجلة مطلوبة';
+    color = '#ef4444';
+    recommendation = `تراجع حاد في الأداء (${prPct.toFixed(1)}%) يسبّب نزيفاً مالياً قدره $${dailyLossUsd.toFixed(2)}/يوم؛ يُوصى بالتدخل الفوري وتسترد تكلفة الزيارة خلال ${cleaningPaybackDays} يوماً.`;
+  } else if (prPct < 88) {
+    level = 'scheduled';
+    badge = 'صيانة وقائية مجدولة';
+    color = '#f59e0b';
+    recommendation = `انحراف متوسط (${prPct.toFixed(1)}%) بخسارة $${monthlyLossUsd.toFixed(0)}/شهر؛ غسيل السطح ومراجعة التوجيه يستردان تكلفة التنظيف خلال ${cleaningPaybackDays} يوماً.`;
+  }
+
+  const checklists = {
+    pv: [
+      'فحص نظافة سطح الألواح وإزالة طبقة الغبار أو فضلات الطيور.',
+      'قياس حرارة الخلايا بـ FLIR للتأكد من عدم تلف دايود التمرير (Hot-Spot).',
+      'التحقق من عدم سقوط تظليل جزئي جديد على إحدى السلاسل الثلاث.',
+      'مراجعة قراءة جهد السلسلة على الإنفرتر MPPT وتوافقها مع الجهد المرجعي.'
+    ],
+    concentrator: [
+      'فحص دقة التتبع أحادي المحور والتأكد من تمركز الشعاع على الأنبوب البؤري.',
+      'التأكد من سلامة الغلاف الزجاجي المفرّغ (عدم ارتفاع حرارته وفقد التفريغ).',
+      'تنظيف المرايا المكافئة لاستعادة معامل الانعكاس البصري ρ > 90%.',
+      'مراجعة معدل تدفق مضخة الزيت الحراري وفرق الحرارة بين الدخول والخروج.'
+    ],
+    flatplate: [
+      'تنظيف الغطاء الزجاجي الخارجي لرفع النفاذية الضوئية (τα).',
+      'فحص انتظام جريان الماء داخل الأنابيب النحاسية وخلوّها من التكلّس أو الانسداد.',
+      'مراجعة عمل مضخة التدوير وضغط الشبكة لمنع الغليان والركود الحراري.',
+      'فحص العزل الخلفي ووصلات التجميع من أي تسريب حراري أو رطوبة.'
+    ]
+  };
+
+  return {
+    level,
+    badge,
+    color,
+    dailyLostKwh,
+    dailyLossUsd,
+    monthlyLossUsd,
+    cleaningPaybackDays,
+    recommendation,
+    checklist: checklists[activeSystem] || checklists.pv
+  };
+}
+
+/**
+ * Site Suitability & Optimal Solar Technology Recommender based on GPS latitude & live weather.
+ */
+export function evaluateSiteSuitability({
+  lat = 30,
+  lon = 30,
+  cloudFactor = 1.0,
+  windSpeed = 2.5,
+  tAmb = 25,
+  compareMetrics = null
+}) {
+  const absLat = Math.abs(lat || 0);
+  const cf = clamp(cloudFactor ?? 1.0, 0.2, 1.0);
+  const pshDay = clamp((6.2 - absLat * 0.043) * (0.35 + 0.65 * cf), 1.8, 6.4);
+  const annualGhiKwhM2 = Math.round(pshDay * 365);
+  const dniSharePct = clamp(Math.round((78 - absLat * 0.35) * Math.pow(cf, 1.35)), 15, 85);
+  const suitabilityScore = clamp(
+    Math.round((pshDay / 5.8) * 72 + cf * 20 + (windSpeed >= 2 && windSpeed <= 7 ? 8 : 4)),
+    35,
+    99
+  );
+
+  let suitabilityGrade = 'متوسط (يتطلب تحجيماً دقيقاً)';
+  if (suitabilityScore >= 82) suitabilityGrade = 'ممتاز للاستثمار الشمسي';
+  else if (suitabilityScore >= 68) suitabilityGrade = 'جيد جداً ومجدٍ اقتصادياً';
+  else if (suitabilityScore >= 52) suitabilityGrade = 'مناسب مع تحسين التوجيه';
+
+  const warnings = [];
+  let bestSystemId = 'pv';
+  let bestSystemName = 'النظام الكهروضوئي (PV)';
+  let secondarySystemName = 'المجمّع المسطّح (FPC)';
+  let bestReason = '';
+
+  if (cf < 0.72) {
+    bestSystemId = 'pv';
+    bestSystemName = 'النظام الكهروضوئي (PV)';
+    secondarySystemName = 'المجمّع المسطّح (FPC)';
+    bestReason = 'الغيوم الكثيفة تخفض الإشعاع المباشر (DNI) بشدة؛ النظام الكهروضوئي يستفيد من الإشعاع المشتّت بكفاءة أعلى، يليه المسطّح لتسخين المياه.';
+    warnings.push('نسبة الغيوم المرتفعة تجعل المركّز PTC غير مناسب لهذا الطقس لاعتماده على DNI فقط.');
+  } else if (absLat > 42) {
+    bestSystemId = 'flatplate';
+    bestSystemName = 'المجمّع الحراري المسطّح (FPC)';
+    secondarySystemName = 'النظام الكهروضوئي (PV)';
+    bestReason = 'عند خطوط العرض المرتفعة والجو الأبرد يحقق المجمّع المسطّح أعلى إنتاجية حرارية للمتر المربع لتغطية التدفئة والمياه، مع أداء ممتاز للـ PV في الجو البارد.';
+    warnings.push('ارتفاع الشمس الشتوي منخفض؛ احرص على زيادة المسافة بين الصفوف لمنع التظليل.');
+  } else if (dniSharePct >= 62 && tAmb >= 38 && windSpeed < 5.5) {
+    bestSystemId = 'concentrator';
+    bestSystemName = 'المجمّع المركّز القطع المكافئ (PTC)';
+    secondarySystemName = 'النظام الكهروضوئي (PV)';
+    bestReason = 'مناخ مشمس شديد الحرارة وغني بالإشعاع المباشر (DNI)؛ المركّز يحافظ على كفاءة حرارية فائقة للحرارة الصناعية بينما يتأثر جهد PV بالحرارة المرتفعة.';
+  } else if (windSpeed >= 6.0) {
+    bestSystemId = 'pv';
+    bestSystemName = 'النظام الكهروضوئي (PV)';
+    secondarySystemName = 'المجمّع المركّز القطع المكافئ (PTC)';
+    bestReason = `الرياح النشطة (${windSpeed.toFixed(1)} m/s) تُبرّد خلايا السيليكون وتزيد قدرة PV، بينما ترفع الفقد الحراري في المجمّع المسطّح.`;
+    warnings.push('الرياح المرتفعة تقلل كفاءة المجمّع المسطّح ما لم يُعزل أو يُحجب عن التيارات الهوائية.');
+  } else {
+    bestSystemId = 'pv';
+    bestSystemName = 'النظام الكهروضوئي (PV)';
+    secondarySystemName = dniSharePct >= 60 ? 'المجمّع المركّز (PTC) للحرارة الصناعية' : 'المجمّع المسطّح (FPC) للمياه الساخنة';
+    bestReason = `سطوع شمسي عالٍ (${pshDay.toFixed(1)} ساعة ذروة/يوم، وحصة DNI ${dniSharePct}%)؛ يتصدر PV لتوليد الكهرباء الشاملة مع كفاءة ممتازة لـ PTC في التطبيقات الصناعية.`;
+  }
+
+  if (compareMetrics && compareMetrics.ptc && compareMetrics.ptc.etaPct < 20 && cf >= 0.72) {
+    warnings.push('تحقق من صفاء السماء وزاوية التتبّع لتحسين مردود المركّز.');
+  }
+
+  return {
+    suitabilityScore,
+    suitabilityGrade,
+    pshDay,
+    annualGhiKwhM2,
+    dniSharePct,
+    bestSystemId,
+    bestSystemName,
+    secondarySystemName,
+    bestReason,
+    warnings
+  };
+}
+

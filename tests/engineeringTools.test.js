@@ -3,6 +3,8 @@ import {
   computeWinterRowPitch,
   computeSystemSizing,
   evaluateFieldAudit,
+  evaluateMaintenanceDecision,
+  evaluateSiteSuitability,
   buildHourlyScheduleCsv,
   buildAuditLogCsv
 } from '../src/physics/engineeringTools.js';
@@ -18,7 +20,7 @@ describe('Enterprise Solar Engineering Tools (Sizing, Row-Pitch, IEC 61724 Audit
     expect(highLat.gcrPct).toBeLessThan(lowLat.gcrPct);
   });
 
-  it('sizes PV, PTC, and FPC projects with positive ROI payback and CO2 savings', () => {
+  it('sizes PV, PTC, and FPC projects with 25-year LCOE, IRR, NPV, cashflow, and CO2 savings', () => {
     const pv = computeSystemSizing({
       activeSystem: 'pv',
       lat: 30,
@@ -33,6 +35,12 @@ describe('Enterprise Solar Engineering Tools (Sizing, Row-Pitch, IEC 61724 Audit
     expect(pv.paybackYears).toBeGreaterThan(1);
     expect(pv.paybackYears).toBeLessThan(20);
     expect(pv.co2TonsYr).toBeGreaterThan(2);
+    expect(pv.cashflow25Yr.length).toBe(26);
+    expect(pv.cashflow25Yr[0].cumulativeUsd).toBeCloseTo(-pv.capexUsd, 1);
+    expect(pv.lcoeUsdKwh).toBeGreaterThan(0.02);
+    expect(pv.lcoeUsdKwh).toBeLessThan(0.20);
+    expect(pv.irrPct).toBeGreaterThan(6);
+    expect(pv.npvUsd).toBeGreaterThan(0);
 
     const ptc = computeSystemSizing({
       activeSystem: 'concentrator',
@@ -45,6 +53,7 @@ describe('Enterprise Solar Engineering Tools (Sizing, Row-Pitch, IEC 61724 Audit
     expect(ptc.primaryCount).toBeGreaterThanOrEqual(8);
     expect(ptc.areaM2).toBeGreaterThan(100);
     expect(ptc.co2TonsYr).toBeGreaterThan(10);
+    expect(ptc.cashflow25Yr.length).toBe(26);
 
     const fpc = computeSystemSizing({
       activeSystem: 'flatplate',
@@ -55,6 +64,7 @@ describe('Enterprise Solar Engineering Tools (Sizing, Row-Pitch, IEC 61724 Audit
     });
     expect(fpc.primaryCount).toBeGreaterThanOrEqual(2);
     expect(fpc.annualMwh).toBeGreaterThan(3);
+    expect(fpc.cashflow25Yr.length).toBe(26);
   });
 
   it('classifies IEC 61724 field audit performance ratio (ok / warn / critical) and computes exact RMSE', () => {
@@ -75,6 +85,33 @@ describe('Enterprise Solar Engineering Tools (Sizing, Row-Pitch, IEC 61724 Audit
     expect(crit.status).toBe('critical');
     // RMSE of errors [-100, -300] = sqrt((10000 + 90000) / 2) = sqrt(50000) ≈ 223.6
     expect(crit.rmse).toBeCloseTo(223.6, 0);
+  });
+
+  it('evaluates Smart Maintenance Decision across none / scheduled / urgent levels with checklists', () => {
+    const healthy = evaluateMaintenanceDecision({ activeSystem: 'pv', prPct: 95, expectedW: 350, measuredW: 332, systemUnits: 12 });
+    const sched = evaluateMaintenanceDecision({ activeSystem: 'concentrator', prPct: 81, expectedW: 2500, measuredW: 2025, systemUnits: 6 });
+    const urgent = evaluateMaintenanceDecision({ activeSystem: 'flatplate', prPct: 62, expectedW: 1200, measuredW: 744, systemUnits: 10 });
+
+    expect(healthy.level).toBe('none');
+    expect(healthy.badge).toContain('لا يحتاج صيانة');
+    expect(sched.level).toBe('scheduled');
+    expect(sched.dailyLossUsd).toBeGreaterThan(0);
+    expect(urgent.level).toBe('urgent');
+    expect(urgent.cleaningPaybackDays).toBeLessThan(60);
+    expect(urgent.checklist.length).toBe(4);
+  });
+
+  it('recommends optimal technology and suitability score based on GPS latitude & live weather', () => {
+    const sunnyLibya = evaluateSiteSuitability({ lat: 32.8, lon: 13.2, cloudFactor: 1.0, windSpeed: 3.0, tAmb: 28 });
+    const cloudySite = evaluateSiteSuitability({ lat: 32.8, lon: 13.2, cloudFactor: 0.45, windSpeed: 3.0, tAmb: 22 });
+    const highLat = evaluateSiteSuitability({ lat: 52.0, lon: 13.0, cloudFactor: 0.85, windSpeed: 2.5, tAmb: 14 });
+
+    expect(sunnyLibya.suitabilityScore).toBeGreaterThanOrEqual(82);
+    expect(sunnyLibya.pshDay).toBeGreaterThan(4.5);
+    expect(cloudySite.suitabilityScore).toBeLessThan(sunnyLibya.suitabilityScore - 20);
+    expect(cloudySite.bestSystemId).toBe('pv');
+    expect(cloudySite.warnings.length).toBeGreaterThan(0);
+    expect(highLat.bestSystemId).toBe('flatplate');
   });
 
   it('exports UTF-8 BOM Excel-compatible CSV for both 24h schedules and field audit logs', () => {

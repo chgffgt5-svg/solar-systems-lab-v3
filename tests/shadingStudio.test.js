@@ -7,7 +7,10 @@ import {
   computeAnnualHeatmap12x24,
   computePitchOptimizationCurve,
   computeFourSeasonAudit,
-  computePositiveShadeBenefit
+  computePositiveShadeBenefit,
+  computeObstacleSetbackM,
+  computeObstacleIsolatedLoss,
+  computeFullDayShadowScan
 } from '../src/physics/shadingStudio.js';
 
 describe('Shading Studio Engine (Multi-Row, Portrait/Landscape, 3D Obstacles, 12x24 SAF & Dual-Use Shade)', () => {
@@ -120,5 +123,52 @@ describe('Shading Studio Engine (Multi-Row, Portrait/Landscape, 3D Obstacles, 12
     expect(uninsul.solarGenKwhYr).toBeGreaterThan(10000);
     expect(carport.secondaryMetricVal).toContain('km/يوم');
     expect(agri.primaryMetricVal).toContain('m³/yr');
+  });
+
+  it('completes full-day continuous shadow scan with intervals, comprehensive pitch fix, and positive before/after gain', () => {
+    const tightCfg = { ...DEFAULT_SHADING_CONFIG, pitchM: 1.9, orientationMode: 'portrait', obstacleType: 'none' };
+    const scan = computeFullDayShadowScan({
+      lat: 30, lon: 30, tzOffset: 2, dayOfYear: 355, tiltDeg: 30, azimuthDeg: 180, cfg: tightCfg
+    });
+
+    expect(scan.intervals.length).toBeGreaterThanOrEqual(1);
+    expect(scan.hasAnyRowShade).toBe(true);
+    expect(scan.recommendedPitchM).toBeGreaterThan(3.0);
+    expect(scan.beforeAfter.afterSafPct).toBeGreaterThan(scan.beforeAfter.beforeSafPct);
+    expect(scan.beforeAfter.gainKwhYr).toBeGreaterThan(0);
+    expect(scan.landscapeBenefitHint.safGainPct).toBeGreaterThan(0);
+
+    // Applying recommendedPitchM eliminates row shading across the peak 09:00-15:00 window
+    const fixedAudit = computeFourSeasonAudit({
+      lat: 30, lon: 30, tzOffset: 2, tiltDeg: 30, azimuthDeg: 180,
+      cfg: { ...tightCfg, pitchM: scan.recommendedPitchM }
+    });
+    expect(fixedAudit.every((s) => s.clear)).toBe(true);
+  });
+
+  it('quantifies isolated obstacle annual loss and computes safe Setback distance', () => {
+    const obsCfg = {
+      ...DEFAULT_SHADING_CONFIG,
+      pitchM: 3.8,
+      obstacleType: 'building',
+      obstacleHeightM: 6.5,
+      obstacleDistM: 5.0,
+      obstacleAzDeg: 180,
+      obstacleWidthM: 7.0
+    };
+    const setback = computeObstacleSetbackM({ lat: 30, lon: 30, tzOffset: 2, cfg: obsCfg });
+    const iso = computeObstacleIsolatedLoss({ lat: 30, lon: 30, tzOffset: 2, tiltDeg: 30, azimuthDeg: 180, cfg: obsCfg });
+
+    expect(setback).toBeGreaterThan(obsCfg.obstacleDistM + 3);
+    expect(iso.active).toBe(true);
+    expect(iso.lossPct).toBeGreaterThan(5);
+    expect(iso.lostUsdYr).toBeGreaterThan(50);
+
+    // Moving obstacle to safe Setback eliminates winter peak obstacle shadow
+    const cleared = evaluateInstantShading({
+      lat: 30, lon: 30, tzOffset: 2, dayOfYear: 355, civilHour: 12.0, tiltDeg: 30, azimuthDeg: 180,
+      cfg: { ...obsCfg, obstacleDistM: setback }
+    });
+    expect(cleared.obsGeom).toBeLessThan(0.01);
   });
 });

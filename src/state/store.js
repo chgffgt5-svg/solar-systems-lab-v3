@@ -25,10 +25,10 @@ export function createInitialState() {
     liveLabOpen: false,
     panelCompact: false,
 
-    // On-Demand Full-Size Charts Modal + Smart Prompt
+    // On-Demand Full-Size Charts Modal, KPI Formula Popover & Quick Scenarios
     chartsModalOpen: false,
-    chartsPromptVisible: false,
-    chartsPromptText: '',
+    activeKpiFormula: null,
+    scenariosOpen: false,
 
     // Shared Location & Time (location-agnostic defaults)
     lat: defaultLat,
@@ -144,6 +144,8 @@ export class AppStore {
     this.state.activeView = view;
     this.state.drawerOpen = false;
     this.state.panelCompact = false;
+    this.state.activeKpiFormula = null;
+    this.state.scenariosOpen = false;
     if (view !== 'monitor' && this.state.liveLabOpen) {
       this.state.liveLabOpen = false;
     }

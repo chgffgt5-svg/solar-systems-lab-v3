@@ -1,55 +1,43 @@
-# Architecture & Implementation Plan — 3-in-1 Solar Energy Systems Dashboard (v3)
+# Architecture & Implementation Plan — Solar Engineering Platform 3D (v6)
 
-## 1. Modular 3-System Architecture
-To preserve 100% of the proven Flat Plate system while delivering museum-grade Concentrator (PTC) and PV System engines at 60fps on mobile Android Chrome:
-
+## 1. Module Boundaries & Responsibilities
 ```
 src/
 ├── physics/
-│   ├── solar.js                 # Shared universal ENU astronomy, DNI/G_b/G_d/G_t, arc
-│   ├── collector.js             # System 1: Flat Plate HWB + ASHRAE 93 + faults
-│   ├── thermal2d.js             # System 1: Flat Plate 32×24 2D FDM + Ironbow LUT (exported for reuse!)
-│   ├── concentrator.js          # System 2: PTC single-axis tracking, DNI, γ(δθ), Duffie & Beckman, 24h yield
-│   ├── concentratorThermal.js   # System 2: PTC 24×20 axial/circumferential transient 2D FDM (mirror/glass/absorber)
-│   ├── pv.js                    # System 3: 60-cell 3-substring Single-Diode I-V/P-V solver, wind-cooled NOCT, faults
-│   └── pvThermal.js             # System 3: 30×20 cell-mapped 2D FDM with reverse-bias Hot-Spot heating
-├── scene/
-│   ├── CollectorScene.js        # Shared WebGLRenderer, RoomEnvironment, OrbitControls, SunDome, multi-rig host & raycast router
-│   ├── CollectorMesh.js         # System 1 3D Rig (Flat Plate)
-│   ├── Effects.js               # System 1 3D Effects (particles, steam, wind, irradiance)
-│   ├── ConcentratorMesh.js      # System 2 3D Rig (Parabolic Trough, HCE glass+tube, dynamic 3D reflected rays, HTF flow, FLIR shader)
-│   ├── PvMesh.js                # System 3 3D Rig (60 cells, 3 substrings, busbars, rear J-box D1-D3, MPPT inverter, 3D shade overlay, FLIR shader)
-│   └── SunDome.js               # Shared ENU Sun sphere, dotted trajectory arc, studio pedestal
+│   ├── shadingStudio.js      # + computeObstacleSetbackM, computeObstacleIsolatedLoss, computeFullDayShadowScan
+│   ├── engineeringTools.js   # + 25yr LCOE/IRR/NPV/cashflow in computeSystemSizing, evaluateMaintenanceDecision, evaluateSiteSuitability
+│   └── (solar.js, collector.js, concentrator.js, pv.js, thermal solvers unchanged)
 ├── charts/
-│   ├── charts.js                # Daily Yield, ASHRAE 93 / PTC Efficiency Curve, and 3-System Comparison Bar Chart
-│   ├── pvCurves.js              # Live Dual-Axis I–V & P–V Characteristic Curves with MPP + Double-Peak markers
-│   ├── scada.js                 # Shared rolling oscilloscope (adapts channel 2 label/scale per system: T_out or P_ac/T_cell)
-│   └── sankey.js                # Shared strictly conserved energy balance bar/waterfall
+│   ├── charts.js             # + drawCashflow25YrChart(canvas, sizingRes)
+│   └── shadingCharts.js      # + drawShadingIvPreview(canvas, instant, orientationMode)
 ├── state/
-│   └── store.js                 # Adds activeSystem ('flatplate'|'concentrator'|'pv') + ptcParams/ptcFaults + pvParams/pvFaults
+│   └── store.js              # Remove chartsPrompt* flags; add activeKpiFormula, scenariosOpen
 ├── ui/
-│   ├── drawer.js                # Adds 'compare' view + system-aware titles
-│   ├── panels.js                # System switcher + dynamic KPI cards, Faults, Params, Compare view
-│   ├── secretGuide.js           # Expanded interactive tap-to-explain library covering all 3 systems & comparison
-│   └── report.js                # System-aware formal printable lab report + 3-system cross-comparison table
-└── main.js                      # Clean system-dispatched simulation loop, memoized daily caches, unified sensor coupling
+│   ├── drawer.js             # Reorganized into 5 logical groups; Group 5 hosts Phone Sensors (open-livelab)
+│   ├── panels.js             # Remove #charts-prompt-bar & dock sensor toggle; add #sun-control-pill, #kpi-formula-popover, #popover-scenarios, upgraded Shading/Sizing/Audit/Compare/Faults UIs
+│   └── secretGuide.js        # Add entries for btn-open-scenarios, btn-pill-play, btn-pill-season; update btn-sh-scan
+├── styles/
+│   ├── layout.css            # Desktop bottom:136px sheet offset; non-overlapping mobile split positioning for #sun-control-pill
+│   └── components.css        # Styles for sun-control-pill, kpi-formula-popover, scenarios-popover, scan-progress-bar, maintenance/suitability/diode/loss-split UI
+└── main.js                   # Continuous full-day scan loop, KPI tap formula popovers, Scenarios controller, Sun Pill controller, zero promptShowCharts
 ```
 
-## 2. Shared Ironbow FLIR Shader & Raycast Contract
-- Export `buildIronbowLUT()` from `src/physics/thermal2d.js` so all 3 thermal solvers share the identical scientific FLIR Ironbow palette.
-- Every 3D rig implements a clean interface:
-  - `root` (`THREE.Group`) toggled via `.visible` (zero scene rebuild on system switch!).
-  - `setOrientation(tiltDeg, azDeg, extra)`
-  - `setExplode(v)`, `setGlassOpacity(v)`
-  - `setFlir(enabled, splitX, canvasW)`
-  - `updateThermalTexture(rgba, nx, ny)`
-  - `getPickTargets()` and `mapHitToProbe(hit)` → `{ u, v, hitObjectName }`
-- `CollectorScene.js` hosts `flatPlateMesh`, `concentratorMesh`, and `pvMesh` inside `this.scene`, routing orientation, FLIR, explode, camera framing, and touch probe to the active rig seamlessly.
+## 2. Viewport & Mobile Non-Overlap Strategy (`390×844` & `1280×800`)
+- **Desktop (`>= 960px`):**
+  - `.bottom-dock` houses `#sun-control-pill` + `.kpi-strip` (and `#livelab-tray` when opened from Drawer Group 5).
+  - `.section-sheet` sits on the right column with `bottom: 136px`, clearing `.sun-control-pill` and `.kpi-strip`.
+- **Mobile (`<= 959px`):**
+  - In `monitor` view: `#sun-control-pill` flows naturally inside `.bottom-dock` directly above the 2×2 `.kpi-strip`.
+  - When `#app.split-mobile-panel` is open (any sheet open, excluding `ar`, `report`, and `liveLabOpen`):
+    - `#sun-control-pill` switches to `position: fixed; top: calc(46dvh - 44px); right: 10px; left: 56px; z-index: 25;` (78dvh - 44px when `panel-compact` is active), clearing both the `40px` left `.scene-tool-rail` (`left: 12px`) and `.section-sheet` below.
+    - `#sun-control-pill` hides automatically during `ar`, `report`, or when `#livelab-tray` is open so nothing collides.
 
-## 3. Physics Cross-Consistency & Verification Plan
-- Unit Tests (`tests/`):
-  - Keep all 23 existing tests passing (`solar.test.js`, `collector.test.js`, `thermal2d.test.js`, `sensors.test.js`).
-  - Add `tests/concentrator.test.js` (single-axis tracking, DNI sensitivity, tracking defocus intercept drop, vacuum loss heating outer glass, HTF stagnation transient rise).
-  - Add `tests/pv.test.js` (STC 400W accuracy, partial shading staircase I–V + double-peak P–V, bypass diode failure hot-spot `>115°C` in FLIR grid, wind cooling increasing PV power & $V_{oc}$).
-- Browser Interactive QA:
-  - Verify all 3 systems, 3D renders, FLIR split curtain, touch probe, faults, live I–V/P–V curves, 3-system comparison chart, and mobile `390×844` layout with zero console errors.
+## 3. Verification Matrix
+1. **Unit Tests (`npm test`):**
+   - Preserve all 42 existing tests across 8 suites.
+   - Add tests in `tests/shadingStudio.test.js` for `computeFullDayShadowScan`, `computeObstacleSetbackM`, and `computeObstacleIsolatedLoss`.
+   - Add tests in `tests/engineeringTools.test.js` for 25-year `lcoeUsdKwh` / `irrPct` / `npvUsd` / `cashflow25Yr`, `evaluateMaintenanceDecision`, and `evaluateSiteSuitability`.
+2. **Build (`npm run build`):** Zero bundle errors.
+3. **Commercial Terminology Audit (`rg`):** Zero occurrences of academic keywords or `توأم` outside `src/ui/secretGuide.js`.
+4. **Live Browser QA (`https://chgffgt5-svg.github.io/solar-systems-lab-v3/`):**
+   - Desktop `1280×800` & Mobile `390×844` verification with 0 console errors and screenshots.

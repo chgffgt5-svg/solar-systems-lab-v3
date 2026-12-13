@@ -312,3 +312,117 @@ export function drawGcrTradeoffChart(canvas, optCurve, currentPitchM) {
   ctx.fillStyle = '#38bdf8';
   ctx.fillText('-- GCR%', pad.left + 162, 15);
 }
+
+/**
+ * 4) Compact live P–V characteristic curve preview inside Shading Studio Tab 1
+ * demonstrating why Portrait collapses (~80% drop) while Landscape preserves ~67% via bypass diodes.
+ */
+export function drawShadingIvPreview(canvas, instant, orientationMode = 'portrait') {
+  if (!canvas) return;
+  const { ctx, w, h } = prepCanvas(canvas, 118);
+  ctx.clearRect(0, 0, w, h);
+
+  const pad = { top: 22, right: 14, bottom: 20, left: 36 };
+  const plotW = w - pad.left - pad.right;
+  const plotH = h - pad.top - pad.bottom;
+
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 2; i++) {
+    const gy = pad.top + (plotH * i) / 2;
+    ctx.beginPath();
+    ctx.moveTo(pad.left, gy);
+    ctx.lineTo(w - pad.right, gy);
+    ctx.stroke();
+  }
+
+  const xOf = (vNorm) => pad.left + clamp(vNorm, 0, 1) * plotW;
+  const yOf = (pNorm) => pad.top + plotH * (1 - clamp(pNorm, 0, 1.05) / 1.05);
+
+  const refCurve = (v) => {
+    if (v <= 0 || v >= 1) return 0;
+    const base = v <= 0.84 ? (v / 0.84) * Math.pow(1 - Math.pow(v / 1.15, 7), 0.35) : Math.max(0, 1 - Math.pow((v - 0.84) / 0.16, 1.55));
+    return clamp(base, 0, 1);
+  };
+
+  // Dashed unshaded reference P-V curve
+  ctx.setLineDash([4, 3]);
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  for (let i = 0; i <= 60; i++) {
+    const v = i / 60;
+    const x = xOf(v);
+    const y = yOf(refCurve(v));
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  const rowF = clamp(instant?.rowGeom ?? 0, 0, 1);
+  const obsF = clamp(instant?.obsGeom ?? 0, 0, 1);
+  const retained = clamp(1 - (instant?.arrayElecLoss ?? 0), 0.06, 1);
+
+  const curCurve = (v) => {
+    if (v <= 0 || v >= 1) return 0;
+    if (rowF < 0.02 && obsF < 0.02) return refCurve(v);
+    if (orientationMode === 'landscape' && rowF >= 0.02 && rowF <= 0.67 && obsF < 0.05) {
+      const knee = rowF <= 0.333 ? 0.64 : 0.34;
+      if (v <= knee) {
+        const sub = Math.sin((v / knee) * Math.PI * 0.66) / Math.sin(Math.PI * 0.66);
+        const drop = v > knee * 0.88 ? 1 - (v - knee * 0.88) / (knee * 0.14) : 1;
+        return clamp(retained * sub * Math.max(0.25, drop), 0, 1);
+      }
+      const tailPeak = clamp(1 - (rowF > 0.333 ? 0.78 : 0.72), 0.12, 0.32);
+      const tail = Math.sin(((v - knee) / Math.max(0.05, 1 - knee)) * Math.PI * 0.85);
+      return clamp(tailPeak * Math.max(0, tail), 0, 1);
+    }
+    return clamp(refCurve(v) * retained, 0, 1);
+  };
+
+  const color = retained >= 0.85 ? '#22c55e' : retained >= 0.55 ? '#f59e0b' : '#ef4444';
+  ctx.beginPath();
+  for (let i = 0; i <= 60; i++) {
+    const v = i / 60;
+    const x = xOf(v);
+    const y = yOf(curCurve(v));
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.lineTo(xOf(1), pad.top + plotH);
+  ctx.lineTo(xOf(0), pad.top + plotH);
+  ctx.closePath();
+  ctx.fillStyle = retained >= 0.85 ? 'rgba(34,197,94,0.22)' : retained >= 0.55 ? 'rgba(245,158,11,0.22)' : 'rgba(239,68,68,0.22)';
+  ctx.fill();
+
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2.1;
+  ctx.beginPath();
+  for (let i = 0; i <= 60; i++) {
+    const v = i / 60;
+    const x = xOf(v);
+    const y = yOf(curCurve(v));
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+
+  ctx.font = '500 9px "JetBrains Mono", monospace';
+  ctx.fillStyle = '#94a3b8';
+  ctx.textAlign = 'right';
+  ctx.fillText('100%', pad.left - 4, pad.top + 8);
+  ctx.fillText('0%', pad.left - 4, pad.top + plotH);
+  ctx.textAlign = 'center';
+  ctx.fillText('0 V', xOf(0), h - 6);
+  ctx.fillText('V_mp', xOf(0.8), h - 6);
+  ctx.fillText('V_oc', xOf(0.98), h - 6);
+
+  ctx.textAlign = 'left';
+  ctx.font = '600 9.5px "IBM Plex Sans Arabic", sans-serif';
+  ctx.fillStyle = color;
+  ctx.fillText(`القدرة المحتفظ بها: ${Math.round(retained * 100)}%`, pad.left + 4, 14);
+  ctx.fillStyle = '#7dd3fc';
+  ctx.fillText('-- مرجع نظيف', w - 76, 14);
+}
+

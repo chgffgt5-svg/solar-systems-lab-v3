@@ -1,10 +1,11 @@
-# Implementation Tasks — Shading Studio & Planning Engine (v5)
+# Implementation Tasks — Seamless Solar Engineering Platform (v6)
 
-- [x] **T0:** Push safe backup tag `v4-enterprise-backup` to `origin` and `v3`.
-- [x] **T1:** Update `.specify/spec.md` and `.specify/tasks.md`.
-- [x] **T2:** Build `src/physics/shadingStudio.js` (exact Solar Profile Angle inter-row shading, Portrait vs Landscape vs Half-Cut electrical loss, Winter 9–15h Safe Pitch, Auto-Optimize Pitch sweep, 3D Obstacle ray-box intersection, 12×24 Heatmap + Horizon Skyline, 4-Season Audit, and 3 Dual-Use Shade Benefit models).
-- [x] **T3:** Build lightweight 60fps `src/scene/ShadingStudioMesh.js` (3-row 3D array with Portrait⇄Landscape rotation, real-time amber/red shaded-strip highlight, cool blue under-roof thermal zone, toggleable 3D obstacle) + dynamic shadow frustum expansion in `SunDome.js` & `CollectorScene.js`.
-- [x] **T4:** Add 3 high-DPI scientific charts in `src/charts/shadingCharts.js`: `drawAnnualHeatmap12x24()`, `drawHorizonObstructionChart()`, and `drawGcrTradeoffChart()`.
-- [x] **T5:** Wire `shading` studio into `store.js`, `drawer.js`, `panels.js` (4th top tab `◩ التظليل` + 3 clean sub-tabs + Auto-Scan & Pause-on-Shadow intervention card + 4-Season Audit cards + Charts Modal support), `secretGuide.js`, `main.js`, and bump `sw.js` (`solar-suite-v3`).
-- [x] **T6:** Add `tests/shadingStudio.test.js`, run full `npm test` + `npm run build` + commercial terminology audit.
-- [x] **T7:** Commit, push to `v3` & `origin`, wait for GitHub Actions deploy, and verify live on `https://chgffgt5-svg.github.io/solar-systems-lab-v3/` (Desktop & Mobile) with browser QA and visual inspection.
+- [x] **T0:** Bootstrap environment (`npm ci`), verify baseline `npm test` (42 tests), and push `v5-shading-backup` tag to `origin`.
+- [x] **T1:** Update Spec Kit files (`.specify/spec.md`, `.specify/plan.md`, `.specify/tasks.md`) for v6.
+- [x] **T2:** Extend `src/physics/shadingStudio.js` with `computeObstacleSetbackM`, `computeObstacleIsolatedLoss`, and `computeFullDayShadowScan`.
+- [x] **T3:** Extend `src/physics/engineeringTools.js` with 25-year financial modeling (`LCOE`, `IRR`, `NPV`, `O&M`, `cashflow25Yr`), `evaluateMaintenanceDecision`, and `evaluateSiteSuitability`.
+- [x] **T4:** Add `drawCashflow25YrChart` in `src/charts/charts.js` and `drawShadingIvPreview` in `src/charts/shadingCharts.js`.
+- [x] **T5:** Overhaul navigation, shell, and sheets in `src/ui/drawer.js`, `src/ui/panels.js`, `src/styles/layout.css`, and `src/styles/components.css` (remove `#charts-prompt-bar`, move sensors to Drawer Group 5, add `#sun-control-pill`, `#kpi-formula-popover`, `#popover-scenarios`, Shading 2.0 report/setback/preview, Sizing 25-yr Cashflow/LCOE, Audit Smart Maintenance, Compare Site Suitability, and Faults micro-enhancements).
+- [x] **T6:** Wire runtime, continuous full-day scan loop, state (`src/state/store.js`), `src/main.js`, `src/ui/secretGuide.js`, and bump `public/sw.js` (`solar-suite-v6`).
+- [x] **T7:** Add comprehensive Vitest unit tests in `tests/shadingStudio.test.js` and `tests/engineeringTools.test.js`, run `npm test`, `npm run build`, and commercial terminology audit.
+- [ ] **T8:** Commit, push to `origin` (`solar-systems-lab-v3`), wait for GitHub Actions deploy, and execute live Desktop + Mobile browser QA with screenshots.

@@ -619,4 +619,122 @@ export function drawRowPitchSchematic(canvas, rowPitch) {
   ctx.fillText(`α_winter = ${rowPitch.alphaWinterDeg.toFixed(1)}°   |   β = ${rowPitch.tiltDeg.toFixed(0)}°`, 12, 16);
 }
 
+/**
+ * Draws the 25-Year Cumulative Cashflow & Break-Even Curve with LCOE & IRR summary.
+ */
+export function drawCashflow25YrChart(canvas, sizingRes) {
+  if (!canvas || !sizingRes?.cashflow25Yr?.length) return;
+  const { ctx, w, h } = prepCanvas(canvas);
+  ctx.clearRect(0, 0, w, h);
 
+  const pts = sizingRes.cashflow25Yr;
+  const pad = { top: 24, right: 16, bottom: 26, left: 52 };
+  const plotW = w - pad.left - pad.right;
+  const plotH = h - pad.top - pad.bottom;
+
+  let minVal = 0;
+  let maxVal = 1000;
+  for (const p of pts) {
+    if (p.cumulativeUsd < minVal) minVal = p.cumulativeUsd;
+    if (p.cumulativeUsd > maxVal) maxVal = p.cumulativeUsd;
+  }
+  const range = Math.max(1000, maxVal - minVal);
+  const xOf = (yr) => pad.left + (clamp(yr, 0, 25) / 25) * plotW;
+  const yOf = (val) => pad.top + plotH * (1 - (val - minVal) / range);
+
+  const zeroY = yOf(0);
+
+  // Grid & Zero Break-Even line
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const gy = pad.top + (plotH * i) / 4;
+    ctx.beginPath();
+    ctx.moveTo(pad.left, gy);
+    ctx.lineTo(w - pad.right, gy);
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+  ctx.setLineDash([4, 3]);
+  ctx.beginPath();
+  ctx.moveTo(pad.left, zeroY);
+  ctx.lineTo(w - pad.right, zeroY);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Negative & Positive fills around zero line
+  const grad = ctx.createLinearGradient(0, pad.top, 0, pad.top + plotH);
+  grad.addColorStop(0, 'rgba(34, 197, 94, 0.34)');
+  grad.addColorStop(clamp((zeroY - pad.top) / Math.max(1, plotH), 0.05, 0.95), 'rgba(34, 197, 94, 0.05)');
+  grad.addColorStop(clamp((zeroY - pad.top) / Math.max(1, plotH) + 0.01, 0.06, 0.96), 'rgba(239, 68, 68, 0.12)');
+  grad.addColorStop(1, 'rgba(239, 68, 68, 0.32)');
+
+  ctx.beginPath();
+  pts.forEach((p, idx) => {
+    const x = xOf(p.year);
+    const y = yOf(p.cumulativeUsd);
+    if (idx === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.lineTo(xOf(25), zeroY);
+  ctx.lineTo(xOf(0), zeroY);
+  ctx.closePath();
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  // Main Cashflow Stroke
+  ctx.strokeStyle = '#22c55e';
+  ctx.lineWidth = 2.3;
+  ctx.beginPath();
+  pts.forEach((p, idx) => {
+    const x = xOf(p.year);
+    const y = yOf(p.cumulativeUsd);
+    if (idx === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+
+  // Break-Even Point Marker
+  if (sizingRes.paybackYears > 0 && sizingRes.paybackYears <= 25) {
+    const bx = xOf(sizingRes.paybackYears);
+    ctx.fillStyle = '#ebb072';
+    ctx.beginPath();
+    ctx.arc(bx, zeroY, 5.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    ctx.font = '600 9.5px "JetBrains Mono", monospace';
+    ctx.fillStyle = '#fde68a';
+    ctx.textAlign = bx > w * 0.65 ? 'right' : 'left';
+    ctx.fillText(`Break-Even ${sizingRes.paybackYears.toFixed(1)}y`, bx > w * 0.65 ? bx - 7 : bx + 7, zeroY - 7);
+  }
+
+  // Axis Labels
+  const fmtMoney = (v) => {
+    const abs = Math.abs(v);
+    const sgn = v < 0 ? '-' : '+';
+    return abs >= 1000 ? `${sgn}$${(abs / 1000).toFixed(0)}k` : `${sgn}$${Math.round(abs)}`;
+  };
+  ctx.font = '500 9.5px "JetBrains Mono", monospace';
+  ctx.fillStyle = '#94a3b8';
+  ctx.textAlign = 'right';
+  ctx.fillText(fmtMoney(maxVal), pad.left - 5, pad.top + 8);
+  ctx.fillText('$0', pad.left - 5, zeroY + 3);
+  ctx.fillText(fmtMoney(minVal), pad.left - 5, pad.top + plotH);
+
+  ctx.textAlign = 'center';
+  for (const yr of [0, 5, 10, 15, 20, 25]) {
+    ctx.fillText(`${yr}y`, xOf(yr), h - 8);
+  }
+
+  // Top summary header
+  ctx.textAlign = 'left';
+  ctx.font = '600 9.8px "JetBrains Mono", monospace';
+  ctx.fillStyle = '#38bdf8';
+  ctx.fillText(`LCOE $${(sizingRes.lcoeUsdKwh || 0).toFixed(3)}/kWh`, pad.left + 4, 15);
+  ctx.fillStyle = '#4ade80';
+  ctx.fillText(`IRR ${(sizingRes.irrPct || 0).toFixed(1)}%`, pad.left + 132, 15);
+}

@@ -432,10 +432,28 @@ export const CONTROL_GUIDES = {
     say: '«هذا الاستوديو يغطي دورة تخطيط الموقع بالكامل من منع التظليل بين الصفوف إلى حساب الفائدة المزدوجة للظل».'
   },
   'btn-sh-scan': {
-    name: 'كاشف الظلال التلقائي (المسح والتوقف عند الظل)',
-    what: 'يحرّك الشمس تلقائياً عبر ساعات اليوم (07:00–17:30) ويراقب سقوط أي ظل من الصف الأمامي أو المبنى المجاور؛ ولحظة اكتشاف ظل ≥ 5% يتوقف تلقائياً ويُظهر بطاقة تدخّل هندسي تعرض السبب ونسبة الفقد مع زر معالجة تلقائية فورية!',
-    demo: 'اختر «21 ديسمبر» مع مسافة ضيقة ثم اضغط «مسح اليوم والتوقف عند الظل»؛ بمجرد توقفه اضغط «معالجة تلقائية» ثم «متابعة المسح» ليتحقق من خلو بقية اليوم.',
-    say: '«الكاشف التلقائي يفحص المنظومة ساعة بساعة ويتوقف عند أي لحظة تظليل ليقترح التعديل الهندسي الأمثل مباشرة».'
+    name: 'كاشف الظلال الشامل (دورة اليوم الكاملة 06:30–17:30)',
+    what: 'يمسح الشمس عبر اليوم كاملاً دفعة واحدة، ثم يُصدر بطاقة تقرير موحّدة بجميع الفترات الزمنية المظللة وسبب كل فترة (الصف الأمامي أو العائق)، ويحسب بالمعادلات المسافة الآمنة أو ارتداد العائق مع مقارنة الإنتاج قبل وبعد التصليح.',
+    demo: 'اختر «21 ديسمبر» مع مسافة ضيقة ثم اضغط «مسح اليوم كاملاً»، وانتظر ظهور قائمة الفترات المظللة ثم اضغط «تصليح الصفوف» أو «تحويل للعرضي» لترى الأثر الفوري على 3D والعائد السنوي.',
+    say: '«المسح الشامل يفحص اليوم كاملاً في خطوة واحدة ويحدد كل ساعات التظليل مع الحل الهندسي الدقيق ومقدار المكسب السنوي قبل وبعد التصليح».'
+  },
+  'btn-pill-play': {
+    name: 'كبسولة الشمس الدائمة (التحكم الفوري بالساعة والفصل)',
+    what: 'شريط سريع عائم يتيح لك تحريك ساعة اليوم أو تشغيل دورة الشمس أو تبديل الفصل الشمسي فوق أي شاشة دون الحاجة للخروج لقائمة مسار الشمس.',
+    demo: 'اسحب مؤشر الساعة أو بدّل بين الصيف والشتاء أثناء بقائك داخل صفحة الأعطال أو التظليل أو المقارنة.',
+    say: '«من هذه الكبسولة نتحكم بالزمن الشمسي والفصول لحظياً فوق أي أداة هندسية بدون تشتيت».'
+  },
+  'btn-pill-season': {
+    name: 'تبديل الفصل الشمسي السريع',
+    what: 'يبدّل بضغطة واحدة بين الانقلاب الصيفي (21 يونيو)، الاعتدال (21 مارس)، والانقلاب الشتوي (21 ديسمبر) لمقارنة ارتفاع الشمس وتأثيره الفوري.',
+    demo: 'اضغط عليه أثناء استعراض التظليل أو الأنظمة الثلاثة لتنتقل فوراً بين شمس الصيف العالية وشمس الشتاء المنخفضة.',
+    say: '«ننتقل هنا بضغطة واحدة بين الفصول الرئيسية لفحص أسوأ وأفضل حالات الإشعاع والتظليل».'
+  },
+  'btn-open-scenarios': {
+    name: 'سيناريوهات العرض الهندسي السريعة',
+    what: 'قائمة من 4 حالات هندسية جاهزة تضبط المنظومة والكاميرا والظروف بضغطة واحدة: تقييم صلاحية الموقع، البقعة الساخنة 140°C في FLIR، مسح الظلال الشامل، والتبريد السلبي بالظل.',
+    demo: 'استخدمها لعرض قدرات المنصة الثلاثية وأدوات التظليل والتشخيص في ثوانٍ معدودة.',
+    say: '«أعددنا سيناريوهات تشغيل جاهزة لاستعراض أثر الطقس والتشخيص الحراري والتظليل بضغطة واحدة».'
   }
 };
 
@@ -443,7 +461,7 @@ export function resolveGuideKeyFromElement(el) {
   if (!el) return null;
 
   const directSpecial = el.closest(
-    '#chart-daily, #chart-ashrae, #chart-fault-ashrae, #chart-pv-ivpv, #chart-fault-pv-ivpv, #chart-compare-bars, #chart-row-pitch, #modal-chart-daily, #modal-chart-primary, #modal-sh-heatmap, #modal-sh-horizon, #modal-sh-tradeoff, #sunpath-sankey, #modal-sankey, #scada-canvas, #live-equations-box, #ar-canvas, .kpi-card'
+    '#chart-daily, #chart-ashrae, #chart-fault-ashrae, #chart-pv-ivpv, #chart-fault-pv-ivpv, #chart-compare-bars, #chart-row-pitch, #chart-cashflow-25yr, #sh-iv-preview, #modal-chart-daily, #modal-chart-primary, #modal-sh-heatmap, #modal-sh-horizon, #modal-sh-tradeoff, #sunpath-sankey, #modal-sankey, #scada-canvas, #live-equations-box, #ar-canvas, .kpi-card'
   );
   if (directSpecial) {
     if (directSpecial.classList.contains('kpi-card')) {
@@ -452,6 +470,8 @@ export function resolveGuideKeyFromElement(el) {
     }
     if (directSpecial.id === 'chart-fault-ashrae') return 'chart-ashrae';
     if (directSpecial.id === 'chart-fault-pv-ivpv') return 'chart-pv-ivpv';
+    if (directSpecial.id === 'chart-cashflow-25yr') return 'route-sizing';
+    if (directSpecial.id === 'sh-iv-preview') return 'btn-sys-shading';
     if (directSpecial.id === 'modal-chart-daily') return 'chart-daily';
     if (directSpecial.id === 'modal-chart-primary') return 'chart-pv-ivpv';
     if (directSpecial.id === 'modal-sankey') return 'sunpath-sankey';
@@ -468,8 +488,10 @@ export function resolveGuideKeyFromElement(el) {
   if (target.dataset?.shadePreset !== undefined) return 'btn-pv-shade';
   if (target.dataset?.shTab || target.dataset?.shOrient || target.dataset?.shObs || target.dataset?.shBenefit) return 'btn-sys-shading';
   if (target.dataset?.action === 'open-charts') return 'btn-open-charts-modal';
+  if (target.dataset?.action === 'open-livelab') return 'btn-toggle-livelab';
   if (target.dataset?.guide && CONTROL_GUIDES[target.dataset.guide]) return target.dataset.guide;
   if (target.id && CONTROL_GUIDES[target.id]) return target.id;
+  if (target.id === 'slider-pill-hour') return 'btn-pill-play';
   if (target.dataset?.route) return `route-${target.dataset.route}`;
   if (target.dataset?.geo) return 'btn-header-gps';
   if (target.dataset?.doy || target.dataset?.speed || target.id === 'slider-hour') return 'route-sunpath';
