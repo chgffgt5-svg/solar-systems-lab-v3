@@ -107,7 +107,7 @@ appEl.innerHTML = buildAppShellHTML();
 
 const store = new AppStore();
 if (!store.state.siteRoof) {
-  store.state.siteRoof = buildPresetSiteRoof('cairo_commercial');
+  store.state.siteRoof = buildPresetSiteRoof('engineering_tripoli');
 }
 const solver = new ThermalSolver2D();
 const ptcSolver = new ConcentratorThermalSolver();
@@ -135,7 +135,7 @@ let roofMapController = null;
 
 function openRoofMapModal() {
   const s = store.state;
-  if (!s.siteRoof) s.siteRoof = buildPresetSiteRoof('cairo_commercial');
+  if (!s.siteRoof) s.siteRoof = buildPresetSiteRoof('engineering_tripoli');
   s.roofMapOpen = true;
   s.drawerOpen = false;
   s.scenariosOpen = false;
@@ -198,7 +198,7 @@ function startRoofBenchmark(optionalSiteSnapshot = null) {
     applyRoofSiteSelection(optionalSiteSnapshot, { showMessage: false });
   }
   const s = store.state;
-  if (!s.siteRoof) s.siteRoof = buildPresetSiteRoof('cairo_commercial');
+  if (!s.siteRoof) s.siteRoof = buildPresetSiteRoof('engineering_tripoli');
   s.shading.scanningDay = false;
 
   const snap = computeSnapshot(true);
@@ -296,7 +296,7 @@ benchStageHudEl?.addEventListener('click', (e) => {
 sectionSheetEl.addEventListener('click', (e) => {
   if (e.target.closest('#btn-sh-open-map, #btn-cmp-open-map')) {
     openRoofMapModal();
-  } else if (e.target.closest('#btn-cmp-run-bench')) {
+  } else if (e.target.closest('#btn-cmp-run-bench, #btn-sh-run-bench')) {
     startRoofBenchmark();
   } else if (e.target.closest('#btn-bench-skip')) {
     finishRoofBenchmark();
@@ -1623,7 +1623,7 @@ function performResetAll() {
   cachedAnalytics = null;
 
   store.resetAll();
-  store.state.siteRoof = buildPresetSiteRoof('cairo_commercial');
+  store.state.siteRoof = buildPresetSiteRoof('engineering_tripoli');
   renderBenchStageHud(benchStageHudEl, store.state);
   scene3D.setActiveSystem('flatplate');
   const snap = computeSnapshot(true);
@@ -2749,7 +2749,7 @@ function tick(now) {
   }
 
   if (!s.siteRoof) {
-    s.siteRoof = buildPresetSiteRoof('cairo_commercial');
+    s.siteRoof = buildPresetSiteRoof('engineering_tripoli');
   }
 
   // Live Animated 0% -> 100% 3-System Morphing Roof Benchmark

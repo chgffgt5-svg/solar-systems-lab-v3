@@ -276,18 +276,19 @@ export function buildAppShellHTML() {
 
       <div class="roof-map-toolbar">
         <div class="roof-search-box">
-          <input id="roof-search-input" class="input-sm" type="search" placeholder="ابحث عن مدينة أو حي (مثل: طرابلس، سبها، القاهرة، لندن)..." />
+          <input id="roof-search-input" class="input-sm" type="search" placeholder="ابحث داخل ليبيا (كلية الهندسة، عين زارة، مصراتة...) أو الصق إحداثيات" />
           <button id="btn-roof-search" class="btn sm" type="button">بحث</button>
-          <button id="btn-roof-gps" class="btn sm primary" type="button">📍 موقعي GPS</button>
+          <button id="btn-roof-gps" class="btn sm primary" type="button">📍 موقعي الحالي</button>
           <div id="roof-search-results" class="roof-search-results"></div>
         </div>
         <div class="roof-preset-row">
-          <button class="roof-preset-btn" data-preset="tripoli_home" type="button">طرابلس (منزل)</button>
+          <button class="roof-preset-btn" data-preset="engineering_tripoli" type="button">كلية الهندسة</button>
+          <button class="roof-preset-btn" data-preset="tripoli_home" type="button">طرابلس</button>
+          <button class="roof-preset-btn" data-preset="benghazi_commercial" type="button">بنغازي</button>
           <button class="roof-preset-btn" data-preset="sebha_industrial" type="button">سبها (صناعي)</button>
-          <button class="roof-preset-btn" data-preset="cairo_commercial" type="button">القاهرة (تجاري)</button>
-          <button class="roof-preset-btn" data-preset="london_cloudy" type="button">لندن (غائم)</button>
           <span class="roof-layer-group">
-            <button class="roof-layer-btn active" data-layer="satellite" type="button">قمر صناعي</button>
+            <button class="roof-layer-btn active" data-layer="hybrid" type="button">قمر حديث</button>
+            <button class="roof-layer-btn" data-layer="satellite" type="button">قمر صافي</button>
             <button class="roof-layer-btn" data-layer="osm" type="button">شوارع</button>
           </span>
         </div>
@@ -296,23 +297,23 @@ export function buildAppShellHTML() {
       <div class="roof-map-body">
         <div class="roof-canvas-stage">
           <div class="roof-tools-bar">
-            <button class="roof-tool-btn active" data-tool="pan" type="button">✋ تحريك / تعديل أركان</button>
-            <button class="roof-tool-btn" data-tool="draw_roof" type="button">✏️ إضافة نقاط السطح</button>
-            <button class="roof-tool-btn" data-tool="place_obs" type="button">🏢 وضع عائق مجاور</button>
-            <button id="btn-roof-new-poly" class="btn xs" type="button">رسم سطح جديد</button>
+            <button class="roof-tool-btn active" data-tool="pan" type="button">✋ تحريك</button>
+            <button class="roof-tool-btn" data-tool="draw_roof" type="button">✏️ رسم السطح</button>
+            <button class="roof-tool-btn" data-tool="place_obs" type="button">🏢 مبنى مجاور</button>
             <button id="btn-roof-undo" class="btn xs" type="button">↩ تراجع</button>
-            <button id="btn-roof-default-rect" class="btn xs" type="button">▢ مستطيل</button>
-            <button id="btn-roof-clear-obs" class="btn xs" type="button">مسح العائق</button>
+            <button id="btn-roof-new-poly" class="btn xs" type="button">▢ جديد</button>
+            <button id="btn-roof-clear-obs" class="btn xs" type="button" style="display:none">× حذف العائق</button>
           </div>
 
           <div class="roof-canvas-wrap">
             <canvas id="roof-map-canvas"></canvas>
+            <div id="roof-map-toast" class="roof-map-toast" aria-live="polite"></div>
             <div class="roof-zoom-controls">
               <button id="btn-roof-zoom-in" class="btn xs" type="button">+</button>
-              <span id="roof-zoom-badge" class="roof-zoom-badge num">Z18</span>
+              <span id="roof-zoom-badge" class="roof-zoom-badge num">Z18.0</span>
               <button id="btn-roof-zoom-out" class="btn xs" type="button">−</button>
             </div>
-            <div id="roof-tool-hint" class="roof-tool-hint">اسحب الخريطة للتحريك أو اسحب أركان المضلع لتعديل مساحة السطح.</div>
+            <div id="roof-tool-hint" class="roof-tool-hint">اسحب للتحريك، قرّب بإصبعين بسلاسة، أو اسحب الزوايا الصفراء لتعديل السطح.</div>
           </div>
         </div>
 
@@ -331,7 +332,7 @@ export function buildAppShellHTML() {
               <span id="roof-val-dims" class="roof-stat-val num">—</span>
             </div>
             <div class="roof-stat-box">
-              <span class="roof-stat-label">العائق المجاور للظلال</span>
+              <span class="roof-stat-label">المبنى المجاور للظلال</span>
               <span id="roof-val-obs" class="roof-stat-val num">—</span>
             </div>
             <div class="roof-stat-box">
@@ -342,22 +343,22 @@ export function buildAppShellHTML() {
 
           <div class="roof-sliders-box">
             <div class="slider-row">
-              <div class="slider-head"><span>ارتفاع المبنى (السطح)</span><span id="val-roof-height" class="num">15 m</span></div>
-              <input id="slider-roof-height" type="range" min="3" max="40" step="1" value="15" />
+              <div class="slider-head"><span>ارتفاع المبنى (السطح)</span><span id="val-roof-height" class="num">12 m</span></div>
+              <input id="slider-roof-height" type="range" min="3" max="40" step="1" value="12" />
             </div>
             <div class="slider-row">
-              <div class="slider-head"><span>ارتفاع العائق المجاور</span><span id="val-obs-height" class="num">17 m</span></div>
-              <input id="slider-obs-height" type="range" min="3" max="45" step="1" value="17" />
+              <div class="slider-head"><span>ارتفاع المبنى المجاور</span><span id="val-obs-height" class="num">18 m</span></div>
+              <input id="slider-obs-height" type="range" min="3" max="45" step="1" value="18" />
             </div>
             <div id="roof-val-intel-status" class="roof-intel-status">جاهز</div>
-            <button id="btn-roof-fetch-intel" class="btn sm" type="button" style="width:100%">🔄 تحديث المناخ والارتفاع الحي (Open-Meteo / OSM)</button>
-          </div>
-
-          <div class="roof-confirm-actions">
-            <button id="btn-roof-confirm-compare" class="btn primary" type="button" style="width:100%">🚀 اعتمد السطح وابدأ مقارنة الأنظمة الـ 3 (0→100%)</button>
-            <button id="btn-roof-confirm-shading" class="btn" type="button" style="width:100%">⛅ نقل السطح والعائق لاستوديو التظليل 3D</button>
+            <button id="btn-roof-fetch-intel" class="btn sm" type="button" style="width:100%">🔄 تحديث المناخ والارتفاع الحي</button>
           </div>
         </aside>
+      </div>
+
+      <div class="roof-sticky-footer">
+        <button id="btn-roof-confirm-compare" class="btn primary" type="button">🚀 اعتمد السطح وقارن الأنظمة الـ 3 (0→100%)</button>
+        <button id="btn-roof-confirm-shading" class="btn" type="button">⛅ محاكاة التظليل 3D</button>
       </div>
     </section>
 
@@ -728,7 +729,10 @@ export function renderSectionSheet(sheetEl, state, computed) {
     let scanBannerHtml = `
       <div class="roof-sh-strip">
         <span class="roof-sh-meta">🛰️ السطح: <strong>${state.siteRoof?.label || `${state.lat.toFixed(2)}°, ${state.lon.toFixed(2)}°`}</strong> (${Math.round(sh.roofAreaM2 || 120)} m²${state.siteRoof?.obstacleMetrics ? ` | عائق ${state.siteRoof.obstacleMetrics.distanceM}m` : ''})</span>
-        <button id="btn-sh-open-map" class="btn xs" type="button">🛰️ جلب السطح والعائق من الخريطة</button>
+        <div class="btn-row">
+          <button id="btn-sh-open-map" class="btn xs" type="button">🛰️ تعديل السطح</button>
+          <button id="btn-sh-run-bench" class="btn xs primary" type="button">🚀 قارن الـ 3 أنظمة (0→100%)</button>
+        </div>
       </div>
     `;
     if (sh.scanningDay) {

@@ -9,15 +9,18 @@ import {
   computeObstacleFromMapPin,
   ROOF_MAP_PRESETS,
   buildPresetSiteRoof,
+  normalizeArabic,
+  parseCoordinatesFromQuery,
+  searchMapLocation,
   evaluateRoofThreeSystemBenchmark
 } from '../src/physics/sitePlanner.js';
 
-describe('Satellite Roof Planner, Web Mercator Geometry & 3-System Benchmark (v7)', () => {
-  it('round-trips geographic coordinates accurately through Web Mercator pixels', () => {
+describe('Satellite Roof Planner, Libya Search & 3-System Benchmark (v7.1)', () => {
+  it('round-trips geographic coordinates accurately through Web Mercator pixels (including fractional zoom)', () => {
     const samples = [
-      { lat: 32.8872, lon: 13.1913, zoom: 18 },
+      { lat: 32.8520, lon: 13.2196, zoom: 18.4 },
       { lat: 27.0377, lon: 14.4283, zoom: 17 },
-      { lat: 51.5074, lon: -0.1278, zoom: 16 },
+      { lat: 32.1194, lon: 20.0868, zoom: 16.25 },
       { lat: -33.8688, lon: 151.2093, zoom: 15 }
     ];
 
@@ -88,9 +91,14 @@ describe('Satellite Roof Planner, Web Mercator Geometry & 3-System Benchmark (v7
     expect(lowObs.hasShadowImpact).toBe(false);
   });
 
-  it('builds valid preset roof configurations across all 4 regional showcases', () => {
+  it('provides 4 Libya-only preset configurations and defaults to engineering_tripoli', () => {
     const keys = Object.keys(ROOF_MAP_PRESETS);
-    expect(keys).toEqual(['tripoli_home', 'sebha_industrial', 'cairo_commercial', 'london_cloudy']);
+    expect(keys).toEqual(['engineering_tripoli', 'tripoli_home', 'benghazi_commercial', 'sebha_industrial']);
+
+    const defBuilt = buildPresetSiteRoof();
+    expect(defBuilt.presetId).toBe('engineering_tripoli');
+    expect(defBuilt.lat).toBeCloseTo(32.8520, 3);
+    expect(defBuilt.obstacleMetrics?.hasShadowImpact).toBe(true);
 
     for (const id of keys) {
       const built = buildPresetSiteRoof(id);
@@ -99,7 +107,33 @@ describe('Satellite Roof Planner, Web Mercator Geometry & 3-System Benchmark (v7
     }
   });
 
-  it('ranks PTC #1 on Sebha large Sahara roof, PV #1 on Cairo commercial roof, and rejects PTC on London cloudy/compact roof', () => {
+  it('parses raw coordinates & Google Maps links and searches normalized Libya landmarks accurately', async () => {
+    expect(normalizeArabic('كُليّةُ الهَندسَة')).toBe('كليه الهندسه');
+
+    const raw = parseCoordinatesFromQuery('32.8520, 13.2196');
+    expect(raw?.lat).toBeCloseTo(32.852, 4);
+    expect(raw?.lon).toBeCloseTo(13.2196, 4);
+
+    const gmapsAt = parseCoordinatesFromQuery('https://www.google.com/maps/@32.8520,13.2196,18z');
+    expect(gmapsAt?.lat).toBeCloseTo(32.852, 4);
+
+    const gmapsQ = parseCoordinatesFromQuery('https://maps.google.com/?q=27.0377,14.4283');
+    expect(gmapsQ?.lat).toBeCloseTo(27.0377, 4);
+
+    const coordHits = await searchMapLocation('32.8520, 13.2196');
+    expect(coordHits.length).toBe(1);
+    expect(coordHits[0].source).toBe('coords');
+
+    const engHits = await searchMapLocation('كليه الهندسه');
+    expect(engHits.length).toBeGreaterThanOrEqual(1);
+    expect(engHits[0].lat).toBeCloseTo(32.852, 2);
+
+    const ainZaraHits = await searchMapLocation('عين زارة');
+    expect(ainZaraHits.length).toBeGreaterThanOrEqual(1);
+    expect(ainZaraHits[0].lat).toBeCloseTo(32.8118, 2);
+  });
+
+  it('ranks PTC #1 on Sebha Sahara roof, PV #1 on Faculty of Engineering roof, and rejects PTC on cloudy compact roofs', () => {
     const sebha = buildPresetSiteRoof('sebha_industrial');
     const sebhaBench = evaluateRoofThreeSystemBenchmark({
       lat: sebha.lat,
@@ -119,39 +153,38 @@ describe('Satellite Roof Planner, Web Mercator Geometry & 3-System Benchmark (v7
     expect(sebhaBench.reasons.length).toBe(4);
     expect(sebhaBench.runnerUpTradeoffs.length).toBe(2);
 
-    const cairo = buildPresetSiteRoof('cairo_commercial');
-    const cairoBench = evaluateRoofThreeSystemBenchmark({
-      lat: cairo.lat,
-      lon: cairo.lon,
-      roofAreaM2: cairo.metrics.areaM2,
-      usableAreaM2: cairo.metrics.usableAreaM2,
-      lengthM: cairo.metrics.lengthM,
-      widthM: cairo.metrics.widthM,
-      roofHeightM: cairo.roofHeightM,
-      safPct: 95,
-      tAmb: cairo.climate.tAmb,
-      windSpeed: cairo.climate.windSpeed,
-      cloudFactor: cairo.climate.cloudFactor
+    const eng = buildPresetSiteRoof('engineering_tripoli');
+    const engBench = evaluateRoofThreeSystemBenchmark({
+      lat: eng.lat,
+      lon: eng.lon,
+      roofAreaM2: eng.metrics.areaM2,
+      usableAreaM2: eng.metrics.usableAreaM2,
+      lengthM: eng.metrics.lengthM,
+      widthM: eng.metrics.widthM,
+      roofHeightM: eng.roofHeightM,
+      safPct: 92,
+      tAmb: eng.climate.tAmb,
+      windSpeed: eng.climate.windSpeed,
+      cloudFactor: eng.climate.cloudFactor
     });
-    expect(cairoBench.winnerId).toBe('pv');
-    expect(cairoBench.ranked.length).toBe(3);
+    expect(engBench.winnerId).toBe('pv');
+    expect(engBench.ranked.length).toBe(3);
 
-    const london = buildPresetSiteRoof('london_cloudy');
-    const londonBench = evaluateRoofThreeSystemBenchmark({
-      lat: london.lat,
-      lon: london.lon,
-      roofAreaM2: london.metrics.areaM2,
-      usableAreaM2: london.metrics.usableAreaM2,
-      lengthM: london.metrics.lengthM,
-      widthM: london.metrics.widthM,
-      roofHeightM: london.roofHeightM,
+    const cloudyBench = evaluateRoofThreeSystemBenchmark({
+      lat: 51.5074,
+      lon: -0.1278,
+      roofAreaM2: 88,
+      usableAreaM2: 68.6,
+      lengthM: 11,
+      widthM: 8,
+      roofHeightM: 12,
       safPct: 82,
-      tAmb: london.climate.tAmb,
-      windSpeed: london.climate.windSpeed,
-      cloudFactor: london.climate.cloudFactor
+      tAmb: 15,
+      windSpeed: 4.8,
+      cloudFactor: 0.56
     });
-    expect(londonBench.winnerId).toBe('pv');
-    expect(londonBench.candidatesById.concentrator.eligible).toBe(false);
-    expect(londonBench.candidatesById.concentrator.ineligibleReasons.length).toBeGreaterThanOrEqual(2);
+    expect(cloudyBench.winnerId).toBe('pv');
+    expect(cloudyBench.candidatesById.concentrator.eligible).toBe(false);
+    expect(cloudyBench.candidatesById.concentrator.ineligibleReasons.length).toBeGreaterThanOrEqual(2);
   });
 });

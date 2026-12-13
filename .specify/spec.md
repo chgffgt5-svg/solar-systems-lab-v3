@@ -34,3 +34,15 @@ Upgrade the 3-in-1 Solar Energy Platform (FPC + PTC + PV + Shading Studio + Fina
 - [x] `npm run build` succeeds with zero new npm dependencies.
 - [x] Commercial terminology audit returns 0 forbidden matches outside `src/ui/secretGuide.js`.
 - [x] Live browser QA on `https://chgffgt5-svg.github.io/solar-systems-lab-v3/` verifies Satellite Roof Picker, Sebha PTC win + Tripoli Shading handoff, `0% → 100%` 3-system morphing countdown locking onto the winning 3D rig, Desktop (`1280×800`) + Mobile (`390×844`) non-overlapping layout, and 0 console errors.
+
+## 6. v7.1 Upgrade — Libya-First Map, Google Hybrid Tiles, Fractional Pinch Zoom & Direct Neighbor 3D Flow
+- **Resilient 3-Tier Map GPS (`requestDeviceGPS`):** High-accuracy native geolocation with automatic network IP + cached fallback, visible status toast over the map canvas, and blue user location marker.
+- **Google Hybrid Satellite Layer & Fallback:** Arabic Google Hybrid satellite (`mt{0..3}.google.com/vt/lyrs=y&hl=ar`) as default alongside Pure Satellite (`lyrs=s`) and OSM Streets, with automatic Esri World Imagery fallback on tile errors.
+- **Smooth Continuous Zoom & Touch Gestures:** Fractional zoom (`4.0..20.0`), instant parent-tile scaling placeholder, 2-finger pinch-to-zoom & pan, double-tap zoom, and cursor-anchored wheel zoom.
+- **Libya-Only Presets & Smart Libyan Search:** Presets replaced with `engineering_tripoli` (default: كلية الهندسة — جامعة طرابلس), `tripoli_home`, `benghazi_commercial`, `sebha_industrial`. Normalized Arabic search over 30+ Libyan cities/neighborhoods, coordinate / Google Maps URL parsing, and Libya-scoped Nominatim + Photon fallback.
+- **Decluttered Map & Contextual Neighbor-to-3D → Compare Flow:** Minimal 3-tool bar (`pan`, `draw_roof`, `place_obs`), sticky modal footer promoting **`🏢 محاكاة المبنى والظل 3D الآن`** to primary whenever a neighbor building is added, auto-elevated obstacle height, and direct **`🚀 قارن الأنظمة الـ 3`** handoff inside Shading Studio 3D (`sw.js` `solar-suite-v7-1`).
+
+### Acceptance Criteria (v7.1)
+- [x] All Vitest specs pass including updated Libya presets, coordinate/URL parsing, Arabic-normalized Libya search, and 3-system benchmark verdicts.
+- [x] `npm run build` succeeds cleanly with unchanged `package.json` dependencies and 0 forbidden terminology matches outside `src/ui/secretGuide.js`.
+- [ ] Live Browser QA (`https://chgffgt5-svg.github.io/solar-systems-lab-v3/?v=7.1`) verifies Libya presets only, Google Hybrid tiles, Libya search, neighbor-to-3D → compare flow, mobile (`390×844`) sticky footer & clean header, and 0 console errors.

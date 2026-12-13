@@ -1526,27 +1526,66 @@ input[type='range']::-moz-range-thumb {
   font-size: 0.71rem;
   color: #7dd3fc;
 }
-.roof-confirm-actions {
+.roof-map-toast {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  max-width: calc(100% - 76px);
+  z-index: 6;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  background: rgba(10, 18, 34, 0.92);
+  color: #e0f2fe;
+  font-size: 0.74rem;
+  font-weight: 700;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+  opacity: 0;
+  transform: translateY(-6px);
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+.roof-map-toast.show {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.roof-sticky-footer {
   display: flex;
-  flex-direction: column;
-  gap: 7px;
-  margin-top: auto;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 9px 14px;
+  border-top: 1px solid var(--border-hairline);
+  background: rgba(15, 23, 42, 0.96);
+  flex-shrink: 0;
+}
+.roof-sticky-footer > .btn {
+  flex: 1 1 210px;
 }
 
 @media (max-width: 780px) {
   .roof-map-modal {
-    width: calc(100vw - 12px);
-    height: calc(100vh - 16px);
+    width: calc(100vw - 10px);
+    height: calc(100vh - 12px);
     border-radius: 12px;
   }
   .roof-map-body {
     grid-template-columns: 1fr;
-    grid-template-rows: minmax(220px, 46vh) 1fr;
+    grid-template-rows: minmax(260px, 48vh) 1fr;
     overflow-y: auto;
   }
   .roof-canvas-stage {
     border-inline-end: 0;
     border-bottom: 1px solid var(--border-hairline);
+  }
+  .roof-sticky-footer {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+  .roof-sticky-footer > .btn {
+    flex: 1 1 155px;
+    font-size: 0.76rem;
+    padding: 8px 10px;
   }
 }
 

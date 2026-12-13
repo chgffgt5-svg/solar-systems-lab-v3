@@ -13,10 +13,20 @@ import {
   fetchNearbyBuildingHeight,
   searchMapLocation
 } from '../physics/sitePlanner.js';
+import { requestDeviceGPS } from '../sensors/gps.js';
+
+function escapeHtml(str = '') {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
 
 /**
  * Interactive Zero-Dependency Web Mercator Satellite Roof & Neighbor Obstacle Picker.
- * Renders Esri World Imagery / OpenStreetMap tiles over an architectural fallback grid.
+ * Supports Arabic Google Hybrid tiles with Esri fallback, smooth fractional pinch-to-zoom,
+ * 3-tier resilient GPS, Libya-first normalized search, and direct Neighbor-to-3D flow.
  */
 export class RoofMapController {
   constructor({ modalEl, backdropEl, onConfirmCompare, onConfirmShading, onClose } = {}) {
@@ -26,20 +36,21 @@ export class RoofMapController {
     this.onConfirmShading = onConfirmShading;
     this.onClose = onClose;
 
-    this.layer = 'satellite'; // 'satellite' | 'osm'
-    this.tool = 'pan';        // 'pan' | 'draw_roof' | 'place_obs'
-    this.centerLat = 30.0444;
-    this.centerLon = 31.2357;
+    this.layer = 'hybrid'; // 'hybrid' | 'satellite' | 'osm'
+    this.tool = 'pan';     // 'pan' | 'draw_roof' | 'place_obs'
+    this.centerLat = 32.8520;
+    this.centerLon = 13.2196;
     this.zoom = 18;
     this.tzOffset = 2;
-    this.presetId = 'cairo_commercial';
-    this.label = 'القاهرة — مبنى تجاري وإداري';
+    this.presetId = 'engineering_tripoli';
+    this.label = 'كلية الهندسة — جامعة طرابلس';
 
     this.points = [];
-    this.roofHeightM = 15;
-    this.obstacleHeightM = 17;
+    this.roofHeightM = 12;
+    this.obstacleHeightM = 18;
     this.obstaclePin = null;
-    this.climate = { tAmb: 29, cloudFactor: 0.94, windSpeed: 3.2, source: 'offline-profile' };
+    this.userGpsPos = null;
+    this.climate = { tAmb: 27, cloudFactor: 0.96, windSpeed: 3.2, source: 'offline-profile' };
     this.osmBuildingHeightM = null;
     this.intelStatusText = 'ملف الموقع المرجعي جاهز (مناخ + أبعاد السطح)';
 
@@ -51,10 +62,29 @@ export class RoofMapController {
     this._pointerDownPos = null;
     this._lastPointerPos = null;
     this._pointerMoved = false;
+    this._activePointers = new Map();
+    this._pinchPrevDist = 0;
+    this._pinchPrevMid = null;
+    this._didPinch = false;
+    this._lastTapTime = 0;
+    this._lastTapPos = null;
+    this._searchDebounce = null;
+    this._mapToastTimer = null;
   }
 
   _el(id) {
     return this.modalEl ? this.modalEl.querySelector(`#${id}`) : document.getElementById(id);
+  }
+
+  showMapToast(msg, durationMs = 3400) {
+    const toastEl = this._el('roof-map-toast');
+    if (!toastEl) return;
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    if (this._mapToastTimer) clearTimeout(this._mapToastTimer);
+    this._mapToastTimer = setTimeout(() => {
+      toastEl.classList.remove('show');
+    }, durationMs);
   }
 
   bindUI() {
@@ -78,10 +108,11 @@ export class RoofMapController {
       });
     });
 
-    // Base map layer toggle (Satellite vs OSM Street)
+    // Base map layer toggle (Google Hybrid / Pure Satellite / OSM Street)
     this.modalEl.querySelectorAll('.roof-layer-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
-        this.layer = btn.dataset.layer === 'osm' ? 'osm' : 'satellite';
+        const next = btn.dataset.layer;
+        this.layer = next === 'osm' || next === 'satellite' ? next : 'hybrid';
         this.syncControlsUI();
         this.requestDraw();
       });
@@ -95,26 +126,45 @@ export class RoofMapController {
       });
     });
 
-    // Search location bar
+    // Search location bar with debounced live autocomplete
     const searchInput = this._el('roof-search-input');
-    this._el('btn-roof-search')?.addEventListener('click', () => this.handleSearch(searchInput?.value));
+    const resultsBox = this._el('roof-search-results');
+    this._el('btn-roof-search')?.addEventListener('click', () => {
+      if (this._searchDebounce) clearTimeout(this._searchDebounce);
+      this.handleSearch(searchInput?.value, { autoJumpSingle: true });
+    });
     searchInput?.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
-        this.handleSearch(searchInput.value);
+        if (this._searchDebounce) clearTimeout(this._searchDebounce);
+        this.handleSearch(searchInput.value, { autoJumpSingle: true });
+      } else if (e.key === 'Escape' && resultsBox) {
+        resultsBox.innerHTML = '';
       }
+    });
+    searchInput?.addEventListener('input', () => {
+      if (this._searchDebounce) clearTimeout(this._searchDebounce);
+      const val = searchInput.value.trim();
+      if (val.length < 2) {
+        if (resultsBox) resultsBox.innerHTML = '';
+        return;
+      }
+      this._searchDebounce = setTimeout(() => {
+        this.handleSearch(val, { autoJumpSingle: false });
+      }, 280);
     });
 
     // GPS current location
     this._el('btn-roof-gps')?.addEventListener('click', () => this.handleGPS());
 
-    // Polygon & Obstacle quick actions
+    // Polygon & Obstacle compact actions
     this._el('btn-roof-new-poly')?.addEventListener('click', () => {
       this.points = [];
       this.tool = 'draw_roof';
       this.syncControlsUI();
       this.syncReadouts();
       this.requestDraw();
+      this.showMapToast('انقر على أركان السطح في الخريطة لتحديده (3 نقاط فأكثر).');
     });
     this._el('btn-roof-undo')?.addEventListener('click', () => {
       if (this.points.length > 0) {
@@ -130,18 +180,20 @@ export class RoofMapController {
     });
     this._el('btn-roof-clear-obs')?.addEventListener('click', () => {
       this.obstaclePin = null;
+      this.syncControlsUI();
       this.syncReadouts();
       this.requestDraw();
+      this.showMapToast('تم مسح المبنى المجاور.');
     });
 
-    // Zoom buttons
+    // Smooth Zoom buttons centered on canvas
     this._el('btn-roof-zoom-in')?.addEventListener('click', () => {
-      this.zoom = clamp(this.zoom + 1, 4, 19);
+      this.zoomAtScreenPoint(this.zoom + 0.75, (this.cssWidth || 640) * 0.5, (this.cssHeight || 400) * 0.5);
       this.syncReadouts();
       this.requestDraw();
     });
     this._el('btn-roof-zoom-out')?.addEventListener('click', () => {
-      this.zoom = clamp(this.zoom - 1, 4, 19);
+      this.zoomAtScreenPoint(this.zoom - 0.75, (this.cssWidth || 640) * 0.5, (this.cssHeight || 400) * 0.5);
       this.syncReadouts();
       this.requestDraw();
     });
@@ -181,6 +233,23 @@ export class RoofMapController {
     });
   }
 
+  zoomAtScreenPoint(nextZoom, sx, sy) {
+    const clampedZoom = clamp(nextZoom, 4, 20);
+    if (Math.abs(clampedZoom - this.zoom) < 1e-4) return;
+    const w = this.cssWidth || 640;
+    const h = this.cssHeight || 400;
+    const anchorGeo = this.screenToLatLon(sx, sy);
+    this.zoom = clampedZoom;
+    const anchorNewPx = latLonToWorldPx(anchorGeo.lat, anchorGeo.lon, this.zoom);
+    const nextCenterPx = {
+      x: anchorNewPx.x - (sx - w * 0.5),
+      y: anchorNewPx.y - (sy - h * 0.5)
+    };
+    const nextCenter = worldPxToLatLon(nextCenterPx.x, nextCenterPx.y, this.zoom);
+    this.centerLat = nextCenter.lat;
+    this.centerLon = nextCenter.lon;
+  }
+
   bindCanvasEvents() {
     if (!this.canvas) return;
 
@@ -192,7 +261,7 @@ export class RoofMapController {
       };
     };
 
-    const findNearestVertex = (x, y, maxDistPx = 15) => {
+    const findNearestVertex = (x, y, maxDistPx = 22) => {
       let bestIdx = -1;
       let bestDist = maxDistPx;
       this.points.forEach((pt, idx) => {
@@ -206,22 +275,77 @@ export class RoofMapController {
       return bestIdx;
     };
 
+    const getPinchMetrics = () => {
+      const pts = Array.from(this._activePointers.values());
+      const p0 = pts[0];
+      const p1 = pts[1];
+      return {
+        dist: Math.max(10, Math.hypot(p1.x - p0.x, p1.y - p0.y)),
+        mid: { x: (p0.x + p1.x) * 0.5, y: (p0.y + p1.y) * 0.5 }
+      };
+    };
+
     this.canvas.addEventListener('pointerdown', (e) => {
       const pos = getCanvasPos(e);
-      this._pointerDownPos = pos;
-      this._lastPointerPos = pos;
-      this._pointerMoved = false;
-      this._dragVertexIdx = findNearestVertex(pos.x, pos.y);
-      this._dragging = true;
+      this._activePointers.set(e.pointerId, pos);
       this.canvas.setPointerCapture?.(e.pointerId);
+
+      // Hide open search dropdown when interacting with canvas
+      const resultsBox = this._el('roof-search-results');
+      if (resultsBox && resultsBox.innerHTML) resultsBox.innerHTML = '';
+
+      if (this._activePointers.size === 2) {
+        this._dragging = false;
+        this._dragVertexIdx = -1;
+        this._didPinch = true;
+        const { dist, mid } = getPinchMetrics();
+        this._pinchPrevDist = dist;
+        this._pinchPrevMid = mid;
+        return;
+      }
+
+      if (this._activePointers.size === 1) {
+        this._didPinch = false;
+        this._pointerDownPos = pos;
+        this._lastPointerPos = pos;
+        this._pointerMoved = false;
+        this._dragVertexIdx = findNearestVertex(pos.x, pos.y);
+        this._dragging = true;
+      }
     });
 
     this.canvas.addEventListener('pointermove', (e) => {
-      if (!this._dragging || !this._lastPointerPos) return;
       const pos = getCanvasPos(e);
+      if (this._activePointers.has(e.pointerId)) {
+        this._activePointers.set(e.pointerId, pos);
+      }
+
+      // Two-finger smooth Pinch-to-Zoom + Pan
+      if (this._activePointers.size === 2 && this._pinchPrevMid) {
+        const { dist, mid } = getPinchMetrics();
+        const panDx = mid.x - this._pinchPrevMid.x;
+        const panDy = mid.y - this._pinchPrevMid.y;
+        const centerPx = latLonToWorldPx(this.centerLat, this.centerLon, this.zoom);
+        const pannedCenter = worldPxToLatLon(centerPx.x - panDx, centerPx.y - panDy, this.zoom);
+        this.centerLat = pannedCenter.lat;
+        this.centerLon = pannedCenter.lon;
+
+        if (this._pinchPrevDist > 0 && Math.abs(dist - this._pinchPrevDist) > 0.5) {
+          const deltaZoom = Math.log2(dist / this._pinchPrevDist);
+          this.zoomAtScreenPoint(this.zoom + deltaZoom, mid.x, mid.y);
+        }
+
+        this._pinchPrevDist = dist;
+        this._pinchPrevMid = mid;
+        this.syncReadouts();
+        this.requestDraw();
+        return;
+      }
+
+      if (!this._dragging || !this._lastPointerPos || this._didPinch) return;
       const dx = pos.x - this._lastPointerPos.x;
       const dy = pos.y - this._lastPointerPos.y;
-      if (Math.hypot(pos.x - this._pointerDownPos.x, pos.y - this._pointerDownPos.y) > 4) {
+      if (Math.hypot(pos.x - this._pointerDownPos.x, pos.y - this._pointerDownPos.y) > 5) {
         this._pointerMoved = true;
       }
 
@@ -243,12 +367,28 @@ export class RoofMapController {
     });
 
     const endPointer = (e) => {
-      if (!this._dragging) return;
       const pos = getCanvasPos(e);
+      this._activePointers.delete(e.pointerId);
+      this.canvas.releasePointerCapture?.(e.pointerId);
+
+      if (this._activePointers.size < 2) {
+        this._pinchPrevDist = 0;
+        this._pinchPrevMid = null;
+      }
+
+      if (this._didPinch) {
+        if (this._activePointers.size === 0) {
+          this._didPinch = false;
+        }
+        this._dragging = false;
+        this._dragVertexIdx = -1;
+        return;
+      }
+
+      if (!this._dragging) return;
       const wasClick = !this._pointerMoved && this._dragVertexIdx < 0;
       this._dragging = false;
       this._dragVertexIdx = -1;
-      this.canvas.releasePointerCapture?.(e.pointerId);
 
       if (wasClick) {
         const geo = this.screenToLatLon(pos.x, pos.y);
@@ -260,8 +400,30 @@ export class RoofMapController {
           }
         } else if (this.tool === 'place_obs') {
           this.obstaclePin = geo;
+          if (this.obstacleHeightM <= this.roofHeightM + 1) {
+            this.obstacleHeightM = Math.min(45, this.roofHeightM + 6);
+          }
+          this.syncControlsUI();
           this.syncReadouts();
           this.requestDraw();
+          this.showMapToast('✓ تم تحديد المبنى المجاور — اضغط «محاكاة المبنى والظل 3D الآن» بالأسفل');
+        } else {
+          // Smooth double-tap zoom in pan mode
+          const now = Date.now();
+          if (
+            this._lastTapPos &&
+            now - this._lastTapTime < 300 &&
+            Math.hypot(pos.x - this._lastTapPos.x, pos.y - this._lastTapPos.y) < 26
+          ) {
+            this.zoomAtScreenPoint(this.zoom + 1.1, pos.x, pos.y);
+            this.syncReadouts();
+            this.requestDraw();
+            this._lastTapTime = 0;
+            this._lastTapPos = null;
+          } else {
+            this._lastTapTime = now;
+            this._lastTapPos = pos;
+          }
         }
       }
     };
@@ -271,13 +433,11 @@ export class RoofMapController {
 
     this.canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
-      const delta = e.deltaY < 0 ? 1 : -1;
-      const nextZ = clamp(this.zoom + delta, 4, 19);
-      if (nextZ !== this.zoom) {
-        this.zoom = nextZ;
-        this.syncReadouts();
-        this.requestDraw();
-      }
+      const pos = getCanvasPos(e);
+      const step = clamp(-e.deltaY * 0.0022, -0.75, 0.75);
+      this.zoomAtScreenPoint(this.zoom + step, pos.x, pos.y);
+      this.syncReadouts();
+      this.requestDraw();
     }, { passive: false });
   }
 
@@ -286,7 +446,7 @@ export class RoofMapController {
     if (initialSiteRoof && initialSiteRoof.points?.length >= 3) {
       this.applySiteRoofObject(initialSiteRoof);
     } else if (this.points.length < 3) {
-      this.loadPreset(this.presetId || 'cairo_commercial', false);
+      this.loadPreset(this.presetId || 'engineering_tripoli', false);
     }
 
     this.backdropEl?.classList.add('open');
@@ -295,7 +455,6 @@ export class RoofMapController {
     this.syncControlsUI();
     this.syncReadouts();
     this.requestDraw();
-    // Double resize check after layout transition
     requestAnimationFrame(() => {
       this.resizeCanvas();
       this.requestDraw();
@@ -317,8 +476,8 @@ export class RoofMapController {
     this.points = Array.isArray(site.points) && site.points.length >= 3
       ? site.points.map((p) => ({ lat: p.lat, lon: p.lon }))
       : createDefaultRoofRectangle(site.lat, site.lon, 14, 10);
-    this.roofHeightM = site.roofHeightM ?? 9;
-    this.obstacleHeightM = site.obstacleHeightM ?? 15;
+    this.roofHeightM = site.roofHeightM ?? 12;
+    this.obstacleHeightM = site.obstacleHeightM ?? 18;
     this.obstaclePin = site.obstaclePin ? { ...site.obstaclePin } : null;
     this.climate = site.climate ? { ...site.climate } : { tAmb: 27, cloudFactor: 0.94, windSpeed: 3.0, source: 'offline-profile' };
     this.osmBuildingHeightM = site.osmBuildingHeightM ?? null;
@@ -336,34 +495,35 @@ export class RoofMapController {
     }
   }
 
-  async handleSearch(queryText) {
+  async handleSearch(queryText, { autoJumpSingle = true } = {}) {
     const resultsBox = this._el('roof-search-results');
     const q = String(queryText || '').trim();
     if (!q) return;
-    this.intelStatusText = 'جاري البحث عن الموقع الجغرافي...';
+    this.intelStatusText = 'جاري البحث داخل ليبيا...';
     this.syncReadouts();
 
     const hits = await searchMapLocation(q);
     if (!hits || hits.length === 0) {
-      this.intelStatusText = 'لم يتم العثور على نتائج — جرّب اسم مدينة أو إحداثيات.';
+      this.intelStatusText = 'لم يُعثر على نتائج — جرّب اسم منطقة في ليبيا أو الصق إحداثيات.';
       if (resultsBox) resultsBox.innerHTML = '';
       this.syncReadouts();
       return;
     }
 
-    if (hits.length === 1 || !resultsBox) {
+    if ((autoJumpSingle && hits.length === 1) || !resultsBox) {
       this.jumpToCoordinates(hits[0].lat, hits[0].lon, {
-        label: hits[0].displayName.split(',')[0],
+        label: hits[0].displayName.split('،')[0].split(',')[0],
         tzOffset: hits[0].tzOffset,
-        zoom: 17
+        zoom: hits[0].zoom || 17.5
       });
       if (resultsBox) resultsBox.innerHTML = '';
+      this.showMapToast(`📍 تم الانتقال إلى: ${hits[0].displayName.split('،')[0]}`);
       return;
     }
 
-    resultsBox.innerHTML = hits.slice(0, 4).map((h, idx) => `
+    resultsBox.innerHTML = hits.slice(0, 6).map((h, idx) => `
       <button class="roof-search-hit" data-hit-idx="${idx}" type="button">
-        📍 ${h.displayName.slice(0, 68)}
+        📍 ${escapeHtml(h.displayName.slice(0, 72))}
       </button>
     `).join('');
     resultsBox.querySelectorAll('.roof-search-hit').forEach((btn) => {
@@ -371,38 +531,68 @@ export class RoofMapController {
         const item = hits[Number(btn.dataset.hitIdx)];
         if (item) {
           this.jumpToCoordinates(item.lat, item.lon, {
-            label: item.displayName.split(',')[0],
+            label: item.displayName.split('،')[0].split(',')[0],
             tzOffset: item.tzOffset,
-            zoom: 18
+            zoom: item.zoom || 18
           });
+          this.showMapToast(`📍 تم الانتقال إلى: ${item.displayName.split('،')[0]}`);
         }
         resultsBox.innerHTML = '';
       });
     });
   }
 
-  handleGPS() {
-    if (!navigator.geolocation) {
-      this.intelStatusText = 'خدمة GPS غير متاحة — يمكنك اختيار موقع من القوائم أو البحث.';
-      this.syncReadouts();
-      return;
-    }
-    this.intelStatusText = 'جاري تحديد إحداثيات GPS الفعلية...';
+  async handleGPS() {
+    this.showMapToast('جاري تحديد موقعك بدقة عبر GPS...');
+    this.intelStatusText = 'جاري تحديد إحداثيات موقعك الحالي...';
     this.syncReadouts();
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        this.jumpToCoordinates(pos.coords.latitude, pos.coords.longitude, {
-          label: 'موقعي الحالي (GPS)',
-          tzOffset: Math.round(pos.coords.longitude / 15),
-          zoom: 18
-        });
-      },
-      () => {
-        this.intelStatusText = 'تعذّر التقاط GPS تلقائياً — استمر بالخريطة أو البحث اليدوي.';
-        this.syncReadouts();
-      },
-      { timeout: 5000, maximumAge: 60000 }
-    );
+
+    const tryHighAccuracyNative = () =>
+      new Promise((resolve, reject) => {
+        if (typeof navigator === 'undefined' || !navigator.geolocation) {
+          reject(new Error('unsupported'));
+          return;
+        }
+        navigator.geolocation.getCurrentPosition(
+          (pos) => resolve({
+            lat: Number(pos.coords.latitude.toFixed(5)),
+            lon: Number(pos.coords.longitude.toFixed(5)),
+            tzOffset: Math.round(pos.coords.longitude / 15),
+            accuracy: Math.round(pos.coords.accuracy || 20),
+            source: 'gps-high'
+          }),
+          (err) => reject(err),
+          { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
+        );
+      });
+
+    try {
+      let loc;
+      try {
+        loc = await tryHighAccuracyNative();
+      } catch {
+        loc = await requestDeviceGPS();
+      }
+
+      this.userGpsPos = { lat: loc.lat, lon: loc.lon, accuracy: loc.accuracy, source: loc.source };
+      const isNetwork = loc.source === 'network';
+      const targetZoom = loc.accuracy && loc.accuracy < 450 ? 18.5 : 15;
+      const label = isNetwork ? 'موقعي التقريبي (عبر الشبكة)' : 'موقعي الحالي (GPS)';
+      this.jumpToCoordinates(loc.lat, loc.lon, {
+        label,
+        tzOffset: Math.round(loc.lon / 15),
+        zoom: targetZoom
+      });
+      const toastMsg = isNetwork
+        ? '✓ تم تحديد المنطقة عبر الشبكة — حرّك الخريطة فوق مبناك وحدد السطح'
+        : `✓ تم التقاط موقع GPS بدقة (${loc.accuracy || 15} m)`;
+      this.showMapToast(toastMsg, 4200);
+    } catch (err) {
+      const errMsg = err?.message || 'تعذّر التقاط الموقع — جرّب البحث باسم منطقتك أو لصق الإحداثيات.';
+      this.intelStatusText = errMsg;
+      this.syncReadouts();
+      this.showMapToast(`⚠ ${errMsg}`, 4200);
+    }
   }
 
   jumpToCoordinates(lat, lon, { label = '', tzOffset = null, zoom = 18 } = {}) {
@@ -410,7 +600,7 @@ export class RoofMapController {
     this.centerLat = lat;
     this.centerLon = lon;
     this.tzOffset = tzOffset ?? Math.round(lon / 15);
-    this.zoom = zoom;
+    this.zoom = clamp(zoom, 4, 20);
     this.label = label || `${lat.toFixed(3)}°, ${lon.toFixed(3)}°`;
     this.points = createDefaultRoofRectangle(lat, lon, 15, 11);
     this.obstaclePin = null;
@@ -513,6 +703,11 @@ export class RoofMapController {
       b.classList.toggle('active', b.dataset.tool === this.tool);
     });
 
+    const clearObsBtn = this._el('btn-roof-clear-obs');
+    if (clearObsBtn) {
+      clearObsBtn.style.display = this.obstaclePin ? '' : 'none';
+    }
+
     const roofSlider = this._el('slider-roof-height');
     if (roofSlider) roofSlider.value = String(this.roofHeightM);
     const obsSlider = this._el('slider-obs-height');
@@ -521,11 +716,32 @@ export class RoofMapController {
     const hintEl = this._el('roof-tool-hint');
     if (hintEl) {
       if (this.tool === 'draw_roof') {
-        hintEl.textContent = 'انقر على أركان السطح في الخريطة أو اسحب أي زاوية لتعديل الحدود بدقة.';
+        hintEl.textContent = 'انقر على أركان السطح أو اسحب الزوايا الصفراء؛ استخدم إصبعين للتقريب السلس.';
       } else if (this.tool === 'place_obs') {
-        hintEl.textContent = 'انقر فوق أي مبنى مجاور لقياس المسافة والاتجاه وتأثير ظله على السطح.';
+        hintEl.textContent = 'انقر فوق المبنى المجاور لتحديده ثم اضغط زر «محاكاة المبنى والظل 3D» بالأسفل.';
       } else {
-        hintEl.textContent = 'اسحب الخريطة للتحريك أو اسحب أركان المضلع لتعديل مساحة السطح مباشرة.';
+        hintEl.textContent = 'اسحب للتحريك، قرّب بإصبعين بسلاسة، أو اسحب الزوايا الصفراء لتعديل مساحة السطح.';
+      }
+    }
+
+    // Contextual Sticky Footer Action Promotion
+    const confirmCompareBtn = this._el('btn-roof-confirm-compare');
+    const confirmShadingBtn = this._el('btn-roof-confirm-shading');
+    if (confirmCompareBtn && confirmShadingBtn) {
+      if (this.obstaclePin) {
+        confirmShadingBtn.classList.add('primary');
+        confirmShadingBtn.style.order = '-1';
+        confirmShadingBtn.textContent = '🏢 محاكاة المبنى والظل 3D الآن';
+        confirmCompareBtn.classList.remove('primary');
+        confirmCompareBtn.style.order = '1';
+        confirmCompareBtn.textContent = '🚀 مقارنة الـ 3 أنظمة (0→100%)';
+      } else {
+        confirmCompareBtn.classList.add('primary');
+        confirmCompareBtn.style.order = '-1';
+        confirmCompareBtn.textContent = '🚀 اعتمد السطح وقارن الأنظمة الـ 3 (0→100%)';
+        confirmShadingBtn.classList.remove('primary');
+        confirmShadingBtn.style.order = '1';
+        confirmShadingBtn.textContent = '⛅ محاكاة التظليل 3D';
       }
     }
   }
@@ -560,7 +776,7 @@ export class RoofMapController {
     const obsEl = this._el('roof-val-obs');
     if (obsEl) {
       if (!this.obstaclePin) {
-        obsEl.textContent = 'لا يوجد عائق مجاور محدد';
+        obsEl.textContent = 'لا يوجد مبنى مجاور محدد';
       } else {
         const obs = computeObstacleFromMapPin({
           roofLat: lat,
@@ -584,7 +800,7 @@ export class RoofMapController {
     if (statusEl) statusEl.textContent = this.intelStatusText;
 
     const zEl = this._el('roof-zoom-badge');
-    if (zEl) zEl.textContent = `Z${this.zoom}`;
+    if (zEl) zEl.textContent = `Z${this.zoom.toFixed(1)}`;
 
     const rhVal = this._el('val-roof-height');
     if (rhVal) rhVal.textContent = `${this.roofHeightM} m`;
@@ -625,11 +841,18 @@ export class RoofMapController {
     return worldPxToLatLon(wx, wy, this.zoom);
   }
 
-  _getTileUrl(tx, ty, z) {
+  _getTileUrl(tx, ty, z, useEsriFallback = false) {
+    if (useEsriFallback) {
+      return `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${ty}/${tx}`;
+    }
     if (this.layer === 'osm') {
       return `https://tile.openstreetmap.org/${z}/${tx}/${ty}.png`;
     }
-    return `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${ty}/${tx}`;
+    const sub = (tx + ty) & 3;
+    if (this.layer === 'satellite') {
+      return `https://mt${sub}.google.com/vt/lyrs=s&hl=ar&x=${tx}&y=${ty}&z=${z}`;
+    }
+    return `https://mt${sub}.google.com/vt/lyrs=y&hl=ar&x=${tx}&y=${ty}&z=${z}`;
   }
 
   _getOrLoadTile(tx, ty, z) {
@@ -637,12 +860,12 @@ export class RoofMapController {
     const existing = this.tileCache.get(key);
     if (existing) return existing;
 
-    if (this.tileCache.size > 160) {
+    if (this.tileCache.size > 220) {
       const oldestKey = this.tileCache.keys().next().value;
       this.tileCache.delete(oldestKey);
     }
 
-    const entry = { img: null, status: 'loading' };
+    const entry = { img: null, status: 'loading', triedFallback: false };
     this.tileCache.set(key, entry);
 
     if (typeof Image !== 'function') {
@@ -658,10 +881,34 @@ export class RoofMapController {
       this.requestDraw();
     };
     img.onerror = () => {
-      entry.status = 'error';
+      if (this.layer !== 'osm' && !entry.triedFallback) {
+        entry.triedFallback = true;
+        img.src = this._getTileUrl(tx, ty, z, true);
+      } else {
+        entry.status = 'error';
+      }
     };
-    img.src = this._getTileUrl(tx, ty, z);
+    img.src = this._getTileUrl(tx, ty, z, false);
     return entry;
+  }
+
+  _drawParentTileFallback(ctx, wrappedTx, ty, tileZ, drawX, drawY, drawSize) {
+    for (let up = 1; up <= 2; up++) {
+      const pz = tileZ - up;
+      if (pz < 4) break;
+      const factor = 1 << up;
+      const ptx = Math.floor(wrappedTx / factor);
+      const pty = Math.floor(ty / factor);
+      const pEntry = this.tileCache.get(`${this.layer}:${pz}:${ptx}:${pty}`);
+      if (pEntry?.status === 'ready' && pEntry.img) {
+        const subSize = TILE_SIZE / factor;
+        const sx = (wrappedTx % factor) * subSize;
+        const sy = (ty % factor) * subSize;
+        ctx.drawImage(pEntry.img, sx, sy, subSize, subSize, drawX, drawY, drawSize, drawSize);
+        return true;
+      }
+    }
+    return false;
   }
 
   requestDraw() {
@@ -694,9 +941,9 @@ export class RoofMapController {
 
     ctx.strokeStyle = 'rgba(56, 189, 248, 0.12)';
     ctx.lineWidth = 1;
-    const centerPx = latLonToWorldPx(this.centerLat, this.centerLon, this.zoom);
-    const offsetX = -((centerPx.x % gridStepPx + gridStepPx) % gridStepPx);
-    const offsetY = -((centerPx.y % gridStepPx + gridStepPx) % gridStepPx);
+    const centerFracPx = latLonToWorldPx(this.centerLat, this.centerLon, this.zoom);
+    const offsetX = -((centerFracPx.x % gridStepPx + gridStepPx) % gridStepPx);
+    const offsetY = -((centerFracPx.y % gridStepPx + gridStepPx) % gridStepPx);
     for (let x = offsetX; x < w; x += gridStepPx) {
       ctx.beginPath();
       ctx.moveTo(x, 0);
@@ -710,37 +957,56 @@ export class RoofMapController {
       ctx.stroke();
     }
 
-    // 2. Web Mercator Satellite / OSM Tiles
-    const z = this.zoom;
-    const maxTiles = Math.pow(2, z);
-    const minWx = centerPx.x - w * 0.5;
-    const maxWx = centerPx.x + w * 0.5;
-    const minWy = centerPx.y - h * 0.5;
-    const maxWy = centerPx.y + h * 0.5;
+    // 2. Smooth Fractional Web Mercator Tiles (with parent-tile placeholder for zero flicker)
+    const tileZ = clamp(Math.floor(this.zoom), 4, 19);
+    const scale = Math.pow(2, this.zoom - tileZ);
+    const drawSize = Math.ceil(TILE_SIZE * scale) + 1;
+    const maxTiles = Math.pow(2, tileZ);
+    const centerTilePx = latLonToWorldPx(this.centerLat, this.centerLon, tileZ);
+    const halfTileSpanW = (w * 0.5) / scale;
+    const halfTileSpanH = (h * 0.5) / scale;
 
-    const startTx = Math.floor(minWx / TILE_SIZE);
-    const endTx = Math.floor(maxWx / TILE_SIZE);
-    const startTy = Math.floor(minWy / TILE_SIZE);
-    const endTy = Math.floor(maxWy / TILE_SIZE);
+    const startTx = Math.floor((centerTilePx.x - halfTileSpanW) / TILE_SIZE);
+    const endTx = Math.floor((centerTilePx.x + halfTileSpanW) / TILE_SIZE);
+    const startTy = Math.floor((centerTilePx.y - halfTileSpanH) / TILE_SIZE);
+    const endTy = Math.floor((centerTilePx.y + halfTileSpanH) / TILE_SIZE);
 
     for (let ty = startTy; ty <= endTy; ty++) {
       if (ty < 0 || ty >= maxTiles) continue;
       for (let tx = startTx; tx <= endTx; tx++) {
         const wrappedTx = ((tx % maxTiles) + maxTiles) % maxTiles;
-        const tile = this._getOrLoadTile(wrappedTx, ty, z);
+        const drawX = Math.floor((tx * TILE_SIZE - centerTilePx.x) * scale + w * 0.5);
+        const drawY = Math.floor((ty * TILE_SIZE - centerTilePx.y) * scale + h * 0.5);
+        const tile = this._getOrLoadTile(wrappedTx, ty, tileZ);
         if (tile.status === 'ready' && tile.img) {
-          const drawX = Math.floor(tx * TILE_SIZE - minWx);
-          const drawY = Math.floor(ty * TILE_SIZE - minWy);
-          ctx.drawImage(tile.img, drawX, drawY, TILE_SIZE, TILE_SIZE);
+          ctx.drawImage(tile.img, drawX, drawY, drawSize, drawSize);
+        } else {
+          this._drawParentTileFallback(ctx, wrappedTx, ty, tileZ, drawX, drawY, drawSize);
         }
       }
     }
 
-    // Slight dark vignette scrim for vector contrast
-    ctx.fillStyle = 'rgba(8, 15, 28, 0.16)';
+    // Subtle scrim for vector overlay contrast
+    ctx.fillStyle = 'rgba(8, 15, 28, 0.14)';
     ctx.fillRect(0, 0, w, h);
 
-    // 3. Draw Roof Polygon
+    // 3. Draw Blue User GPS Marker if captured
+    if (this.userGpsPos) {
+      const uScr = this.latLonToScreen(this.userGpsPos.lat, this.userGpsPos.lon);
+      ctx.beginPath();
+      ctx.arc(uScr.x, uScr.y, 16, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(uScr.x, uScr.y, 6, 0, Math.PI * 2);
+      ctx.fillStyle = '#0ea5e9';
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+    }
+
+    // 4. Draw Roof Polygon
     const metrics = this.getMetrics();
     if (this.points.length > 0) {
       const screenPts = this.points.map((p) => this.latLonToScreen(p.lat, p.lon));
@@ -758,7 +1024,6 @@ export class RoofMapController {
       ctx.lineWidth = 2.5;
       ctx.stroke();
 
-      // Edge dimension badges
       if (metrics.valid) {
         ctx.font = '600 11px monospace';
         ctx.textAlign = 'center';
@@ -774,10 +1039,9 @@ export class RoofMapController {
         });
       }
 
-      // Corner drag handles
       screenPts.forEach((sp, idx) => {
         ctx.beginPath();
-        ctx.arc(sp.x, sp.y, 6, 0, Math.PI * 2);
+        ctx.arc(sp.x, sp.y, 6.5, 0, Math.PI * 2);
         ctx.fillStyle = idx === 0 ? '#38bdf8' : '#fbbf24';
         ctx.fill();
         ctx.lineWidth = 2;
@@ -785,7 +1049,6 @@ export class RoofMapController {
         ctx.stroke();
       });
 
-      // Centroid + Roof height & area badge
       if (metrics.valid) {
         const cScr = this.latLonToScreen(metrics.centroidLat, metrics.centroidLon);
         ctx.beginPath();
@@ -806,7 +1069,7 @@ export class RoofMapController {
       }
     }
 
-    // 4. Neighbor Obstacle Pin + Shadow Ray
+    // 5. Neighbor Obstacle Pin + Shadow Ray
     if (this.obstaclePin) {
       const roofLat = metrics.valid ? metrics.centroidLat : this.centerLat;
       const roofLon = metrics.valid ? metrics.centroidLon : this.centerLon;
@@ -831,16 +1094,15 @@ export class RoofMapController {
       ctx.stroke();
       ctx.restore();
 
-      // Obstacle marker
       ctx.beginPath();
-      ctx.arc(obsScr.x, obsScr.y, 8, 0, Math.PI * 2);
+      ctx.arc(obsScr.x, obsScr.y, 8.5, 0, Math.PI * 2);
       ctx.fillStyle = '#e11d48';
       ctx.fill();
       ctx.lineWidth = 2;
       ctx.strokeStyle = '#fff1f2';
       ctx.stroke();
 
-      const obsTag = `عائق ${obs.distanceM}m (${obs.relHeightM > 0 ? `+${obs.relHeightM}m` : 'منخفض'})`;
+      const obsTag = `مبنى مجاور ${obs.distanceM}m (${obs.relHeightM > 0 ? `+${obs.relHeightM}m` : 'منخفض'})`;
       ctx.font = '700 11px sans-serif';
       const ow = ctx.measureText(obsTag).width + 12;
       ctx.fillStyle = 'rgba(136, 19, 55, 0.92)';
@@ -851,7 +1113,7 @@ export class RoofMapController {
       ctx.fillText(obsTag, obsScr.x, obsScr.y + 22);
     }
 
-    // 5. Compass & Metric Scale Bar (Bottom Left)
+    // 6. Metric Scale Bar (Bottom Left)
     const targetMeters = gridMeters;
     const barPx = clamp(targetMeters / mpp, 40, 120);
     const bx = 14;

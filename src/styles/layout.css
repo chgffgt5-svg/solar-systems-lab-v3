@@ -680,6 +680,14 @@ html.software-webgl .kpi-formula-popover {
   }
 }
 
+@media (max-width: 480px) {
+  .brand-sub {
+    max-width: 155px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
 html.software-webgl .roof-map-modal,
 html.software-webgl .bench-stage-hud {
   backdrop-filter: none !important;

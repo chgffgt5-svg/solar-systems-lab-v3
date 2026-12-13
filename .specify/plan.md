@@ -37,3 +37,8 @@ src/
 2. **Build (`npm run build`):** Clean Vite production bundle with unchanged `package.json` dependencies.
 3. **Terminology Audit (`rg`):** Zero academic keywords or `توأم` outside `src/ui/secretGuide.js`.
 4. **Live Browser QA (`https://chgffgt5-svg.github.io/solar-systems-lab-v3/?v=7`):** Desktop (`1280×800`) + Mobile (`390×844`) end-to-end Satellite Map → 0→100% Morphing → PTC Winner + Tripoli Shading 3D verification with screenshots and 0 console errors.
+
+## 4. v7.1 Architecture Delta (Libya-First Satellite Map & Direct 3D Flow)
+- **`src/physics/sitePlanner.js`:** Libya-only `ROOF_MAP_PRESETS` (default `engineering_tripoli`), `normalizeArabic`, `parseCoordinatesFromQuery`, `LIBYA_PLACES_INDEX` (30+ Libyan locations), and Libya-scoped Nominatim + Photon search.
+- **`src/ui/roofMapModal.js`:** Google Hybrid (`lyrs=y&hl=ar`) + Pure Satellite (`lyrs=s`) + Esri fallback, fractional Mercator zoom (`tileZ = floor(zoom)`, `scale = 2^(zoom - tileZ)`), parent-tile placeholder rendering, multi-touch pinch-to-zoom & double-tap, `requestDeviceGPS` 3-tier lock, debounced search autocomplete, and dynamic promotion of Shading 3D confirm action when `obstaclePin` is placed.
+- **`src/ui/panels.js` & `src/main.js` & CSS:** Sticky bottom action bar (`.roof-sticky-footer`), floating canvas toast (`.roof-map-toast`), direct `#btn-sh-run-bench` inside Shading Studio 3D, mobile header subtitle ellipsis (`layout.css`), and `solar-suite-v7-1` service worker bump.

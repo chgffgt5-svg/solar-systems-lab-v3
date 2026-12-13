@@ -258,13 +258,30 @@ export function computeObstacleFromMapPin({
 }
 
 /**
- * 4 Built-In Engineering Showcase Sites spanning Residential, Sahara Industrial, Commercial & Cloudy Climate.
+ * 4 Built-In Libya Engineering Showcase Sites (University, Residential, Commercial & Sahara Industrial).
  */
 export const ROOF_MAP_PRESETS = {
+  engineering_tripoli: {
+    id: 'engineering_tripoli',
+    label: 'كلية الهندسة — جامعة طرابلس',
+    shortLabel: 'كلية الهندسة',
+    lat: 32.8520,
+    lon: 13.2196,
+    tzOffset: 2,
+    zoom: 18,
+    lengthM: 22,
+    widthM: 12,
+    roofHeightM: 12,
+    obstacleHeightM: 18,
+    hasObstacle: true,
+    obsOffsetEastM: 9.5,
+    obsOffsetNorthM: -11.5,
+    fallbackClimate: { tAmb: 27, cloudFactor: 0.96, windSpeed: 3.2, source: 'offline-profile' }
+  },
   tripoli_home: {
     id: 'tripoli_home',
     label: 'طرابلس — منزل سكني',
-    shortLabel: 'طرابلس (منزل)',
+    shortLabel: 'طرابلس',
     lat: 32.8872,
     lon: 13.1913,
     tzOffset: 2,
@@ -278,9 +295,26 @@ export const ROOF_MAP_PRESETS = {
     obsOffsetNorthM: -8.5,
     fallbackClimate: { tAmb: 27, cloudFactor: 0.96, windSpeed: 3.1, source: 'offline-profile' }
   },
+  benghazi_commercial: {
+    id: 'benghazi_commercial',
+    label: 'بنغازي — مبنى تجاري',
+    shortLabel: 'بنغازي',
+    lat: 32.1194,
+    lon: 20.0868,
+    tzOffset: 2,
+    zoom: 18,
+    lengthM: 18,
+    widthM: 10,
+    roofHeightM: 14,
+    obstacleHeightM: 14,
+    hasObstacle: false,
+    obsOffsetEastM: 14,
+    obsOffsetNorthM: -10,
+    fallbackClimate: { tAmb: 28, cloudFactor: 0.95, windSpeed: 3.8, source: 'offline-profile' }
+  },
   sebha_industrial: {
     id: 'sebha_industrial',
-    label: 'سبها — مجمع صناعي مفتوح',
+    label: 'سبها — مجمع صناعي',
     shortLabel: 'سبها (صناعي)',
     lat: 27.0377,
     lon: 14.4283,
@@ -294,45 +328,11 @@ export const ROOF_MAP_PRESETS = {
     obsOffsetEastM: 22,
     obsOffsetNorthM: 0,
     fallbackClimate: { tAmb: 34, cloudFactor: 1.0, windSpeed: 3.4, source: 'offline-profile' }
-  },
-  cairo_commercial: {
-    id: 'cairo_commercial',
-    label: 'القاهرة — مبنى تجاري وإداري',
-    shortLabel: 'القاهرة (تجاري)',
-    lat: 30.0444,
-    lon: 31.2357,
-    tzOffset: 2,
-    zoom: 18,
-    lengthM: 18,
-    widthM: 10,
-    roofHeightM: 15,
-    obstacleHeightM: 17,
-    hasObstacle: true,
-    obsOffsetEastM: -11,
-    obsOffsetNorthM: -9,
-    fallbackClimate: { tAmb: 29, cloudFactor: 0.94, windSpeed: 3.2, source: 'offline-profile' }
-  },
-  london_cloudy: {
-    id: 'london_cloudy',
-    label: 'لندن — سطح حضري غائم',
-    shortLabel: 'لندن (غائم)',
-    lat: 51.5074,
-    lon: -0.1278,
-    tzOffset: 0,
-    zoom: 18,
-    lengthM: 11,
-    widthM: 8,
-    roofHeightM: 12,
-    obstacleHeightM: 19,
-    hasObstacle: true,
-    obsOffsetEastM: 6.5,
-    obsOffsetNorthM: -9.5,
-    fallbackClimate: { tAmb: 15, cloudFactor: 0.56, windSpeed: 4.8, source: 'offline-profile' }
   }
 };
 
-export function buildPresetSiteRoof(presetId = 'cairo_commercial') {
-  const preset = ROOF_MAP_PRESETS[presetId] || ROOF_MAP_PRESETS.cairo_commercial;
+export function buildPresetSiteRoof(presetId = 'engineering_tripoli') {
+  const preset = ROOF_MAP_PRESETS[presetId] || ROOF_MAP_PRESETS.engineering_tripoli;
   const points = createDefaultRoofRectangle(preset.lat, preset.lon, preset.lengthM, preset.widthM);
   const metrics = computeRoofPolygonMetrics(points, preset.lat);
 
@@ -480,47 +480,207 @@ export async function fetchNearbyBuildingHeight(lat, lon, defaultRoofHeightM = 9
 }
 
 /**
- * Search place names via OpenStreetMap Nominatim (4s timeout) with built-in city fallbacks.
+ * Normalize Arabic text for tolerant search matching (hamza/alef, ta-marbuta, ya, diacritics).
+ */
+export function normalizeArabic(text = '') {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي')
+    .replace(/[،,;:/\\()[\]]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Extract coordinates from raw "lat, lon" input or Google Maps links (@lat,lon / q=lat,lon / !3dlat!4dlon).
+ */
+export function parseCoordinatesFromQuery(text = '') {
+  const s = String(text || '').trim();
+  if (!s) return null;
+
+  const patterns = [
+    /@(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/,
+    /[?&](?:q|ll|query)=(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/,
+    /!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/,
+    /^\s*(-?\d{1,2}(?:\.\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:\.\d+)?)\s*$/
+  ];
+
+  for (const re of patterns) {
+    const m = s.match(re);
+    if (m) {
+      const lat = Number(m[1]);
+      const lon = Number(m[2]);
+      if (Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 85 && Math.abs(lon) <= 180) {
+        return { lat, lon };
+      }
+    }
+  }
+  return null;
+}
+
+export const LIBYA_PLACES_INDEX = [
+  { displayName: 'كلية الهندسة — جامعة طرابلس، الهضبة', lat: 32.8520, lon: 13.2196, zoom: 18, keywords: ['كلية الهندسة', 'الهندسة', 'faculty of engineering', 'engineering tripoli', 'جزيرة الهندسة'] },
+  { displayName: 'جامعة طرابلس (الحرم الجامعي الرئيسي)', lat: 32.8548, lon: 13.2215, zoom: 17.5, keywords: ['جامعة طرابلس', 'university of tripoli', 'uot', 'الجامعة'] },
+  { displayName: 'الفرناج، طرابلس', lat: 32.8576, lon: 13.2367, zoom: 17, keywords: ['الفرناج', 'farnaj', 'furnaj'] },
+  { displayName: 'الهضبة البدري، طرابلس', lat: 32.8495, lon: 13.2125, zoom: 17, keywords: ['الهضبة', 'الهضبة البدري', 'hadba'] },
+  { displayName: 'حي الأندلس، طرابلس', lat: 32.8794, lon: 13.1408, zoom: 17, keywords: ['حي الاندلس', 'الاندلس', 'andalus'] },
+  { displayName: 'قرقارش، طرابلس', lat: 32.8685, lon: 13.1206, zoom: 17, keywords: ['قرقارش', 'gargaresh', 'gergaresh'] },
+  { displayName: 'السياحية، طرابلس', lat: 32.8648, lon: 13.1012, zoom: 17, keywords: ['السياحية', 'siyahiya'] },
+  { displayName: 'بن عاشور، طرابلس', lat: 32.8758, lon: 13.1964, zoom: 17, keywords: ['بن عاشور', 'ben ashour', 'bin ashour'] },
+  { displayName: 'وسط طرابلس — ميدان الشهداء', lat: 32.8872, lon: 13.1913, zoom: 17, keywords: ['طرابلس', 'tripoli', 'ميدان الشهداء', 'المدينة', 'الظهرة', 'زاوية الدهماني'] },
+  { displayName: 'سوق الجمعة، طرابلس', lat: 32.8856, lon: 13.2314, zoom: 17, keywords: ['سوق الجمعة', 'souq al juma', 'suq al juma'] },
+  { displayName: 'عرادة، طرابلس', lat: 32.8795, lon: 13.2498, zoom: 17, keywords: ['عرادة', 'arada'] },
+  { displayName: 'تاجوراء، طرابلس', lat: 32.8819, lon: 13.3508, zoom: 16.5, keywords: ['تاجوراء', 'tajoura', 'tajura'] },
+  { displayName: 'عين زارة، طرابلس', lat: 32.8118, lon: 13.2682, zoom: 16.5, keywords: ['عين زارة', 'ain zara'] },
+  { displayName: 'وادي الربيع، عين زارة', lat: 32.7580, lon: 13.2980, zoom: 16, keywords: ['وادي الربيع', 'wadi rabea'] },
+  { displayName: 'أبو سليم، طرابلس', lat: 32.8510, lon: 13.1755, zoom: 17, keywords: ['ابو سليم', 'بوسليم', 'abu salim'] },
+  { displayName: 'السراج، طرابلس', lat: 32.8384, lon: 13.1120, zoom: 17, keywords: ['السراج', 'serraj', 'sarraj'] },
+  { displayName: 'جنزور، غرب طرابلس', lat: 32.8172, lon: 13.0112, zoom: 16.5, keywords: ['جنزور', 'janzour', 'janzur'] },
+  { displayName: 'قصر بن غشير', lat: 32.6814, lon: 13.1768, zoom: 16, keywords: ['قصر بن غشير', 'بن غشير', 'qasr bin ghashir'] },
+  { displayName: 'بنغازي — وسط المدينة', lat: 32.1194, lon: 20.0868, zoom: 17, keywords: ['بنغازي', 'benghazi', 'bengazi'] },
+  { displayName: 'جامعة بنغازي (قاريونس)', lat: 32.0752, lon: 20.0725, zoom: 17, keywords: ['جامعة بنغازي', 'قاريونس', 'garyounis'] },
+  { displayName: 'مصراتة، ليبيا', lat: 32.3754, lon: 15.0925, zoom: 17, keywords: ['مصراتة', 'مصراته', 'misrata', 'misurata'] },
+  { displayName: 'سبها، ليبيا', lat: 27.0377, lon: 14.4283, zoom: 17, keywords: ['سبها', 'sebha', 'sabha'] },
+  { displayName: 'الزاوية، ليبيا', lat: 32.7571, lon: 12.7276, zoom: 17, keywords: ['الزاوية', 'zawiya', 'zawia'] },
+  { displayName: 'زليتن، ليبيا', lat: 32.4674, lon: 14.5687, zoom: 17, keywords: ['زليتن', 'zliten'] },
+  { displayName: 'الخمس، ليبيا', lat: 32.6486, lon: 14.2619, zoom: 17, keywords: ['الخمس', 'khoms', 'al khums'] },
+  { displayName: 'غريان، ليبيا', lat: 32.1722, lon: 13.0203, zoom: 17, keywords: ['غريان', 'gharyan', 'garyan'] },
+  { displayName: 'سرت، ليبيا', lat: 31.2089, lon: 16.5887, zoom: 17, keywords: ['سرت', 'sirte'] },
+  { displayName: 'البيضاء، ليبيا', lat: 32.7627, lon: 21.7551, zoom: 17, keywords: ['البيضاء', 'bayda', 'al bayda'] },
+  { displayName: 'طبرق، ليبيا', lat: 32.0836, lon: 23.9764, zoom: 17, keywords: ['طبرق', 'tobruk'] },
+  { displayName: 'درنة، ليبيا', lat: 32.7670, lon: 22.6367, zoom: 17, keywords: ['درنة', 'derna'] },
+  { displayName: 'أجدابيا، ليبيا', lat: 30.7554, lon: 20.2263, zoom: 17, keywords: ['اجدابيا', 'ajdabiya'] },
+  { displayName: 'بني وليد، ليبيا', lat: 31.7615, lon: 13.9942, zoom: 17, keywords: ['بني وليد', 'bani walid'] },
+  { displayName: 'صبراتة، ليبيا', lat: 32.7933, lon: 12.4884, zoom: 17, keywords: ['صبراتة', 'sabratha'] },
+  { displayName: 'زوارة، ليبيا', lat: 32.9312, lon: 12.0820, zoom: 17, keywords: ['زوارة', 'zuwara'] },
+  { displayName: 'غدامس، ليبيا', lat: 30.1337, lon: 9.5007, zoom: 17, keywords: ['غدامس', 'ghadames'] }
+];
+
+/**
+ * Search place names across Libya with local normalized index, coordinate parsing,
+ * Libya-scoped Nominatim, and Photon fallback.
  */
 export async function searchMapLocation(queryText = '') {
   const q = String(queryText || '').trim();
   if (!q) return [];
 
-  const localCities = [
-    { keywords: ['tripoli', 'طرابلس'], displayName: 'طرابلس، ليبيا', lat: 32.8872, lon: 13.1913, tzOffset: 2, zoom: 17 },
-    { keywords: ['sebha', 'sabha', 'سبها'], displayName: 'سبها، ليبيا', lat: 27.0377, lon: 14.4283, tzOffset: 2, zoom: 17 },
-    { keywords: ['benghazi', 'بنغازي'], displayName: 'بنغازي، ليبيا', lat: 32.1194, lon: 20.0868, tzOffset: 2, zoom: 17 },
-    { keywords: ['cairo', 'القاهرة'], displayName: 'القاهرة، مصر', lat: 30.0444, lon: 31.2357, tzOffset: 2, zoom: 17 },
-    { keywords: ['riyadh', 'الرياض'], displayName: 'الرياض، السعودية', lat: 24.7136, lon: 46.6753, tzOffset: 3, zoom: 17 },
-    { keywords: ['dubai', 'دبي'], displayName: 'دبي، الإمارات', lat: 25.2048, lon: 55.2708, tzOffset: 4, zoom: 17 },
-    { keywords: ['london', 'لندن'], displayName: 'لندن، المملكة المتحدة', lat: 51.5074, lon: -0.1278, tzOffset: 0, zoom: 17 }
-  ];
+  // 1. Direct coordinates or Google Maps URL
+  const parsedCoords = parseCoordinatesFromQuery(q);
+  if (parsedCoords) {
+    return [{
+      displayName: `إحداثيات مباشرة (${parsedCoords.lat.toFixed(4)}°, ${parsedCoords.lon.toFixed(4)}°)`,
+      lat: parsedCoords.lat,
+      lon: parsedCoords.lon,
+      tzOffset: Math.round(parsedCoords.lon / 15),
+      zoom: 19,
+      source: 'coords'
+    }];
+  }
 
-  const lower = q.toLowerCase();
-  const quickMatches = localCities.filter((c) => c.keywords.some((kw) => lower.includes(kw)));
+  // 2. Score built-in Libya landmarks & cities using Arabic normalization
+  const normQ = normalizeArabic(q);
+  const tokens = normQ.split(' ').filter((t) => t.length >= 2);
+  const scoredLocal = [];
+  for (const place of LIBYA_PLACES_INDEX) {
+    const normName = normalizeArabic(place.displayName);
+    let score = 0;
+    for (const kw of place.keywords) {
+      const nkw = normalizeArabic(kw);
+      if (nkw === normQ) score = Math.max(score, 100);
+      else if (nkw.startsWith(normQ)) score = Math.max(score, 85);
+      else if (nkw.includes(normQ) || normQ.includes(nkw)) score = Math.max(score, 70);
+    }
+    if (score === 0 && normName.includes(normQ)) score = 60;
+    if (score === 0 && tokens.length > 0) {
+      const hits = tokens.filter((t) => normName.includes(t) || place.keywords.some((k) => normalizeArabic(k).includes(t)));
+      if (hits.length === tokens.length) score = 55;
+      else if (hits.length > 0) score = 25 * hits.length;
+    }
+    if (score > 0) {
+      scoredLocal.push({
+        score,
+        item: {
+          displayName: place.displayName,
+          lat: place.lat,
+          lon: place.lon,
+          tzOffset: 2,
+          zoom: place.zoom,
+          source: 'libya-local'
+        }
+      });
+    }
+  }
+  scoredLocal.sort((a, b) => b.score - a.score);
+  const localHits = scoredLocal.slice(0, 4).map((x) => x.item);
 
-  if (typeof fetch !== 'function') return quickMatches;
+  if (typeof fetch !== 'function') return localHits;
 
+  let remoteHits = [];
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 4000);
   try {
-    const url = `https://nominatim.openstreetmap.org/search?format=json&limit=4&q=${encodeURIComponent(q)}`;
-    const res = await fetch(url, { signal: controller.signal });
-    if (!res.ok) return quickMatches;
-    const items = await res.json();
-    if (!Array.isArray(items) || items.length === 0) return quickMatches;
-    return items.map((item) => ({
-      displayName: item.display_name || q,
-      lat: Number(item.lat),
-      lon: Number(item.lon),
-      tzOffset: Math.round(Number(item.lon) / 15),
-      zoom: 17
-    }));
+    // 3. Libya-scoped Nominatim query (Arabic preferred)
+    const nomUrl =
+      `https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=ly&accept-language=ar&addressdetails=1` +
+      `&q=${encodeURIComponent(q)}`;
+    const res = await fetch(nomUrl, { signal: controller.signal });
+    if (res.ok) {
+      const items = await res.json();
+      if (Array.isArray(items) && items.length > 0) {
+        remoteHits = items.map((item) => ({
+          displayName: item.display_name || q,
+          lat: Number(item.lat),
+          lon: Number(item.lon),
+          tzOffset: 2,
+          zoom: 17.5,
+          source: 'nominatim-ly'
+        }));
+      }
+    }
+
+    // 4. Photon fallback biased toward Tripoli/Libya bounding box if Nominatim had no results
+    if (remoteHits.length === 0) {
+      const phUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lat=32.85&lon=13.20&limit=6`;
+      const phRes = await fetch(phUrl, { signal: controller.signal });
+      if (phRes.ok) {
+        const phJson = await phRes.json();
+        const feats = Array.isArray(phJson?.features) ? phJson.features : [];
+        remoteHits = feats
+          .map((f) => {
+            const coords = f?.geometry?.coordinates || [];
+            const lon = Number(coords[0]);
+            const lat = Number(coords[1]);
+            const p = f?.properties || {};
+            const labelParts = [p.name, p.street, p.city || p.state, p.country].filter(Boolean);
+            return {
+              displayName: labelParts.join('، ') || q,
+              lat,
+              lon,
+              tzOffset: 2,
+              zoom: 17.5,
+              source: 'photon-ly'
+            };
+          })
+          .filter((r) => Number.isFinite(r.lat) && Number.isFinite(r.lon) && r.lat >= 19 && r.lat <= 33.5 && r.lon >= 9 && r.lon <= 25.5);
+      }
+    }
   } catch {
-    return quickMatches;
+    // Fall back silently to localHits
   } finally {
     clearTimeout(timer);
   }
+
+  // Merge local Libya matches + deduplicated remote Libyan hits (up to 6 total)
+  const merged = [...localHits];
+  for (const r of remoteHits) {
+    const dup = merged.some((m) => Math.hypot(m.lat - r.lat, m.lon - r.lon) < 0.0015);
+    if (!dup) merged.push(r);
+    if (merged.length >= 6) break;
+  }
+  return merged.slice(0, 6);
 }
 
 function calcSimpleLifecycle({ capexUsd, annualKwh, annualSavingsUsd, tariffBenchmark }) {
