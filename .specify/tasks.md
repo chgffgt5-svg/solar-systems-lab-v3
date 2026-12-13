@@ -12,4 +12,4 @@
 - [x] **T9:** Upgrade `src/ui/roofMapModal.js` with Google Hybrid Arabic satellite tiles + Esri fallback, fractional zoom & parent-tile scaling, 2-finger pinch-to-zoom & double-tap, 3-tier `requestDeviceGPS` with map toast + GPS pin, debounced autocomplete, and contextual obstacle action bar promotion.
 - [x] **T10:** Update `src/ui/panels.js`, `src/main.js`, `src/styles/components.css`, `src/styles/layout.css`, and `public/sw.js` (`solar-suite-v7-1`) with 3-button map toolbar, sticky footer, direct `#btn-sh-run-bench` handoff in Shading Studio 3D, and mobile header truncation.
 - [x] **T11:** Update `tests/sitePlanner.test.js` for v7.1, run `npm test`, `npm run build`, and commercial terminology audit (`rg`).
-- [ ] **T12:** Deploy v7.1 to `chgffgt5-svg/solar-systems-lab-v3`, verify GitHub Actions `deploy.yml`, and execute Desktop (`1280×800`) + Mobile (`390×844`) Live Browser QA with screenshots.
+- [x] **T12:** Deploy v7.1 to `chgffgt5-svg/solar-systems-lab-v3`, verify GitHub Actions `deploy.yml`, and execute Desktop (`1280×800`) + Mobile (`390×844`) Live Browser QA with screenshots.

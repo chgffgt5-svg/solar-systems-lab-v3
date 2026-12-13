@@ -45,4 +45,4 @@ Upgrade the 3-in-1 Solar Energy Platform (FPC + PTC + PV + Shading Studio + Fina
 ### Acceptance Criteria (v7.1)
 - [x] All Vitest specs pass including updated Libya presets, coordinate/URL parsing, Arabic-normalized Libya search, and 3-system benchmark verdicts.
 - [x] `npm run build` succeeds cleanly with unchanged `package.json` dependencies and 0 forbidden terminology matches outside `src/ui/secretGuide.js`.
-- [ ] Live Browser QA (`https://chgffgt5-svg.github.io/solar-systems-lab-v3/?v=7.1`) verifies Libya presets only, Google Hybrid tiles, Libya search, neighbor-to-3D → compare flow, mobile (`390×844`) sticky footer & clean header, and 0 console errors.
+- [x] Live Browser QA (`https://chgffgt5-svg.github.io/solar-systems-lab-v3/?v=7.1`) verifies Libya presets only, Google Hybrid tiles, Libya search, neighbor-to-3D → compare flow, mobile (`390×844`) sticky footer & clean header, and 0 console errors.
