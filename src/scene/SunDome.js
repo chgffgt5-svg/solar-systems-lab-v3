@@ -1,7 +1,18 @@
 import * as THREE from 'three';
 import { computeSunEventsAndArc, computeSolarPosition, enuToWorld, clamp } from '../physics/solar.js';
 
-export const DOME_RADIUS = 3.9;
+export const DOME_RADIUS = 4.55;
+
+/**
+ * Computes DirectionalLight world position strictly along the true astronomical ENU sun vector
+ * from target (0, targetY, 0) so cast shadows always point 100% opposite the real sun position.
+ */
+export function computeExactSunLightPosition(pos, targetY = 0.3, dist = 8.5) {
+  const e = Number(pos?.E) || 0;
+  const n = Number(pos?.N) || 0;
+  const u = Math.max(0.05, Number(pos?.U) || 0.05);
+  return [e * dist, targetY + u * dist, -n * dist];
+}
 
 function makeCardinalSprite(text, color = '#f8fafc') {
   const canvas = document.createElement('canvas');
@@ -163,17 +174,28 @@ export class SunDome {
     this.arcGroup = new THREE.Group();
     this.group.add(this.arcGroup);
 
-    // Layered glowing Sun sphere + soft warm corona
-    const sunGeo = new THREE.SphereGeometry(0.19, 24, 24);
-    this.sunMat = new THREE.MeshBasicMaterial({ color: 0xfff3c4 });
+    // High-contrast layered radiant Sun orb (fog: false so it ALWAYS pops crisply against blue sky & desert haze!)
+    const sunGeo = new THREE.SphereGeometry(0.21, 24, 24);
+    this.sunMat = new THREE.MeshBasicMaterial({ color: 0xfff8d6, fog: false });
     this.sunMesh = new THREE.Mesh(sunGeo, this.sunMat);
 
-    const haloGeo = new THREE.SphereGeometry(0.36, 20, 20);
-    this.haloMat = new THREE.MeshBasicMaterial({
-      color: 0xf59e0b,
+    const innerGlowGeo = new THREE.SphereGeometry(0.32, 20, 20);
+    this.innerGlowMat = new THREE.MeshBasicMaterial({
+      color: 0xff8c1a,
       transparent: true,
-      opacity: 0.24,
-      depthWrite: false
+      opacity: 0.62,
+      depthWrite: false,
+      fog: false
+    });
+    this.sunMesh.add(new THREE.Mesh(innerGlowGeo, this.innerGlowMat));
+
+    const haloGeo = new THREE.SphereGeometry(0.50, 20, 20);
+    this.haloMat = new THREE.MeshBasicMaterial({
+      color: 0xea580c,
+      transparent: true,
+      opacity: 0.28,
+      depthWrite: false,
+      fog: false
     });
     this.sunMesh.add(new THREE.Mesh(haloGeo, this.haloMat));
     this.arcGroup.add(this.sunMesh);
@@ -181,33 +203,61 @@ export class SunDome {
     // Decouple main DirectionalLight from arcGroup so hiding the sun arc never extinguishes 3D lighting
     this.sunLight = new THREE.DirectionalLight(0xfff4de, 3.0);
     this.sunLight.castShadow = true;
-    const shadowRes = typeof window !== 'undefined' && window.innerWidth < 768 ? 512 : 1024;
+    // Desktop High-Craft 2048x2048 soft shadows vs Mobile 512x512 smooth 60fps
+    const shadowRes = typeof window !== 'undefined' && window.innerWidth < 768 ? 512 : 2048;
     this.sunLight.shadow.mapSize.set(shadowRes, shadowRes);
     this.sunLight.shadow.camera.near = 0.5;
-    this.sunLight.shadow.camera.far = 14;
-    const d = 2.6;
+    this.sunLight.shadow.camera.far = 22;
+    const d = 4.2;
     this._shadowExtent = d;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
-    this.sunLight.shadow.bias = -0.0004;
-    this.sunLight.shadow.normalBias = 0.015;
+    this.sunLight.shadow.bias = -0.00035;
+    this.sunLight.shadow.normalBias = 0.014;
     this.sunLight.target.position.set(0, 0.3, 0);
     this.group.add(this.sunLight);
     this.group.add(this.sunLight.target);
 
-    // Clean pure dotted golden sun trajectory arc
+    // Dual-layer high-contrast astronomical solar trajectory (fog: false):
+    // 1) Subtle dark-slate backing curve for visibility against bright clouds/sky
+    this.arcBackGeo = new THREE.BufferGeometry();
+    this.arcBackMat = new THREE.LineBasicMaterial({
+      color: 0x0f172a,
+      transparent: true,
+      opacity: 0.34,
+      fog: false
+    });
+    this.arcBackLine = new THREE.Line(this.arcBackGeo, this.arcBackMat);
+    this.arcGroup.add(this.arcBackLine);
+
+    // 2) Vivid copper-orange dashed astronomical arc strictly from computeSunEventsAndArc (E -> S -> W)
     this.arcGeo = new THREE.BufferGeometry();
     this.arcMat = new THREE.LineDashedMaterial({
-      color: 0xebb072,
-      dashSize: 0.14,
-      gapSize: 0.09,
+      color: 0xff6b1a,
+      dashSize: 0.17,
+      gapSize: 0.08,
       transparent: true,
-      opacity: 0.72
+      opacity: 0.96,
+      fog: false
     });
     this.arcLine = new THREE.Line(this.arcGeo, this.arcMat);
     this.arcGroup.add(this.arcLine);
+
+    // 3) Astronomical hourly trajectory beads along real daylight hours (sunrise -> solar noon -> sunset)
+    this.maxHourBeads = 18;
+    const beadGeo = new THREE.SphereGeometry(0.052, 8, 8);
+    const beadMat = new THREE.MeshBasicMaterial({
+      color: 0xff7a18,
+      transparent: true,
+      opacity: 0.92,
+      fog: false
+    });
+    this.hourBeads = new THREE.InstancedMesh(beadGeo, beadMat, this.maxHourBeads);
+    this.hourBeads.count = 0;
+    this.arcGroup.add(this.hourBeads);
+    this._beadDummy = new THREE.Object3D();
 
     this._warmSunColor = new THREE.Color(0xffb36b);
     this._noonSunColor = new THREE.Color(0xfff6e5);
@@ -250,10 +300,32 @@ export class SunDome {
           const w = enuToWorld(p.E, p.N, Math.max(0, p.U), DOME_RADIUS);
           return new THREE.Vector3(w.x, w.y + 0.14, w.z);
         });
+        const backPts = pts.map((v) => new THREE.Vector3(v.x, v.y - 0.025, v.z));
+
         this.arcGeo.dispose();
         this.arcGeo = new THREE.BufferGeometry().setFromPoints(pts);
         this.arcLine.geometry = this.arcGeo;
         this.arcLine.computeLineDistances();
+
+        this.arcBackGeo.dispose();
+        this.arcBackGeo = new THREE.BufferGeometry().setFromPoints(backPts);
+        this.arcBackLine.geometry = this.arcBackGeo;
+
+        // Place luminous hourly solar markers strictly at true whole civil hours (E -> S -> W)
+        let beadIdx = 0;
+        for (let h = 5; h <= 20 && beadIdx < this.maxHourBeads; h++) {
+          const hp = computeSolarPosition({ lat, lon, tzOffset, dayOfYear, civilHour: h });
+          if (hp.U > 0.04) {
+            const bw = enuToWorld(hp.E, hp.N, hp.U, DOME_RADIUS);
+            this._beadDummy.position.set(bw.x, bw.y + 0.14, bw.z);
+            const scale = h === 12 ? 1.35 : 0.95;
+            this._beadDummy.scale.set(scale, scale, scale);
+            this._beadDummy.updateMatrix();
+            this.hourBeads.setMatrixAt(beadIdx++, this._beadDummy.matrix);
+          }
+        }
+        this.hourBeads.count = beadIdx;
+        this.hourBeads.instanceMatrix.needsUpdate = true;
       }
 
       this.sunMesh.visible = pos.U > 0.01;
@@ -263,7 +335,9 @@ export class SunDome {
       if (lightState.position) {
         this.sunLight.position.set(...lightState.position);
       } else {
-        this.sunLight.position.set(w.x * 1.4, Math.max(0.8, w.y * 1.4 + 0.4), w.z * 1.4);
+        // Strict astronomical shadow direction: light sits exactly on true sun ray from target
+        const [lx, ly, lz] = computeExactSunLightPosition(pos, 0.3, 8.5);
+        this.sunLight.position.set(lx, ly, lz);
       }
     } else if (lightState.position) {
       this.sunMesh.visible = false;

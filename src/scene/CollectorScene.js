@@ -52,7 +52,7 @@ export class CollectorScene {
       document.documentElement.classList.add('software-webgl');
     }
 
-    const maxDpr = this.isSoftwareWebGL ? 1 : (isMobileViewport ? 1.5 : 1.75);
+    const maxDpr = this.isSoftwareWebGL ? 1 : (isMobileViewport ? 1.5 : 2.0);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = STUDIO_LIGHT_DEFAULTS.toneMappingExposure;
@@ -187,7 +187,7 @@ export class CollectorScene {
   restoreLightingAndMaterials(lightState = null, { rebuildEnv = false } = {}) {
     if (this._contextLost) return false;
     const isMobileViewport = typeof window !== 'undefined' && window.innerWidth < 768;
-    const maxDpr = this.isSoftwareWebGL ? 1 : (isMobileViewport ? 1.5 : 1.75);
+    const maxDpr = this.isSoftwareWebGL ? 1 : (isMobileViewport ? 1.5 : 2.0);
     if (typeof window !== 'undefined') {
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
     }
@@ -427,10 +427,10 @@ export class CollectorScene {
     }
 
     if (this.activeSystem === 'concentrator') {
-      // Classic 3/4 view showcasing parabolic chrome mirror, volumetric golden rays, pedestals & thermal oil pipes
-      const dist = aspect < 0.72 ? 5.65 : this.height < 480 ? 4.4 : 4.35;
-      const y = aspect < 0.72 ? 2.95 : 2.55;
-      const targetY = aspect < 0.72 ? 0.98 : 1.15;
+      // Classic 3/4 view showcasing parabolic chrome mirror, volumetric golden rays, pedestals, oil pipes & cobalt sky + Sun arc
+      const dist = aspect < 0.72 ? 6.2 : this.height < 480 ? 5.1 : 5.2;
+      const y = aspect < 0.72 ? 2.85 : 2.35;
+      const targetY = aspect < 0.72 ? 1.15 : 1.32;
       const viewAz = degToRad(140);
       this.camera.position.set(Math.sin(viewAz) * dist, y, -Math.cos(viewAz) * dist);
       this.controls.target.set(-0.22, targetY, 0);
@@ -439,20 +439,20 @@ export class CollectorScene {
     }
 
     const azRad = degToRad(azimuthDeg);
-    const viewAz = azRad + degToRad(26);
+    const viewAz = azRad + degToRad(this.activeSystem === 'flatplate' ? 34 : 28);
 
-    let dist = this.activeSystem === 'pv' ? 4.35 : 3.95;
-    let y = this.activeSystem === 'pv' ? 2.65 : 2.45;
-    let targetY = this.activeSystem === 'pv' ? 1.15 : 0.96;
+    let dist = this.activeSystem === 'pv' ? 4.95 : 5.65;
+    let y = this.activeSystem === 'pv' ? 2.55 : 2.55;
+    let targetY = this.activeSystem === 'pv' ? 1.05 : 0.45;
 
     if (aspect < 0.72) {
-      dist = this.activeSystem === 'pv' ? 5.55 : 5.1;
+      dist = this.activeSystem === 'pv' ? 6.1 : 6.7;
       y = 2.95;
-      targetY = this.activeSystem === 'pv' ? 0.95 : 0.82;
+      targetY = this.activeSystem === 'pv' ? 0.92 : 0.42;
     } else if (this.height < 480) {
-      dist = this.activeSystem === 'pv' ? 4.25 : 3.8;
-      y = 2.35;
-      targetY = this.activeSystem === 'pv' ? 1.1 : 0.95;
+      dist = this.activeSystem === 'pv' ? 4.7 : 5.2;
+      y = 2.25;
+      targetY = this.activeSystem === 'pv' ? 0.98 : 0.45;
     }
 
     const x = Math.sin(viewAz) * dist;

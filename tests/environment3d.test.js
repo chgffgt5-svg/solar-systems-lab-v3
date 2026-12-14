@@ -2,14 +2,15 @@ import { describe, it, expect } from 'vitest';
 import { PV_W, PV_L, PV_PIVOT_Y } from '../src/scene/PvMesh.js';
 import { PANEL_W, PANEL_L, PIVOT_Y } from '../src/scene/CollectorMesh.js';
 import { PTC_W, PTC_L, PTC_F, PTC_PIVOT_Y } from '../src/scene/ConcentratorMesh.js';
+import { computeExactSunLightPosition, DOME_RADIUS } from '../src/scene/SunDome.js';
 import {
   ENVIRONMENT_CLEARANCE_SPECS,
   validateZeroCollisionEnvelopes,
   computeAtmosphericPalette
 } from '../src/scene/EnvironmentStage.js';
-import { degToRad } from '../src/physics/solar.js';
+import { degToRad, computeSolarPosition, enuToWorld } from '../src/physics/solar.js';
 
-describe('v10 3D Open Environments — Zero-Collision Kinematics & Atmospheric Fog', () => {
+describe('v10/v11 3D Open Environments — Zero-Collision Kinematics, Astronomy & Atmospheric Fog', () => {
   it('guarantees positive ground clearance for PV, FPC, and PTC across full 0..90° tilt and ±90° tracking ranges', () => {
     // PV: test every tilt from 0° to 90°
     const pvHalfL = PV_L * 0.5 + 0.038;
@@ -61,12 +62,10 @@ describe('v10 3D Open Environments — Zero-Collision Kinematics & Atmospheric F
     expect(check.ptc.minGroundY).toBeGreaterThan(0.12);
     expect(check.ptc.minPropMargin).toBeGreaterThan(0.05);
 
-    // Explicitly verify exported pivot constants match ENVIRONMENT_CLEARANCE_SPECS single source of truth
     expect(PV_PIVOT_Y).toBe(ENVIRONMENT_CLEARANCE_SPECS.pv.pivotY);
     expect(PIVOT_Y).toBe(ENVIRONMENT_CLEARANCE_SPECS.flatplate.pivotY);
     expect(PTC_PIVOT_Y).toBe(ENVIRONMENT_CLEARANCE_SPECS.ptc.pivotY);
 
-    // Verify 360° swept corner points of PV & FPC never enter any prop AABB
     for (const [sys, halfW, halfL] of [
       ['pv', PV_W * 0.5 + 0.04, PV_L * 0.5 + 0.04],
       ['flatplate', PANEL_W * 0.5 + 0.14, PANEL_L * 0.5]
@@ -93,8 +92,48 @@ describe('v10 3D Open Environments — Zero-Collision Kinematics & Atmospheric F
       }
     }
 
-    // Verify PTC mirror length stays strictly inside north/south pedestals
     expect(PTC_L * 0.5).toBeLessThan(Math.abs(ENVIRONMENT_CLEARANCE_SPECS.ptc.props[0].maxZ));
+  });
+
+  it('follows exact astronomical East -> South -> West sun path for Tripoli (32.85°N) with exact opposite shadow vectors', () => {
+    const tripoli = { lat: 32.852, lon: 13.2196, tzOffset: 2 };
+    const morning = computeSolarPosition({ ...tripoli, dayOfYear: 80, civilHour: 9.0 });
+    const noonEq = computeSolarPosition({ ...tripoli, dayOfYear: 80, civilHour: 13.2 });
+    const evening = computeSolarPosition({ ...tripoli, dayOfYear: 80, civilHour: 16.5 });
+    const summerNoon = computeSolarPosition({ ...tripoli, dayOfYear: 172, civilHour: 13.1 });
+    const winterNoon = computeSolarPosition({ ...tripoli, dayOfYear: 355, civilHour: 13.1 });
+
+    // ENU -> World mapping (+X=East, -X=West, +Z=South, -Z=North)
+    const wMorn = enuToWorld(morning.E, morning.N, morning.U, DOME_RADIUS);
+    const wNoon = enuToWorld(noonEq.E, noonEq.N, noonEq.U, DOME_RADIUS);
+    const wEve = enuToWorld(evening.E, evening.N, evening.U, DOME_RADIUS);
+
+    // Morning rises East (+X > 0), Noon leans South (+Z > 0), Evening sets West (-X < 0)
+    expect(wMorn.x).toBeGreaterThan(1.5);
+    expect(wNoon.z).toBeGreaterThan(1.0);
+    expect(wEve.x).toBeLessThan(-1.5);
+
+    // Summer Solstice noon arc is dramatically higher than Winter Solstice noon arc
+    expect(summerNoon.altitudeDeg).toBeGreaterThan(75);
+    expect(winterNoon.altitudeDeg).toBeLessThan(36);
+    expect(summerNoon.altitudeDeg - winterNoon.altitudeDeg).toBeGreaterThan(44);
+
+    // Verify cast shadow vector (target - sunLightPos) points strictly opposite the true sun vector!
+    for (const pos of [morning, noonEq, evening, summerNoon, winterNoon]) {
+      const targetY = 0.3;
+      const [lx, ly, lz] = computeExactSunLightPosition(pos, targetY, 8.5);
+      // Ray from target to light must match sun ENU->World vector (E, U, -N)
+      const dx = lx;
+      const dy = ly - targetY;
+      const dz = lz;
+      const len = Math.hypot(dx, dy, dz);
+      const sunLen = Math.hypot(pos.E, pos.U, -pos.N);
+      const dot = (dx / len) * (pos.E / sunLen) + (dy / len) * (pos.U / sunLen) + (dz / len) * (-pos.N / sunLen);
+      expect(dot).toBeGreaterThan(0.9999);
+      // Morning sun (+X) casts shadow West (-X); evening sun (-X) casts shadow East (+X); South sun (+Z) casts shadow North (-Z)
+      expect(-dx * pos.E).toBeLessThanOrEqual(0.0001);
+      expect(-dz * -pos.N).toBeLessThanOrEqual(0.0001);
+    }
   });
 
   it('synchronizes atmospheric sky/fog palette cleanly across day, sunset, night, and shading modes', () => {
@@ -112,7 +151,6 @@ describe('v10 3D Open Environments — Zero-Collision Kinematics & Atmospheric F
     expect(night.mode).toBe('night');
     expect(shading.mode).toBe('shading');
 
-    // Distinct horizon fog hues for desert PTC vs modern terrace PV vs twilight night
     expect(ptcDay.fogHex).not.toBe(pvDay.fogHex);
     expect(sunset.fogHex).not.toBe(ptcDay.fogHex);
     expect(night.fogHex).not.toBe(pvDay.fogHex);

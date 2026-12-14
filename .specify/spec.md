@@ -113,4 +113,22 @@ Upgrade the 3-in-1 Solar Energy Platform (FPC + PTC + PV + Shading Studio + Fina
 - [x] `npm run lint` (`0` errors), `npm test` (including new zero-collision clearance & atmosphere fog tests), `npm run validate-solar`, and `npm run build` (including standalone `dist/solar-dashboard.html`) all pass.
 - [x] Live Browser QA verifies all 3 environments (`PV`, `PTC`, `FPC`), FLIR split curtain on upgraded rigs, PTC tracking-error orange/red deflected beams, extreme tilt/azimuth zero-collision, Mobile (`390×844`) smoothness, and `0` console/page errors with visual inspection of screenshots.
 
+## 10. v11 Upgrade — Architectural House/Rooftop Buildings, Eye-Friendly Contrast, High-Contrast Astronomical Sun Arc & Desktop 2K Quality
+- **FPC Elevated Mediterranean House (`env_fpc_terracotta`):** Replace endless horizon terracotta tiles with a distinct elevated villa/house (`7.6m × 7.6m` terracotta tile roof deck with eaves/cornice trim + warm cream stucco upper-story walls with recessed architectural windows below `y = 0`) surrounded by soft layered clouds and calm Mediterranean blue sky.
+- **PV Eye-Friendly Architectural Building Rooftop (`env_pv_terrace`):** Eliminate white-on-white glare using warm mid-tone sandstone-taupe pavers, warm greige concrete parapet & side wall with dark slate coping, dark charcoal planter box with deep olive-green shrubs, crisp pure-white wall inverter popping cleanly against the greige wall, building facade below the terrace, soft clouds, and rich Mediterranean blue sky.
+- **PTC Desert Field & High-Contrast Astronomical Sun Path (`SunDome.js` + `env_ptc_desert`):**
+  - Rich cobalt-blue desert sky fading smoothly to warm golden sand horizon + subtle distant companion desert collectors & soft sand dune silhouette.
+  - High-contrast dual-layer astronomical solar arc (vivid copper-orange dashed arc `#ff6b1a` with subtle dark-slate backing + hourly solar tick beads + glowing amber-orange layered Sun orb at `DOME_RADIUS = 4.6`) driven strictly by real ENU astronomy (`computeSunEventsAndArc` & `computeSolarPosition`): East (`E ق`) sunrise → South (`S ج`) noon (NH, higher in summer / lower in winter) → West (`W غ`) sunset.
+  - Strict shadow-direction alignment: `sunLight.position` placed strictly along the exact astronomical sun vector from `sunLight.target` so cast shadows point 100% opposite the real sun position.
+- **Desktop High-Craft vs Mobile 60fps Automatic Tiering:**
+  - Desktop (`>= 768px`, hardware WebGL): `DPR <= 2.0`, `antialias: true`, `2048×2048` `PCFSoftShadowMap`, `1024px` procedural textures with `anisotropy = 8`.
+  - Mobile (`< 768px`): `DPR <= 1.5`, `512×512` `PCFShadowMap`, `512px` procedural textures with `anisotropy = 4`.
+
+### Acceptance Criteria (v11)
+- [ ] Backup tag `v10-pre-v11-backup` pushed to `v3` & `origin`.
+- [ ] `tests/environment3d.test.js` passes zero-collision envelopes + strict astronomical East→South→West sun path & exact opposite-shadow vector checks.
+- [ ] `npm run lint` (`0` errors), `npm test`, `npm run validate-solar`, and `npm run build` (including `solar-dashboard.html`) all pass.
+- [ ] Live Browser QA visually verifies all 3 upgraded environments (`PV` greige/sandstone terrace + blue sky, `PTC` desert + high-contrast Sun & Arc, `FPC` Mediterranean house roof + windows + clouds + FLIR) with `0` console/page errors.
+
+
 

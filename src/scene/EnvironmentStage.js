@@ -15,9 +15,9 @@ export const ENVIRONMENT_CLEARANCE_SPECS = {
     sweepRadius: 1.39,
     safeRadius: 2.05,
     props: [
-      { id: 'north_parapet', minX: -4.4, maxX: 3.45, minY: 0, maxY: 0.96, minZ: -3.72, maxZ: -3.44 },
-      { id: 'north_planter', minX: -3.95, maxX: 2.35, minY: 0, maxY: 0.88, minZ: -3.44, maxZ: -2.96 },
-      { id: 'west_parapet', minX: -4.4, maxX: -4.12, minY: 0, maxY: 0.92, minZ: -3.72, maxZ: 3.6 },
+      { id: 'north_parapet', minX: -4.2, maxX: 3.45, minY: 0, maxY: 0.96, minZ: -3.72, maxZ: -3.44 },
+      { id: 'north_planter', minX: -3.85, maxX: 2.35, minY: 0, maxY: 0.88, minZ: -3.44, maxZ: -2.96 },
+      { id: 'west_parapet', minX: -4.2, maxX: -3.94, minY: 0, maxY: 0.92, minZ: -3.72, maxZ: 3.6 },
       { id: 'east_inverter_wall', minX: 3.12, maxX: 3.42, minY: 0, maxY: 2.32, minZ: -3.72, maxZ: 0.45 },
       { id: 'wall_inverter_unit', minX: 2.86, maxX: 3.12, minY: 0.92, maxY: 1.72, minZ: -1.68, maxZ: -0.96 },
       { id: 'cable_conduits', minX: 2.98, maxX: 3.12, minY: 0.02, maxY: 1.1, minZ: -1.52, maxZ: -1.1 }
@@ -62,7 +62,6 @@ export const ENVIRONMENT_CLEARANCE_SPECS = {
 export function validateZeroCollisionEnvelopes() {
   const results = {};
 
-  // 1. PV & Flat Plate (360° Azimuth + 0..90° Tilt)
   for (const sys of ['pv', 'flatplate']) {
     const spec = ENVIRONMENT_CLEARANCE_SPECS[sys];
     const minGroundY = spec.pivotY - spec.halfLength - spec.halfThick;
@@ -70,7 +69,6 @@ export function validateZeroCollisionEnvelopes() {
     let worstProp = null;
 
     for (const p of spec.props) {
-      // Closest horizontal point of prop AABB to origin (0, 0)
       const cx = clamp(0, p.minX, p.maxX);
       const cz = clamp(0, p.minZ, p.maxZ);
       const dist = Math.hypot(cx, cz);
@@ -89,7 +87,6 @@ export function validateZeroCollisionEnvelopes() {
     };
   }
 
-  // 2. PTC (Single-axis East-West Tracking ±90° around Z-axis)
   const ptc = ENVIRONMENT_CLEARANCE_SPECS.ptc;
   const maxSwingR = Math.max(Math.hypot(ptc.halfWidth, ptc.edgeHeight), ptc.focalHeight + 0.08, ptc.backDrop);
   const ptcMinGroundY = ptc.pivotY - maxSwingR;
@@ -97,7 +94,6 @@ export function validateZeroCollisionEnvelopes() {
   let ptcWorstProp = null;
 
   for (const p of ptc.props) {
-    // Check Z separation from mirror span [-mirrorHalfZ, +mirrorHalfZ] AND XY separation from swing cylinder
     const zGap = Math.max(0, p.minZ - ptc.mirrorHalfZ, -ptc.mirrorHalfZ - p.maxZ);
     const cx = clamp(0, p.minX, p.maxX);
     const cy = clamp(ptc.pivotY, p.minY, p.maxY);
@@ -126,8 +122,8 @@ function lerpHex(hexA, hexB, t) {
 }
 
 /**
- * Pure atmospheric horizon palette solver synchronized to solar elevation & active environment.
- * Ensures comfortable eye-friendly daylight, warm sunset transitions, and clean twilight night.
+ * Pure atmospheric sky & horizon fog solver synchronized to solar elevation & active environment.
+ * Rich eye-friendly Mediterranean blue sky for PV/FPC and deep cobalt sky for PTC so the Sun & Arc pop cleanly.
  */
 export function computeAtmosphericPalette({
   system = 'flatplate',
@@ -142,7 +138,7 @@ export function computeAtmosphericPalette({
       skyHex: 0x16202e,
       horizonHex: 0x1e2c3e,
       fogHex: 0x1e2c3e,
-      fogDensity: 0.012,
+      fogDensity: 0.011,
       hemiSkyHex: 0xdbeafe,
       hemiGroundHex: 0x1e293b,
       hemiIntensity: 0.78
@@ -155,63 +151,68 @@ export function computeAtmosphericPalette({
   if (isNight) {
     return {
       mode: 'night',
-      skyHex: 0x0b1220,
-      horizonHex: 0x131e30,
-      fogHex: 0x131e30,
-      fogDensity: 0.022,
+      skyHex: 0x0a1222,
+      horizonHex: 0x152238,
+      fogHex: 0x152238,
+      fogDensity: 0.019,
       hemiSkyHex: 0x64748b,
       hemiGroundHex: 0x1e293b,
       hemiIntensity: 0.48
     };
   }
 
-  // Smooth sunset-to-day blend: uEff 0.02 -> 0.34
   const dayT = clamp((uEff - 0.02) / 0.32, 0, 1);
 
   if (system === 'concentrator') {
-    // Open golden desert solar field
+    // Deep cobalt-blue desert sky fading into warm golden sand horizon so Sun & Solar Arc stand out crisply
     return {
       mode: dayT > 0.55 ? 'day' : 'sunset',
-      skyHex: lerpHex(0x6e5460, 0x9fc5e2, dayT),
-      horizonHex: lerpHex(0xd49464, 0xdfd3bf, dayT),
-      fogHex: lerpHex(0xd49464, 0xdfd3bf, dayT),
-      fogDensity: 0.0175,
-      hemiSkyHex: lerpHex(0xffd2a6, 0xe8f3fc, dayT),
-      hemiGroundHex: 0xc29c6b,
-      hemiIntensity: 0.74 + dayT * 0.24
+      skyHex: lerpHex(0x524568, 0x265c9e, dayT),
+      horizonHex: lerpHex(0xd68f5c, 0xdac7a6, dayT),
+      fogHex: lerpHex(0xd68f5c, 0xdac7a6, dayT),
+      fogDensity: 0.0155,
+      hemiSkyHex: lerpHex(0xffcca0, 0xd8ecff, dayT),
+      hemiGroundHex: 0xb9915c,
+      hemiIntensity: 0.72 + dayT * 0.2
     };
   }
 
   if (system === 'pv') {
-    // Modern warm architectural rooftop terrace
+    // Rich calm Mediterranean azure sky — eliminates harsh white-on-white glare
     return {
       mode: dayT > 0.55 ? 'day' : 'sunset',
-      skyHex: lerpHex(0x5d5368, 0x99c0e0, dayT),
-      horizonHex: lerpHex(0xcf936e, 0xd8e1ea, dayT),
-      fogHex: lerpHex(0xcf936e, 0xd8e1ea, dayT),
-      fogDensity: 0.016,
-      hemiSkyHex: lerpHex(0xffd6b0, 0xeef6ff, dayT),
-      hemiGroundHex: 0xc7bba8,
-      hemiIntensity: 0.76 + dayT * 0.24
+      skyHex: lerpHex(0x4e4866, 0x3b76b4, dayT),
+      horizonHex: lerpHex(0xd08e64, 0xbfd4e6, dayT),
+      fogHex: lerpHex(0xd08e64, 0xbfd4e6, dayT),
+      fogDensity: 0.0135,
+      hemiSkyHex: lerpHex(0xffd0a6, 0xdeeeff, dayT),
+      hemiGroundHex: 0x8e8270,
+      hemiIntensity: 0.7 + dayT * 0.22
     };
   }
 
-  // Flat plate terracotta tile rooftop
+  // FPC Mediterranean House Roof — clear azure sky with soft cloud-mist horizon
   return {
     mode: dayT > 0.55 ? 'day' : 'sunset',
-    skyHex: lerpHex(0x645264, 0x9ec2e0, dayT),
-    horizonHex: lerpHex(0xd1926a, 0xdce2e8, dayT),
-    fogHex: lerpHex(0xd1926a, 0xdce2e8, dayT),
-    fogDensity: 0.0165,
-    hemiSkyHex: lerpHex(0xffd4ae, 0xedf5fd, dayT),
-    hemiGroundHex: 0xb67a5b,
-    hemiIntensity: 0.75 + dayT * 0.24
+    skyHex: lerpHex(0x524966, 0x3e7ab8, dayT),
+    horizonHex: lerpHex(0xd28e64, 0xc4d8ea, dayT),
+    fogHex: lerpHex(0xd28e64, 0xc4d8ea, dayT),
+    fogDensity: 0.0135,
+    hemiSkyHex: lerpHex(0xffd2a8, 0xe2f0ff, dayT),
+    hemiGroundHex: 0xa46244,
+    hemiIntensity: 0.72 + dayT * 0.22
   };
 }
 
-// ---------- Lightweight Procedural PBR Canvas Textures (Zero External Network Assets) ----------
+// ---------- High-Craft Tiered Procedural PBR Canvas Textures (Desktop 1024px / Mobile 512px) ----------
 
-function makeTiledCanvasTexture(size, drawFn, repeatX = 1, repeatY = 1, isColor = true) {
+function isDesktopHighTier() {
+  return typeof window !== 'undefined' && window.innerWidth >= 768;
+}
+
+function makeTiledCanvasTexture(baseSize, drawFn, repeatX = 1, repeatY = 1, isColor = true) {
+  const high = isDesktopHighTier();
+  const size = high ? Math.min(1024, baseSize * 2) : baseSize;
   const c = document.createElement('canvas');
   c.width = size;
   c.height = size;
@@ -222,41 +223,43 @@ function makeTiledCanvasTexture(size, drawFn, repeatX = 1, repeatY = 1, isColor 
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(repeatX, repeatY);
   if (isColor) tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = high ? 8 : 4;
   return tex;
 }
 
-function createBeigeStoneTileTextures() {
+function createSandstonePaverTextures() {
+  // Grounded mid-tone sandstone-taupe pavers (zero eye-glare, realistic architectural stone contrast)
   const colorTex = makeTiledCanvasTexture(
     512,
     (ctx, s) => {
-      ctx.fillStyle = '#c5b9a6';
+      ctx.fillStyle = '#8f8270';
       ctx.fillRect(0, 0, s, s);
 
       const grid = 4;
       const step = s / grid;
       for (let gx = 0; gx < grid; gx++) {
         for (let gy = 0; gy < grid; gy++) {
-          const toneShift = ((gx * 7 + gy * 13) % 5) * 3 - 6;
-          const r = Math.round(199 + toneShift);
-          const g = Math.round(188 + toneShift);
-          const b = Math.round(170 + toneShift);
+          const shift = ((gx * 7 + gy * 13) % 5) * 4 - 8;
+          const r = Math.round(150 + shift);
+          const g = Math.round(138 + shift);
+          const b = Math.round(121 + shift);
           ctx.fillStyle = `rgb(${r},${g},${b})`;
           ctx.fillRect(gx * step + 2, gy * step + 2, step - 4, step - 4);
         }
       }
 
-      // Soft warm limestone mineral speckles
-      for (let i = 0; i < 1800; i++) {
+      // Natural stone mineral veins & grain
+      const grainCount = Math.round(s * 5);
+      for (let i = 0; i < grainCount; i++) {
         const x = (i * 97 + (i % 19) * 13) % s;
         const y = (i * 53 + (i % 23) * 17) % s;
-        ctx.fillStyle = i % 2 === 0 ? 'rgba(245,238,225,0.18)' : 'rgba(116,102,82,0.16)';
-        ctx.fillRect(x, y, 2 + (i % 3), 2);
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(218,208,192,0.16)' : 'rgba(72,62,50,0.18)';
+        ctx.fillRect(x, y, 2 + (i % 4), 2);
       }
 
-      // Clean architectural grout joints
-      ctx.strokeStyle = 'rgba(104, 92, 76, 0.55)';
-      ctx.lineWidth = 3;
+      // Crisp dark mortar grout joints
+      ctx.strokeStyle = 'rgba(64, 56, 46, 0.72)';
+      ctx.lineWidth = Math.max(3, Math.round(s / 140));
       for (let i = 0; i <= grid; i++) {
         const p = i * step;
         ctx.beginPath();
@@ -269,8 +272,8 @@ function createBeigeStoneTileTextures() {
         ctx.stroke();
       }
     },
-    34,
-    34,
+    4,
+    4,
     true
   );
 
@@ -279,8 +282,8 @@ function createBeigeStoneTileTextures() {
     (ctx, s) => {
       ctx.fillStyle = '#dcdcdc';
       ctx.fillRect(0, 0, s, s);
-      ctx.strokeStyle = '#4c4c4c';
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#383838';
+      ctx.lineWidth = Math.max(3, Math.round(s / 80));
       const step = s / 4;
       for (let i = 0; i <= 4; i++) {
         const p = i * step;
@@ -294,12 +297,52 @@ function createBeigeStoneTileTextures() {
         ctx.stroke();
       }
     },
-    34,
-    34,
+    4,
+    4,
     false
   );
 
   return { colorTex, bumpTex };
+}
+
+function createArchitecturalConcreteTexture() {
+  // Subtle warm greige architectural plaster/concrete so the crisp pure-white inverter POPS cleanly
+  return makeTiledCanvasTexture(
+    256,
+    (ctx, s) => {
+      ctx.fillStyle = '#9e978b';
+      ctx.fillRect(0, 0, s, s);
+      for (let i = 0; i < s * 6; i++) {
+        const x = (i * 83 + (i % 17) * 19) % s;
+        const y = (i * 47 + (i % 23) * 11) % s;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(220,214,204,0.12)' : 'rgba(84,78,68,0.12)';
+        ctx.fillRect(x, y, 3, 2);
+      }
+    },
+    2,
+    2,
+    true
+  );
+}
+
+function createCreamStuccoTexture() {
+  // Warm Mediterranean house limestone stucco facade texture
+  return makeTiledCanvasTexture(
+    256,
+    (ctx, s) => {
+      ctx.fillStyle = '#d8ceb9';
+      ctx.fillRect(0, 0, s, s);
+      for (let i = 0; i < s * 5; i++) {
+        const x = (i * 79 + (i % 13) * 23) % s;
+        const y = (i * 59 + (i % 19) * 17) % s;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(248,242,228,0.16)' : 'rgba(138,124,102,0.14)';
+        ctx.fillRect(x, y, 3, 2);
+      }
+    },
+    3,
+    3,
+    true
+  );
 }
 
 function createDesertSandGravelTextures() {
@@ -307,37 +350,36 @@ function createDesertSandGravelTextures() {
     512,
     (ctx, s) => {
       const grad = ctx.createLinearGradient(0, 0, s, s);
-      grad.addColorStop(0, '#c29f6b');
-      grad.addColorStop(0.5, '#b6925e');
-      grad.addColorStop(1, '#c4a26e');
+      grad.addColorStop(0, '#c09860');
+      grad.addColorStop(0.5, '#b28952');
+      grad.addColorStop(1, '#c39b64');
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, s, s);
 
-      // Soft wind-rippled desert sand bands
-      for (let y = 0; y < s; y += 8) {
+      for (let y = 0; y < s; y += Math.max(6, Math.round(s / 64))) {
         const alpha = 0.06 + Math.sin((y / s) * Math.PI * 8) * 0.04;
-        ctx.fillStyle = `rgba(128, 90, 44, ${alpha.toFixed(3)})`;
+        ctx.fillStyle = `rgba(120, 82, 36, ${alpha.toFixed(3)})`;
         ctx.fillRect(0, y, s, 4);
       }
 
-      // Fine golden gravel & mineral pebbles
-      for (let i = 0; i < 4000; i++) {
+      const count = Math.round(s * 9);
+      for (let i = 0; i < count; i++) {
         const x = (i * 113 + (i % 17) * 29) % s;
         const y = (i * 67 + (i % 29) * 19) % s;
         const r = 0.8 + (i % 4) * 0.65;
         ctx.fillStyle =
           i % 5 === 0
-            ? 'rgba(104, 74, 38, 0.42)'
+            ? 'rgba(96, 66, 32, 0.44)'
             : i % 3 === 0
-            ? 'rgba(238, 218, 178, 0.32)'
-            : 'rgba(154, 116, 68, 0.34)';
+            ? 'rgba(238, 218, 178, 0.30)'
+            : 'rgba(148, 110, 62, 0.36)';
         ctx.beginPath();
         ctx.arc(x, y, r, 0, Math.PI * 2);
         ctx.fill();
       }
     },
-    32,
-    32,
+    34,
+    34,
     true
   );
 
@@ -346,22 +388,23 @@ function createDesertSandGravelTextures() {
     (ctx, s) => {
       ctx.fillStyle = '#808080';
       ctx.fillRect(0, 0, s, s);
-      for (let i = 0; i < 2400; i++) {
+      for (let i = 0; i < s * 10; i++) {
         const x = (i * 89 + (i % 13) * 17) % s;
         const y = (i * 47 + (i % 19) * 11) % s;
         ctx.fillStyle = i % 2 === 0 ? '#adadad' : '#585858';
         ctx.fillRect(x, y, 2 + (i % 2), 2);
       }
     },
-    32,
-    32,
+    34,
+    34,
     false
   );
 
   return { colorTex, bumpTex };
 }
 
-function createTerracottaTileTextures() {
+function createHouseTerracottaTextures() {
+  // Crisp Mediterranean barrel terracotta clay tiles scaled specifically for the 7.6m x 7.6m villa roof
   const colorTex = makeTiledCanvasTexture(
     512,
     (ctx, s) => {
@@ -377,27 +420,26 @@ function createTerracottaTileTextures() {
         for (let c = 0; c < cols; c++) {
           const x = c * cw;
           const y = r * rh;
-          const shade = ((r * 5 + c * 11) % 5) * 4 - 8;
+          const shade = ((r * 5 + c * 11) % 5) * 5 - 10;
 
-          // Rich warm terracotta clay barrel-tile shading gradient
           const g = ctx.createLinearGradient(x, y, x + cw, y);
-          g.addColorStop(0, `rgb(${120 + shade},${54 + Math.round(shade * 0.5)},${34 + Math.round(shade * 0.4)})`);
-          g.addColorStop(0.42, `rgb(${168 + shade},${82 + Math.round(shade * 0.5)},${52 + Math.round(shade * 0.4)})`);
-          g.addColorStop(0.82, `rgb(${146 + shade},${68 + Math.round(shade * 0.5)},${42 + Math.round(shade * 0.4)})`);
-          g.addColorStop(1, `rgb(${96 + shade},${42 + Math.round(shade * 0.5)},${26 + Math.round(shade * 0.4)})`);
+          g.addColorStop(0, `rgb(${112 + shade},${48 + Math.round(shade * 0.5)},${30 + Math.round(shade * 0.4)})`);
+          g.addColorStop(0.42, `rgb(${176 + shade},${86 + Math.round(shade * 0.5)},${54 + Math.round(shade * 0.4)})`);
+          g.addColorStop(0.82, `rgb(${148 + shade},${68 + Math.round(shade * 0.5)},${42 + Math.round(shade * 0.4)})`);
+          g.addColorStop(1, `rgb(${86 + shade},${36 + Math.round(shade * 0.5)},${22 + Math.round(shade * 0.4)})`);
           ctx.fillStyle = g;
           ctx.fillRect(x, y, cw, rh);
 
-          // Overlapping terracotta tile lip shadow
-          ctx.fillStyle = 'rgba(46, 16, 8, 0.50)';
-          ctx.fillRect(x, y + rh - 5, cw, 5);
-          ctx.fillStyle = 'rgba(218, 134, 96, 0.18)';
-          ctx.fillRect(x + 2, y + 2, cw - 4, 3);
+          // Overlapping lip shadow & highlight
+          ctx.fillStyle = 'rgba(42, 14, 6, 0.56)';
+          ctx.fillRect(x, y + rh - Math.max(5, s / 95), cw, Math.max(5, s / 95));
+          ctx.fillStyle = 'rgba(228, 146, 108, 0.22)';
+          ctx.fillRect(x + 2, y + 2, cw - 4, Math.max(3, s / 160));
         }
       }
     },
-    58,
-    48,
+    4.5,
+    3.8,
     true
   );
 
@@ -413,18 +455,18 @@ function createTerracottaTileTextures() {
           const x = c * cw;
           const y = r * rh;
           const g = ctx.createLinearGradient(x, y, x + cw, y);
-          g.addColorStop(0, '#444444');
-          g.addColorStop(0.5, '#e8e8e8');
-          g.addColorStop(1, '#383838');
+          g.addColorStop(0, '#383838');
+          g.addColorStop(0.48, '#f0f0f0');
+          g.addColorStop(1, '#2c2c2c');
           ctx.fillStyle = g;
           ctx.fillRect(x, y, cw, rh);
-          ctx.fillStyle = '#202020';
-          ctx.fillRect(x, y + rh - 3, cw, 3);
+          ctx.fillStyle = '#181818';
+          ctx.fillRect(x, y + rh - 4, cw, 4);
         }
       }
     },
-    58,
-    48,
+    4.5,
+    3.8,
     false
   );
 
@@ -449,9 +491,10 @@ function createBrushedStainlessTexture() {
 }
 
 /**
- * Modular, lightweight 3D Architectural Environment Stage.
- * Replaces the dark circular studio pedestal with 3 continuous open environments
- * dissolving seamlessly into sun-synchronized atmospheric horizon fog.
+ * Modular, lightweight 3D Architectural Environment Stage (v11):
+ * - PV: Elevated modern architectural building rooftop (warm sandstone-taupe pavers, greige walls, dark slate cap, crisp white inverter, clouds below, Mediterranean blue sky)
+ * - PTC: Open golden desert solar field under cobalt-blue sky with concrete pedestals, aluminum-clad oil pipes & distant companion mirrors
+ * - FPC: Elevated Mediterranean house/villa roof (terracotta tiles + eaves + cream stucco facade + recessed windows + stainless hot-water tank + copper pipes + clouds below)
  */
 export class EnvironmentStage {
   constructor(scene) {
@@ -461,13 +504,13 @@ export class EnvironmentStage {
     scene.add(this.root);
 
     this._textures = [];
-    this.fog = new THREE.FogExp2(0xdce2e8, 0.0165);
+    this.fog = new THREE.FogExp2(0xc4d8ea, 0.0135);
     scene.fog = this.fog;
 
     this._buildSkyDome();
     this._buildPvTerrace();
     this._buildPtcDesert();
-    this._buildFpcTerracotta();
+    this._buildFpcHouse();
 
     this.activeSystem = 'flatplate';
     this.shadingMode = false;
@@ -475,7 +518,7 @@ export class EnvironmentStage {
   }
 
   _buildSkyDome() {
-    const geo = new THREE.SphereGeometry(76, 24, 16);
+    const geo = new THREE.SphereGeometry(78, 28, 18);
     const pos = geo.attributes.position;
     const colors = new Float32Array(pos.count * 3);
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
@@ -493,6 +536,7 @@ export class EnvironmentStage {
     this._lastSkyKey = '';
     this._cTop = new THREE.Color();
     this._cHor = new THREE.Color();
+    this._cLow = new THREE.Color();
     this._cTmp = new THREE.Color();
   }
 
@@ -503,88 +547,227 @@ export class EnvironmentStage {
 
     this._cTop.setHex(skyHex);
     this._cHor.setHex(horizonHex);
+    this._cLow.copy(this._cHor).multiplyScalar(0.88);
 
     const pos = this.skyDome.geometry.attributes.position;
     const col = this.skyDome.geometry.attributes.color;
     for (let i = 0; i < pos.count; i++) {
-      const yNorm = clamp(pos.getY(i) / 76, 0, 1);
-      // Smooth non-linear atmospheric gradient: horizon haze rises gently then deepens to zenith sky
-      const t = Math.pow(yNorm, 0.58);
-      this._cTmp.copy(this._cHor).lerp(this._cTop, t);
+      const y = pos.getY(i);
+      if (y >= 0) {
+        const yNorm = clamp(y / 78, 0, 1);
+        const t = Math.pow(yNorm, 0.55);
+        this._cTmp.copy(this._cHor).lerp(this._cTop, t);
+      } else {
+        const dNorm = clamp(-y / 38, 0, 1);
+        this._cTmp.copy(this._cHor).lerp(this._cLow, dNorm);
+      }
       col.setXYZ(i, this._cTmp.r, this._cTmp.g, this._cTmp.b);
     }
     col.needsUpdate = true;
   }
 
-  // ---------- 1. PV SYSTEM: Modern Warm Architectural Rooftop Terrace ----------
+  /**
+   * Builds a lightweight instanced sea of soft architectural clouds surrounding elevated buildings
+   * (below roof level) plus a distant subtle horizon mist ring so elevated rooftops never float in void.
+   */
+  _buildSoftCloudLayer(targetGroup, seedOffset = 0) {
+    const cloudMat = new THREE.MeshStandardMaterial({
+      color: 0xeef4fa,
+      roughness: 0.98,
+      metalness: 0.0,
+      transparent: true,
+      opacity: 0.84
+    });
+    const puffGeo = new THREE.IcosahedronGeometry(1.0, 1);
+    const puffCount = 42;
+    const clouds = new THREE.InstancedMesh(puffGeo, cloudMat, puffCount);
+    const dummy = new THREE.Object3D();
+
+    for (let i = 0; i < puffCount; i++) {
+      const cluster = Math.floor(i / 3);
+      const sub = i % 3;
+      const angle = ((cluster + seedOffset) / 14) * Math.PI * 2 + (sub - 1) * 0.08;
+      const dist = 12.5 + ((cluster * 7 + sub * 3) % 10) * 2.8;
+      const y = -2.2 - ((cluster * 5 + sub * 2) % 6) * 0.65;
+      const sx = 2.6 + ((cluster + sub) % 4) * 1.1;
+      const sy = 0.72 + (sub % 2) * 0.35;
+      const sz = 2.0 + ((cluster * 3) % 3) * 0.85;
+
+      dummy.position.set(Math.cos(angle) * dist, y, Math.sin(angle) * dist);
+      dummy.scale.set(sx, sy, sz);
+      dummy.rotation.y = angle;
+      dummy.updateMatrix();
+      clouds.setMatrixAt(i, dummy.matrix);
+    }
+    clouds.instanceMatrix.needsUpdate = true;
+    targetGroup.add(clouds);
+
+    // Subtle soft atmospheric mist deck far below the clouds so looking down never sees harsh contrast
+    const mistDeck = new THREE.Mesh(
+      new THREE.CircleGeometry(72, 32),
+      new THREE.MeshBasicMaterial({ color: 0xc8daea, transparent: true, opacity: 0.55 })
+    );
+    mistDeck.rotation.x = -Math.PI / 2;
+    mistDeck.position.y = -7.8;
+    targetGroup.add(mistDeck);
+  }
+
+  /**
+   * Builds recessed architectural windows along a building facade (adds depth & realism to PV/FPC buildings).
+   */
+  _addBuildingWindows(group, { width, depth, yLevels, wallMat, frameMat, glassMat, sillMat }) {
+    const winW = 1.12;
+    const winH = 1.48;
+
+    const addWindow = (x, y, z, rotY) => {
+      const wg = new THREE.Group();
+      wg.position.set(x, y, z);
+      wg.rotation.y = rotY;
+
+      // Recessed dark reflective glass pane
+      const glass = new THREE.Mesh(new THREE.PlaneGeometry(winW - 0.14, winH - 0.14), glassMat);
+      glass.position.z = 0.015;
+      wg.add(glass);
+
+      // Outer molded window frame (4 bars)
+      const topBar = new THREE.Mesh(new THREE.BoxGeometry(winW + 0.06, 0.09, 0.1), frameMat);
+      topBar.position.set(0, winH * 0.5, 0.03);
+      const botSill = new THREE.Mesh(new THREE.BoxGeometry(winW + 0.18, 0.11, 0.18), sillMat);
+      botSill.position.set(0, -winH * 0.5 - 0.02, 0.06);
+      const leftBar = new THREE.Mesh(new THREE.BoxGeometry(0.08, winH, 0.09), frameMat);
+      leftBar.position.set(-winW * 0.5, 0, 0.03);
+      const rightBar = leftBar.clone();
+      rightBar.position.x = winW * 0.5;
+      const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.045, winH - 0.1, 0.06), frameMat);
+      mullion.position.set(0, 0, 0.028);
+
+      wg.add(topBar, botSill, leftBar, rightBar, mullion);
+      group.add(wg);
+    };
+
+    const xOffsets = [-width * 0.27, 0, width * 0.27];
+    const zOffsets = [-depth * 0.27, 0, depth * 0.27];
+
+    for (const wy of yLevels) {
+      for (const ox of xOffsets) {
+        addWindow(ox, wy, depth * 0.5 + 0.01, 0);              // South facade
+        addWindow(ox, wy, -depth * 0.5 - 0.01, Math.PI);       // North facade
+      }
+      for (const oz of zOffsets) {
+        addWindow(width * 0.5 + 0.01, wy, oz, Math.PI / 2);    // East facade
+        addWindow(-width * 0.5 - 0.01, wy, oz, -Math.PI / 2);  // West facade
+      }
+    }
+
+    // Subtle horizontal architectural string-course trim band between upper story & lower story
+    if (wallMat) {
+      const band = new THREE.Mesh(new THREE.BoxGeometry(width + 0.14, 0.16, depth + 0.14), sillMat);
+      band.position.y = yLevels[0] - 1.15;
+      group.add(band);
+    }
+  }
+
+  // ---------- 1. PV SYSTEM: Eye-Friendly Elevated Modern Building Rooftop Terrace ----------
   _buildPvTerrace() {
     this.pvGroup = new THREE.Group();
     this.pvGroup.name = 'env_pv_terrace';
 
-    const { colorTex, bumpTex } = createBeigeStoneTileTextures();
-    this._textures.push(colorTex, bumpTex);
+    const { colorTex, bumpTex } = createSandstonePaverTextures();
+    const concreteTex = createArchitecturalConcreteTexture();
+    this._textures.push(colorTex, bumpTex, concreteTex);
 
-    // Continuous open stone-tile rooftop plane extending to 68m horizon fog
+    // Elevated Modern Rooftop Terrace Deck (8.4m x 8.2m) — warm mid-tone sandstone pavers (ZERO glare!)
     const floorMat = new THREE.MeshStandardMaterial({
       map: colorTex,
       bumpMap: bumpTex,
-      bumpScale: 0.015,
-      roughness: 0.84,
+      bumpScale: 0.018,
+      roughness: 0.88,
       metalness: 0.03
     });
-    const floor = new THREE.Mesh(new THREE.CircleGeometry(68, 48), floorMat);
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.y = -0.002;
-    floor.receiveShadow = true;
-    this.pvGroup.add(floor);
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(8.4, 0.34, 8.2), floorMat);
+    deck.position.set(-0.35, -0.172, -0.05);
+    deck.receiveShadow = true;
+    this.pvGroup.add(deck);
 
-    // Architectural plaster & stone trim materials (balanced albedo for crisp daylight readability)
-    const trimMat = new THREE.MeshStandardMaterial({ color: 0xb4a792, roughness: 0.78, metalness: 0.05 });
-    const whiteWallMat = new THREE.MeshStandardMaterial({ color: 0xe6e2da, roughness: 0.86, metalness: 0.02 });
-    const capMat = new THREE.MeshStandardMaterial({ color: 0xc9bfb0, roughness: 0.72, metalness: 0.06 });
+    // Warm greige architectural concrete plaster (creates crisp luxury contrast behind pure-white inverter!)
+    const greigeWallMat = new THREE.MeshStandardMaterial({
+      color: 0xa49c90,
+      map: concreteTex,
+      roughness: 0.88,
+      metalness: 0.03
+    });
+    const slateCapMat = new THREE.MeshStandardMaterial({ color: 0x454d56, roughness: 0.68, metalness: 0.12 });
+    const darkPlanterMat = new THREE.MeshStandardMaterial({ color: 0x3b424a, roughness: 0.78, metalness: 0.08 });
     const aluMat = new THREE.MeshStandardMaterial({ color: 0xd8e0e8, metalness: 0.86, roughness: 0.22 });
 
-    // Low modern white parapet along far North edge (z = -3.58, well beyond 1.39m PV sweep)
-    const northParapet = new THREE.Mesh(new THREE.BoxGeometry(7.85, 0.86, 0.24), whiteWallMat);
-    northParapet.position.set(-0.48, 0.43, -3.58);
+    // Lower Modern Building Body descending below terrace deck (y ∈ [-8.2, -0.34]) with architectural windows
+    const bldgW = 8.1;
+    const bldgD = 7.9;
+    const bldgBody = new THREE.Mesh(new THREE.BoxGeometry(bldgW, 7.8, bldgD), greigeWallMat);
+    bldgBody.position.set(-0.35, -4.24, -0.05);
+    bldgBody.receiveShadow = true;
+    this.pvGroup.add(bldgBody);
+
+    const pvWinGroup = new THREE.Group();
+    pvWinGroup.position.set(-0.35, 0, -0.05);
+    const winGlassMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.12, metalness: 0.72 });
+    this._addBuildingWindows(pvWinGroup, {
+      width: bldgW,
+      depth: bldgD,
+      yLevels: [-1.75, -4.35],
+      wallMat: greigeWallMat,
+      frameMat: slateCapMat,
+      glassMat: winGlassMat,
+      sillMat: new THREE.MeshStandardMaterial({ color: 0x7c766d, roughness: 0.75 })
+    });
+    this.pvGroup.add(pvWinGroup);
+
+    // Modern Low Greige Parapet along North edge (z = -3.58) with sleek dark slate coping cap
+    const northParapet = new THREE.Mesh(new THREE.BoxGeometry(7.65, 0.86, 0.24), greigeWallMat);
+    northParapet.position.set(-0.38, 0.43, -3.58);
     northParapet.castShadow = true;
     northParapet.receiveShadow = true;
     this.pvGroup.add(northParapet);
 
-    const northCap = new THREE.Mesh(new THREE.BoxGeometry(7.92, 0.07, 0.3), capMat);
-    northCap.position.set(-0.48, 0.895, -3.58);
+    const northCap = new THREE.Mesh(new THREE.BoxGeometry(7.72, 0.075, 0.3), slateCapMat);
+    northCap.position.set(-0.38, 0.895, -3.58);
     northCap.receiveShadow = true;
     this.pvGroup.add(northCap);
 
-    // Low West side terrace parapet (x = -4.26)
-    const westParapet = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.82, 7.3), whiteWallMat);
-    westParapet.position.set(-4.26, 0.41, -0.05);
+    // West Side Terrace Parapet (x = -4.08) with dark slate cap
+    const westParapet = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.82, 7.3), greigeWallMat);
+    westParapet.position.set(-4.08, 0.41, -0.05);
     westParapet.castShadow = true;
     westParapet.receiveShadow = true;
     this.pvGroup.add(westParapet);
 
-    const westCap = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.065, 7.36), capMat);
-    westCap.position.set(-4.26, 0.85, -0.05);
+    const westCap = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.07, 7.36), slateCapMat);
+    westCap.position.set(-4.08, 0.855, -0.05);
     this.pvGroup.add(westCap);
 
-    // Architectural planter trough + calm organic green foliage hedge along far North parapet (z = -3.20)
-    const planterBox = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.36, 0.44), trimMat);
-    planterBox.position.set(-0.8, 0.18, -3.2);
+    // Low perimeter curb along open South & East front edges so terrace edge feels finished and architectural
+    const southCurb = new THREE.Mesh(new THREE.BoxGeometry(8.32, 0.14, 0.2), slateCapMat);
+    southCurb.position.set(-0.35, 0.07, 3.95);
+    southCurb.receiveShadow = true;
+    this.pvGroup.add(southCurb);
+
+    // Dark Charcoal Architectural Planter Box + Calm Deep Olive-Green Mediterranean Shrubs (z = -3.20)
+    const planterBox = new THREE.Mesh(new THREE.BoxGeometry(6.0, 0.4, 0.46), darkPlanterMat);
+    planterBox.position.set(-0.75, 0.2, -3.2);
     planterBox.castShadow = true;
     planterBox.receiveShadow = true;
     this.pvGroup.add(planterBox);
 
     const soilStrip = new THREE.Mesh(
-      new THREE.BoxGeometry(6.05, 0.06, 0.34),
-      new THREE.MeshStandardMaterial({ color: 0x4b3b2c, roughness: 0.95 })
+      new THREE.BoxGeometry(5.84, 0.06, 0.34),
+      new THREE.MeshStandardMaterial({ color: 0x3b2d21, roughness: 0.95 })
     );
-    soilStrip.position.set(-0.8, 0.35, -3.2);
+    soilStrip.position.set(-0.75, 0.39, -3.2);
     this.pvGroup.add(soilStrip);
 
-    // Multi-layered lightweight organic foliage tufts (calm sage/olive architectural hedge)
-    const leafMat = new THREE.MeshStandardMaterial({ color: 0x4d734b, roughness: 0.92, metalness: 0.01 });
-    const leafGeo = new THREE.IcosahedronGeometry(0.15, 1);
-    const bushCount = 46;
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x3d613e, roughness: 0.92, metalness: 0.01 });
+    const leafGeo = new THREE.IcosahedronGeometry(0.14, 1);
+    const bushCount = 48;
     const bushes = new THREE.InstancedMesh(leafGeo, leafMat, bushCount);
     bushes.castShadow = true;
     bushes.receiveShadow = true;
@@ -592,9 +775,9 @@ export class EnvironmentStage {
     const leafColor = new THREE.Color();
     for (let i = 0; i < bushCount; i++) {
       const frac = i / (bushCount - 1);
-      const bx = -3.68 + frac * 5.76 + Math.sin(i * 2.3) * 0.05;
+      const bx = -3.55 + frac * 5.6 + Math.sin(i * 2.3) * 0.05;
       const bz = -3.2 + Math.cos(i * 1.9) * 0.08;
-      const by = 0.48 + ((i * 7) % 4) * 0.055;
+      const by = 0.5 + ((i * 7) % 4) * 0.055;
       const sx = 0.78 + ((i * 3) % 4) * 0.14;
       const sy = 0.72 + ((i * 5) % 4) * 0.16;
       dummy.position.set(bx, by, bz);
@@ -602,52 +785,49 @@ export class EnvironmentStage {
       dummy.rotation.set(i * 0.4, i * 1.1, i * 0.25);
       dummy.updateMatrix();
       bushes.setMatrixAt(i, dummy.matrix);
-      leafColor.setHex(i % 4 === 0 ? 0x3b5e3c : i % 4 === 1 ? 0x4b7449 : i % 4 === 2 ? 0x5c8556 : 0x678c5d);
+      leafColor.setHex(i % 4 === 0 ? 0x2e4c30 : i % 4 === 1 ? 0x3c603c : i % 4 === 2 ? 0x4b7048 : 0x557b4f);
       bushes.setColorAt(i, leafColor);
     }
     bushes.instanceMatrix.needsUpdate = true;
     if (bushes.instanceColor) bushes.instanceColor.needsUpdate = true;
     this.pvGroup.add(bushes);
 
-    // Side East Architectural Wall (x = 3.26, completely outside 1.39m sweep!) holding the White Wall Inverter & Conduits
-    const sideWall = new THREE.Mesh(new THREE.BoxGeometry(0.26, 2.26, 4.15), whiteWallMat);
-    sideWall.position.set(3.26, 1.13, -1.63);
+    // Side East Architectural Greige Concrete Wall (x = 3.26, completely outside 1.39m sweep!)
+    const sideWall = new THREE.Mesh(new THREE.BoxGeometry(0.28, 2.28, 4.15), greigeWallMat);
+    sideWall.position.set(3.26, 1.14, -1.63);
     sideWall.castShadow = true;
     sideWall.receiveShadow = true;
     this.pvGroup.add(sideWall);
 
-    const sideWallCap = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.07, 4.22), capMat);
-    sideWallCap.position.set(3.26, 2.295, -1.63);
+    const sideWallCap = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.08, 4.24), slateCapMat);
+    sideWallCap.position.set(3.26, 2.31, -1.63);
     this.pvGroup.add(sideWallCap);
 
-    // Sleek Modern White Wall-Mounted Solar Inverter (mounted at x = 3.04, z = -1.32, facing -X toward PV array)
+    // Pure-White Modern Wall-Mounted Solar Inverter popping cleanly against warm greige concrete!
     const invGroup = new THREE.Group();
-    invGroup.position.set(3.04, 1.34, -1.32);
+    invGroup.position.set(3.03, 1.34, -1.32);
 
-    const invMat = new THREE.MeshStandardMaterial({ color: 0xf4f6f8, roughness: 0.28, metalness: 0.14 });
-    const invDarkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.4 });
-    const invBody = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.62, 0.48), invMat);
+    const invMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.24, metalness: 0.12 });
+    const invDarkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.42, metalness: 0.4 });
+    const invBody = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.64, 0.48), invMat);
     invBody.castShadow = true;
     invBody.receiveShadow = true;
     invGroup.add(invBody);
 
-    // Beveled front display panel strip
-    const invBezel = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.18, 0.34), invDarkMat);
+    const invBezel = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.17, 0.34), invDarkMat);
     invBezel.position.set(-0.102, 0.08, 0);
     invGroup.add(invBezel);
 
-    // Glowing live status LED (synced to PV power / fault state!)
     this.pvWallLedMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
-    const ledBar = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.028, 0.14), this.pvWallLedMat);
+    const ledBar = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.028, 0.14), this.pvWallLedMat);
     ledBar.position.set(-0.112, 0.08, 0);
     invGroup.add(ledBar);
 
-    // Rear heatsink mounting plate
-    const invBack = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.66, 0.52), invDarkMat);
+    const invBack = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.68, 0.52), invDarkMat);
     invBack.position.set(0.09, 0, 0);
     invGroup.add(invBack);
 
-    // Neat DC/AC disconnect switch box right next to inverter
+    // Neat DC/AC disconnect isolator switch box
     const dcSwitch = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.22, 0.16), invMat);
     dcSwitch.position.set(0.02, -0.14, 0.38);
     dcSwitch.castShadow = true;
@@ -663,14 +843,13 @@ export class EnvironmentStage {
 
     this.pvGroup.add(invGroup);
 
-    // Organized Polished Aluminum Cable Conduits running neatly down the side wall into floor junction
+    // Organized Brushed Aluminum Cable Conduits + dark saddle clamps on the side wall
     for (const zOff of [-1.42, -1.24]) {
       const vertPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1.04, 12), aluMat);
       vertPipe.position.set(3.08, 0.52, zOff);
       vertPipe.castShadow = true;
       this.pvGroup.add(vertPipe);
 
-      // Wall saddle clamps
       for (const cy of [0.28, 0.72]) {
         const clampBar = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.024, 0.052), invDarkMat);
         clampBar.position.set(3.1, cy, zOff);
@@ -678,12 +857,13 @@ export class EnvironmentStage {
       }
     }
 
-    // Horizontal conduit link between DC disconnect and Inverter
     const linkPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.26, 10), aluMat);
     linkPipe.rotation.x = Math.PI / 2;
     linkPipe.position.set(3.08, 1.18, -1.06);
     this.pvGroup.add(linkPipe);
 
+    // Soft clouds floating cleanly around the building below rooftop height
+    this._buildSoftCloudLayer(this.pvGroup, 1.5);
     this.root.add(this.pvGroup);
   }
 
@@ -698,17 +878,28 @@ export class EnvironmentStage {
     const sandMat = new THREE.MeshStandardMaterial({
       map: colorTex,
       bumpMap: bumpTex,
-      bumpScale: 0.025,
+      bumpScale: 0.026,
       roughness: 0.94,
       metalness: 0.01
     });
-    const ground = new THREE.Mesh(new THREE.CircleGeometry(68, 48), sandMat);
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(72, 48), sandMat);
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -0.002;
     ground.receiveShadow = true;
     this.ptcGroup.add(ground);
 
-    const concreteMat = new THREE.MeshStandardMaterial({ color: 0xa49f96, roughness: 0.9, metalness: 0.03 });
+    // Subtle distant desert dunes ring near horizon (r = 32..52m) for realistic open solar-field horizon depth
+    const duneMat = new THREE.MeshStandardMaterial({ color: 0xc49f68, roughness: 0.96, metalness: 0.0 });
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + 0.3;
+      const dist = 36 + (i % 3) * 6;
+      const dune = new THREE.Mesh(new THREE.SphereGeometry(9 + (i % 3) * 3, 14, 10), duneMat);
+      dune.scale.set(1.6, 0.22, 1.1);
+      dune.position.set(Math.cos(a) * dist, -0.35, Math.sin(a) * dist);
+      this.ptcGroup.add(dune);
+    }
+
+    const concreteMat = new THREE.MeshStandardMaterial({ color: 0x9c968c, roughness: 0.9, metalness: 0.03 });
     const steelPlateMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.78, roughness: 0.34 });
     const boltMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.92, roughness: 0.2 });
     const cladTex = createBrushedStainlessTexture();
@@ -721,10 +912,23 @@ export class EnvironmentStage {
     });
     const flangeMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.84, roughness: 0.28 });
 
+    // Subtle distant companion PTC rows far outside the work zone (x = ±10.5m, zero collision!)
+    const distantMirrorMat = new THREE.MeshStandardMaterial({ color: 0xd8e2ec, metalness: 0.82, roughness: 0.18 });
+    for (const dx of [-10.5, 10.5]) {
+      const rowPanel = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.12, 5.4), distantMirrorMat);
+      rowPanel.position.set(dx, 1.15, -3.5);
+      rowPanel.rotation.z = dx < 0 ? 0.35 : -0.35;
+      this.ptcGroup.add(rowPanel);
+      for (const pz of [-5.5, -1.5]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.1, 0.24), concreteMat);
+        leg.position.set(dx, 0.55, pz);
+        this.ptcGroup.add(leg);
+      }
+    }
+
     // Beveled Concrete Pedestals beneath North & South PTC Pylons (z = ±1.52, strictly outside mirror span ±1.36)
     for (const sign of [-1, 1]) {
       const z = sign * 1.52;
-      // Tapered / beveled concrete plinth (4-sided frustum rotated 45°)
       const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.5, 0.26, 4), concreteMat);
       plinth.rotation.y = Math.PI / 4;
       plinth.scale.set(1.22, 1, 0.72);
@@ -733,7 +937,6 @@ export class EnvironmentStage {
       plinth.receiveShadow = true;
       this.ptcGroup.add(plinth);
 
-      // Steel anchor base plate + 4 hex anchor bolts on top of concrete pedestal (y = 0.265)
       const plate = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.026, 0.32), steelPlateMat);
       plate.position.set(0, 0.27, z);
       plate.receiveShadow = true;
@@ -748,11 +951,11 @@ export class EnvironmentStage {
       }
     }
 
-    // Aluminum-Clad Thermal Oil Transfer Main Headers running along West side (x = -1.78 & -1.96, well outside 1.08m XY swing!)
+    // Aluminum-Clad Thermal Oil Transfer Main Headers along West side (x = -1.78 & -1.98)
     const headerLength = 3.92;
     const pipeOffsets = [
-      { x: -1.78, colorRing: 0xef4444 }, // Hot thermal oil return
-      { x: -1.98, colorRing: 0x38bdf8 }  // Cold thermal oil supply
+      { x: -1.78, colorRing: 0xef4444 },
+      { x: -1.98, colorRing: 0x38bdf8 }
     ];
     for (const p of pipeOffsets) {
       const mainPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, headerLength, 18), aluCladMat);
@@ -762,7 +965,6 @@ export class EnvironmentStage {
       mainPipe.receiveShadow = true;
       this.ptcGroup.add(mainPipe);
 
-      // Identification bands + bolted pipe flange collars along the insulated cladding
       const bandMat = new THREE.MeshStandardMaterial({ color: p.colorRing, metalness: 0.5, roughness: 0.35 });
       for (const fz of [-1.25, 0, 1.25]) {
         const flange = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.072, 0.03, 16), flangeMat);
@@ -776,7 +978,6 @@ export class EnvironmentStage {
       this.ptcGroup.add(band);
     }
 
-    // Small Concrete Pipe Sleepers supporting the thermal oil headers along x = -1.88
     for (const sz of [-1.55, -0.5, 0.5, 1.55]) {
       const sleeper = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.22, 0.18), concreteMat);
       sleeper.position.set(-1.88, 0.11, sz);
@@ -785,34 +986,29 @@ export class EnvironmentStage {
       this.ptcGroup.add(sleeper);
     }
 
-    // North & South Lateral Insulated Transfer Branches + Metallic Elbows connecting outside pedestals (z = ±1.86)
     const branches = [
-      { sign: 1, headerX: -1.98 },  // South cold supply branch
-      { sign: -1, headerX: -1.78 }  // North hot return branch
+      { sign: 1, headerX: -1.98 },
+      { sign: -1, headerX: -1.78 }
     ];
     for (const br of branches) {
       const zBranch = br.sign * 1.88;
       const runLen = Math.abs(br.headerX);
 
-      // Elbow sphere at main header junction
       const elbow1 = new THREE.Mesh(new THREE.SphereGeometry(0.064, 14, 14), flangeMat);
       elbow1.position.set(br.headerX, 0.28, zBranch);
       this.ptcGroup.add(elbow1);
 
-      // Horizontal lateral branch from header to centerline behind pedestal
       const horizPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.044, runLen, 16), aluCladMat);
       horizPipe.rotation.z = Math.PI / 2;
       horizPipe.position.set(br.headerX * 0.5, 0.28, zBranch);
       horizPipe.castShadow = true;
       this.ptcGroup.add(horizPipe);
 
-      // Mid concrete support block under lateral branch
       const midSupport = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, 0.18), concreteMat);
       midSupport.position.set(br.headerX * 0.5, 0.11, zBranch);
       midSupport.castShadow = true;
       this.ptcGroup.add(midSupport);
 
-      // Elbow rising vertically behind pedestal to rotary joint axis (y = 1.24)
       const elbow2 = new THREE.Mesh(new THREE.SphereGeometry(0.056, 14, 14), flangeMat);
       elbow2.position.set(0, 0.28, zBranch);
       this.ptcGroup.add(elbow2);
@@ -823,7 +1019,6 @@ export class EnvironmentStage {
       riserPipe.castShadow = true;
       this.ptcGroup.add(riserPipe);
 
-      // Top rotary elbow coupling pointing into the pylon bearing axis
       const topElbow = new THREE.Mesh(new THREE.SphereGeometry(0.054, 14, 14), flangeMat);
       topElbow.position.set(0, 1.24, zBranch);
       this.ptcGroup.add(topElbow);
@@ -837,31 +1032,83 @@ export class EnvironmentStage {
     this.root.add(this.ptcGroup);
   }
 
-  // ---------- 3. FPC SYSTEM: Warm Terracotta Tile Roof + Stainless Hot-Water Tank & Copper Piping ----------
-  _buildFpcTerracotta() {
+  // ---------- 3. FPC SYSTEM: Elevated Mediterranean House/Villa Roof + Windows + Clouds ----------
+  _buildFpcHouse() {
     this.fpcGroup = new THREE.Group();
     this.fpcGroup.name = 'env_fpc_terracotta';
 
-    const { colorTex, bumpTex } = createTerracottaTileTextures();
+    const { colorTex, bumpTex } = createHouseTerracottaTextures();
+    const stuccoTex = createCreamStuccoTexture();
     const stainlessTex = createBrushedStainlessTexture();
-    this._textures.push(colorTex, bumpTex, stainlessTex);
+    this._textures.push(colorTex, bumpTex, stuccoTex, stainlessTex);
 
-    // Continuous open terracotta clay tile rooftop extending smoothly into warm atmospheric fog
+    // 1) Distinct Terracotta Clay Tile House Roof Deck (7.6m x 7.6m, NOT infinite tiles!)
     const tileMat = new THREE.MeshStandardMaterial({
       map: colorTex,
       bumpMap: bumpTex,
-      bumpScale: 0.028,
+      bumpScale: 0.032,
+      roughness: 0.86,
+      metalness: 0.02
+    });
+    const eaveClayMat = new THREE.MeshStandardMaterial({ color: 0x8d3b20, roughness: 0.84, metalness: 0.03 });
+    const corniceMat = new THREE.MeshStandardMaterial({ color: 0xdfd5c2, roughness: 0.84, metalness: 0.02 });
+    const stuccoMat = new THREE.MeshStandardMaterial({
+      color: 0xd9cfb9,
+      map: stuccoTex,
       roughness: 0.88,
       metalness: 0.02
     });
-    const roofPlane = new THREE.Mesh(new THREE.CircleGeometry(68, 48), tileMat);
-    roofPlane.rotation.x = -Math.PI / 2;
-    roofPlane.position.y = -0.002;
-    roofPlane.receiveShadow = true;
-    this.fpcGroup.add(roofPlane);
 
-    // Brushed Stainless-Steel Cylindrical Hot-Water Storage Tank with Hemispherical Dome Ends
-    // Positioned at (x = 0.09, z = -2.54) — closest edge is 2.16m from origin (>> 1.15m FPC sweep radius!)
+    const roofW = 7.6;
+    const roofD = 7.6;
+    const roofSlab = new THREE.Mesh(new THREE.BoxGeometry(roofW, 0.18, roofD), tileMat);
+    roofSlab.position.set(0, -0.092, -0.35);
+    roofSlab.receiveShadow = true;
+    this.fpcGroup.add(roofSlab);
+
+    // Molded terracotta overhanging roof eaves around all 4 edges + cream architectural soffit cornice
+    const eaveThick = 0.22;
+    const northEave = new THREE.Mesh(new THREE.BoxGeometry(roofW + 0.34, 0.16, eaveThick), eaveClayMat);
+    northEave.position.set(0, -0.04, -0.35 - roofD * 0.5 - 0.06);
+    const southEave = northEave.clone();
+    southEave.position.z = -0.35 + roofD * 0.5 + 0.06;
+    const eastEave = new THREE.Mesh(new THREE.BoxGeometry(eaveThick, 0.16, roofD + 0.34), eaveClayMat);
+    eastEave.position.set(roofW * 0.5 + 0.06, -0.04, -0.35);
+    const westEave = eastEave.clone();
+    westEave.position.x = -roofW * 0.5 - 0.06;
+    this.fpcGroup.add(northEave, southEave, eastEave, westEave);
+
+    const cornice = new THREE.Mesh(new THREE.BoxGeometry(roofW + 0.12, 0.2, roofD + 0.12), corniceMat);
+    cornice.position.set(0, -0.26, -0.35);
+    cornice.receiveShadow = true;
+    this.fpcGroup.add(cornice);
+
+    // 2) Mediterranean House Upper-Story Cream Stucco Walls descending below the roof (y ∈ [-8.2, -0.36])
+    const houseW = 7.0;
+    const houseD = 7.0;
+    const houseBody = new THREE.Mesh(new THREE.BoxGeometry(houseW, 7.8, houseD), stuccoMat);
+    houseBody.position.set(0, -4.26, -0.35);
+    houseBody.receiveShadow = true;
+    this.fpcGroup.add(houseBody);
+
+    // 3) Real Recessed Architectural Windows with Stone Frames & Sills on all 4 house facades!
+    const houseWinGroup = new THREE.Group();
+    houseWinGroup.position.set(0, 0, -0.35);
+    const winFrameMat = new THREE.MeshStandardMaterial({ color: 0xbcae96, roughness: 0.78 });
+    const winSillMat = new THREE.MeshStandardMaterial({ color: 0xcbc0aa, roughness: 0.74 });
+    const winGlassMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.12, metalness: 0.75 });
+    this._addBuildingWindows(houseWinGroup, {
+      width: houseW,
+      depth: houseD,
+      yLevels: [-1.72, -4.35],
+      wallMat: stuccoMat,
+      frameMat: winFrameMat,
+      glassMat: winGlassMat,
+      sillMat: winSillMat
+    });
+    this.fpcGroup.add(houseWinGroup);
+
+    // 4) Brushed Stainless-Steel Cylindrical Hot-Water Storage Tank + Copper Pipes & Brass Valves (z = -2.54m)
     const tankGroup = new THREE.Group();
     tankGroup.position.set(0.09, 0, -2.54);
 
@@ -870,7 +1117,7 @@ export class EnvironmentStage {
       map: stainlessTex,
       metalness: 0.9,
       roughness: 0.16,
-      envMapIntensity: 1.15
+      envMapIntensity: 1.18
     });
     const steelCradleMat = new THREE.MeshStandardMaterial({
       color: 0x334155,
@@ -892,7 +1139,6 @@ export class EnvironmentStage {
     const tankBodyLen = 1.04;
     const tankCenterY = 0.94;
 
-    // Cylindrical brushed stainless drum
     const drum = new THREE.Mesh(new THREE.CylinderGeometry(tankRadius, tankRadius, tankBodyLen, 28), stainlessMat);
     drum.rotation.z = Math.PI / 2;
     drum.position.set(0, tankCenterY, 0);
@@ -900,7 +1146,6 @@ export class EnvironmentStage {
     drum.receiveShadow = true;
     tankGroup.add(drum);
 
-    // Hemispherical dome end caps on left & right ends
     for (const sign of [-1, 1]) {
       const dome = new THREE.Mesh(new THREE.SphereGeometry(tankRadius, 24, 16), stainlessMat);
       dome.scale.set(0.58, 1, 1);
@@ -908,14 +1153,12 @@ export class EnvironmentStage {
       dome.castShadow = true;
       tankGroup.add(dome);
 
-      // Welded stainless end seam ring
       const seam = new THREE.Mesh(new THREE.TorusGeometry(tankRadius + 0.004, 0.008, 8, 28), stainlessMat);
       seam.rotation.y = Math.PI / 2;
       seam.position.set(sign * (tankBodyLen * 0.5), tankCenterY, 0);
       tankGroup.add(seam);
     }
 
-    // Two heavy steel mounting cradles + bolted base rails
     for (const cx of [-0.36, 0.36]) {
       const cradleStrap = new THREE.Mesh(
         new THREE.TorusGeometry(tankRadius + 0.012, 0.016, 8, 24, Math.PI),
@@ -939,7 +1182,6 @@ export class EnvironmentStage {
       tankGroup.add(footRail);
     }
 
-    // Top pressure-relief / air-vent brass valve assembly on tank crown
     const ventStem = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.12, 10), brassMat);
     ventStem.position.set(0, tankCenterY + tankRadius + 0.05, 0);
     tankGroup.add(ventStem);
@@ -947,36 +1189,31 @@ export class EnvironmentStage {
     ventCap.position.set(0, tankCenterY + tankRadius + 0.12, 0);
     tankGroup.add(ventCap);
 
-    // Neat Copper Supply & Return Pipes with Brass Isolation Valves & Handles (all behind z = -2.02!)
     const valveWheelColdMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.35, metalness: 0.3 });
     const valveWheelHotMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.35, metalness: 0.3 });
 
     const pipeSides = [
-      { sign: -1, wheelMat: valveWheelColdMat, pipeY: 0.72 }, // Left cold supply manifold
-      { sign: 1, wheelMat: valveWheelHotMat, pipeY: 1.08 }    // Right hot return manifold
+      { sign: -1, wheelMat: valveWheelColdMat, pipeY: 0.72 },
+      { sign: 1, wheelMat: valveWheelHotMat, pipeY: 1.08 }
     ];
     for (const ps of pipeSides) {
       const px = ps.sign * (tankBodyLen * 0.5 + 0.26);
 
-      // Stub out from tank dome end
       const stub = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.26, 14), copperMat);
       stub.rotation.z = Math.PI / 2;
       stub.position.set(ps.sign * (tankBodyLen * 0.5 + 0.13), ps.pipeY, 0.08);
       stub.castShadow = true;
       tankGroup.add(stub);
 
-      // Copper elbow
       const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.028, 12, 12), brassMat);
       elbow.position.set(px, ps.pipeY, 0.08);
       tankGroup.add(elbow);
 
-      // Vertical copper downcomer pipe to roof flange
       const downPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, ps.pipeY, 14), copperMat);
       downPipe.position.set(px, ps.pipeY * 0.5, 0.08);
       downPipe.castShadow = true;
       tankGroup.add(downPipe);
 
-      // Brass isolation gate valve body + colored handwheel
       const valveBody = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.08, 12), brassMat);
       valveBody.position.set(px, ps.pipeY * 0.62, 0.08);
       tankGroup.add(valveBody);
@@ -990,13 +1227,15 @@ export class EnvironmentStage {
       wheel.position.set(px, ps.pipeY * 0.62, 0.17);
       tankGroup.add(wheel);
 
-      // Roof penetration copper flange
       const roofFlange = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.068, 0.03, 14), steelCradleMat);
       roofFlange.position.set(px, 0.015, 0.08);
       tankGroup.add(roofFlange);
     }
 
     this.fpcGroup.add(tankGroup);
+
+    // 5) Soft atmospheric cloud sea surrounding the Mediterranean house below roof level
+    this._buildSoftCloudLayer(this.fpcGroup, 4.2);
     this.root.add(this.fpcGroup);
   }
 
