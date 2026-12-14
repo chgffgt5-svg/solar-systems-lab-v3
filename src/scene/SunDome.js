@@ -3,45 +3,47 @@ import { computeSunEventsAndArc, computeSolarPosition, enuToWorld, clamp } from 
 
 export const DOME_RADIUS = 3.9;
 
-function makeCardinalSprite(text, color = '#94a3b8') {
+function makeCardinalSprite(text, color = '#f8fafc') {
   const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 64;
+  canvas.width = 160;
+  canvas.height = 72;
   const ctx = canvas.getContext('2d');
-  ctx.font = 'bold 30px "IBM Plex Sans Arabic", sans-serif';
+
+  // Subtle dark-glass pill behind cardinal text so it stays crisp over both bright daylight & dark skies
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+  ctx.lineWidth = 2;
+  const r = 18;
+  const x = 14;
+  const y = 10;
+  const w = 132;
+  const h = 52;
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.font = 'bold 28px "IBM Plex Sans Arabic", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = color;
-  ctx.fillText(text, 64, 32);
+  ctx.fillText(text, 80, 36);
 
   const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
   const sprite = new THREE.Sprite(mat);
-  sprite.scale.set(0.55, 0.275, 1);
+  sprite.scale.set(0.54, 0.245, 1);
   return sprite;
-}
-
-function makeStudioFloorTexture() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d');
-  const g = ctx.createRadialGradient(128, 128, 8, 128, 128, 128);
-  g.addColorStop(0, '#101620');
-  g.addColorStop(0.55, '#0b1018');
-  g.addColorStop(1, '#070a10');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 256, 256);
-
-  // Subtle concentric brushed floor rings
-  ctx.strokeStyle = 'rgba(255,255,255,0.035)';
-  ctx.lineWidth = 1;
-  for (let r = 28; r < 124; r += 22) {
-    ctx.beginPath();
-    ctx.arc(128, 128, r, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-  return new THREE.CanvasTexture(canvas);
 }
 
 /**
@@ -100,70 +102,60 @@ export class SunDome {
   }
 
   _buildCompassRing() {
-    // Refined obsidian studio pedestal with soft radial finish
-    const floorTex = makeStudioFloorTexture();
-    this._canvasTextures.push(floorTex);
-    const floorGeo = new THREE.CylinderGeometry(3.65, 3.8, 0.05, 64);
-    const floorMat = new THREE.MeshStandardMaterial({
-      map: floorTex,
-      roughness: 0.9,
-      metalness: 0.1
-    });
-    const floor = new THREE.Mesh(floorGeo, floorMat);
-    floor.position.y = -0.028;
-    floor.receiveShadow = true;
-    this.group.add(floor);
+    this.compassGroup = new THREE.Group();
+    this.group.add(this.compassGroup);
 
-    // Subtle soft ambient occlusion disc directly beneath collector stand
+    // Subtle soft ambient occlusion contact shadow directly beneath collector/panel mount
     const aoCanvas = document.createElement('canvas');
     aoCanvas.width = 128;
     aoCanvas.height = 128;
     const aoCtx = aoCanvas.getContext('2d');
     const aoG = aoCtx.createRadialGradient(64, 64, 6, 64, 64, 60);
-    aoG.addColorStop(0, 'rgba(0,0,0,0.68)');
-    aoG.addColorStop(0.65, 'rgba(0,0,0,0.28)');
-    aoG.addColorStop(1, 'rgba(0,0,0,0)');
+    aoG.addColorStop(0, 'rgba(15, 23, 42, 0.32)');
+    aoG.addColorStop(0.6, 'rgba(15, 23, 42, 0.14)');
+    aoG.addColorStop(1, 'rgba(15, 23, 42, 0)');
     aoCtx.fillStyle = aoG;
     aoCtx.fillRect(0, 0, 128, 128);
     const aoTex = new THREE.CanvasTexture(aoCanvas);
     this._canvasTextures.push(aoTex);
-    const aoMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.35, 2.35),
+    this.aoMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.3, 2.3),
       new THREE.MeshBasicMaterial({
         map: aoTex,
         transparent: true,
         depthWrite: false
       })
     );
-    aoMesh.rotation.x = -Math.PI / 2;
-    aoMesh.position.y = 0.002;
-    this.group.add(aoMesh);
+    this.aoMesh.rotation.x = -Math.PI / 2;
+    this.aoMesh.position.y = 0.002;
+    this.compassGroup.add(this.aoMesh);
 
-    // Subtle outer azimuth ring
-    const ringGeo = new THREE.RingGeometry(2.62, 2.65, 80);
+    // Clean slender azimuth clearance compass ring flush with the ground
+    const ringGeo = new THREE.RingGeometry(1.94, 1.97, 80);
     ringGeo.rotateX(-Math.PI / 2);
     const ringMat = new THREE.MeshBasicMaterial({
       color: 0xd98245,
       transparent: true,
-      opacity: 0.3,
-      side: THREE.DoubleSide
+      opacity: 0.36,
+      side: THREE.DoubleSide,
+      depthWrite: false
     });
     const ring = new THREE.Mesh(ringGeo, ringMat);
-    ring.position.y = 0.004;
-    this.group.add(ring);
+    ring.position.y = 0.005;
+    this.compassGroup.add(ring);
 
     // ENU World Space: +X=East, -Z=North, +Z=South, -X=West
     const cardinals = [
-      { label: 'N ش', pos: [0, 0.08, -2.92], color: '#ebb072' },
-      { label: 'S ج', pos: [0, 0.08, 2.92], color: '#ebb072' },
-      { label: 'E ق', pos: [2.92, 0.08, 0], color: '#94a3b8' },
-      { label: 'W غ', pos: [-2.92, 0.08, 0], color: '#94a3b8' }
+      { label: 'N ش', pos: [0, 0.14, -2.28], color: '#fbbf24' },
+      { label: 'S ج', pos: [0, 0.14, 2.28], color: '#fbbf24' },
+      { label: 'E ق', pos: [2.28, 0.14, 0], color: '#e2e8f0' },
+      { label: 'W غ', pos: [-2.28, 0.14, 0], color: '#e2e8f0' }
     ];
     for (const c of cardinals) {
       const sp = makeCardinalSprite(c.label, c.color);
       if (sp.material?.map) this._canvasTextures.push(sp.material.map);
       sp.position.set(...c.pos);
-      this.group.add(sp);
+      this.compassGroup.add(sp);
     }
   }
 

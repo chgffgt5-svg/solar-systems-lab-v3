@@ -7,7 +7,8 @@ import { PvMesh } from './PvMesh.js';
 import { ShadingStudioMesh } from './ShadingStudioMesh.js';
 import { CollectorEffects } from './Effects.js';
 import { SunDome } from './SunDome.js';
-import { degToRad, clamp } from '../physics/solar.js';
+import { EnvironmentStage } from './EnvironmentStage.js';
+import { degToRad, clamp, computeSolarPosition } from '../physics/solar.js';
 
 export const STUDIO_LIGHT_DEFAULTS = {
   toneMappingExposure: 1.16,
@@ -93,16 +94,22 @@ export class CollectorScene {
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
     this.controls.enableZoom = true;
-    this.controls.zoomSpeed = 1.45;
+    this.controls.zoomSpeed = 1.35;
     this.controls.rotateSpeed = 0.85;
-    this.controls.panSpeed = 0.85;
-    this.controls.minDistance = 0.9;
-    this.controls.maxDistance = 24.0;
-    this.controls.maxPolarAngle = Math.PI * 0.49;
+    this.controls.panSpeed = 0.75;
+    this.controls.minDistance = 1.25;
+    this.controls.maxDistance = 14.5;
+    this.controls.maxPolarAngle = Math.PI * 0.472;
     this.controls.target.set(0, PIVOT_Y, 0);
     this.controls.addEventListener('change', () => {
+      if (this.controls.target.y < 0.18) this.controls.target.y = 0.18;
+      if (this.controls.target.y > 4.5) this.controls.target.y = 4.5;
+      if (this.camera.position.y < 0.28) this.camera.position.y = 0.28;
       this._sceneDirty = true;
     });
+
+    // Open continuous 3D environments (PV terrace / PTC desert / FPC terracotta) + atmospheric horizon fog
+    this.environmentStage = new EnvironmentStage(this.scene);
 
     // Pre-mount all 3 physical 3D rigs + lightweight Shading Studio rig for 0ms switching
     this.collectorMesh = new CollectorMesh();
@@ -157,6 +164,7 @@ export class CollectorScene {
 
   _markAllSceneMaterialsAndTexturesDirty() {
     this.sunDome?.markTexturesNeedsUpdate?.();
+    this.environmentStage?.markTexturesNeedsUpdate?.();
     if (this.collectorMesh?.thermalTexture) this.collectorMesh.thermalTexture.needsUpdate = true;
     if (this.concentratorMesh?.thermalTex) this.concentratorMesh.thermalTex.needsUpdate = true;
     if (this.pvMesh?.thermalTex) this.pvMesh.thermalTex.needsUpdate = true;
@@ -214,6 +222,23 @@ export class CollectorScene {
     if (sunArgs) {
       this._lastSunArgs = { ...this._lastSunArgs, ...sunArgs };
       this.sunDome.update(this._lastSunArgs);
+      if (this.environmentStage) {
+        const pos = computeSolarPosition({
+          lat: this._lastSunArgs.lat,
+          lon: this._lastSunArgs.lon,
+          tzOffset: this._lastSunArgs.tzOffset,
+          dayOfYear: this._lastSunArgs.dayOfYear,
+          civilHour: this._lastSunArgs.civilHour
+        });
+        this.environmentStage.updateAtmosphere({
+          system: this.activeSystem,
+          shadingMode: this.shadingMode,
+          sunU: pos.U,
+          effectiveGT: this._lastSunArgs.effectiveGT,
+          liveLabActive: this._lastSunArgs.liveLabActive,
+          hemiLight: this.hemiLight
+        });
+      }
     }
 
     this._lastShadowKey = '';
@@ -243,7 +268,14 @@ export class CollectorScene {
     this.concentratorMesh.root.visible = !this.shadingMode && this.activeSystem === 'concentrator';
     this.pvMesh.root.visible = !this.shadingMode && this.activeSystem === 'pv';
     this.shadingMesh.root.visible = this.shadingMode;
-    const targetExtent = this.shadingMode ? 5.2 : 2.6;
+    this.environmentStage?.setMode(this.activeSystem, this.shadingMode);
+    if (this.sunDome?.aoMesh) {
+      this.sunDome.aoMesh.visible = !this.shadingMode;
+    }
+    if (this.controls) {
+      this.controls.maxDistance = this.shadingMode ? 17.5 : 14.5;
+    }
+    const targetExtent = this.shadingMode ? 5.6 : 4.2;
     if (this.sunDome._shadowExtent !== targetExtent) {
       this.sunDome._shadowExtent = targetExtent;
       const cam = this.sunDome.sunLight.shadow.camera;
@@ -395,13 +427,13 @@ export class CollectorScene {
     }
 
     if (this.activeSystem === 'concentrator') {
-      // Classic 3/4 view showcasing parabolic mirror curvature, focal tube, and reflected golden rays
-      const dist = aspect < 0.72 ? 4.85 : this.height < 480 ? 3.7 : 3.55;
-      const y = aspect < 0.72 ? 2.65 : 2.2;
-      const targetY = aspect < 0.72 ? 0.78 : 0.96;
-      const viewAz = degToRad(142);
+      // Classic 3/4 view showcasing parabolic chrome mirror, volumetric golden rays, pedestals & thermal oil pipes
+      const dist = aspect < 0.72 ? 5.65 : this.height < 480 ? 4.4 : 4.35;
+      const y = aspect < 0.72 ? 2.95 : 2.55;
+      const targetY = aspect < 0.72 ? 0.98 : 1.15;
+      const viewAz = degToRad(140);
       this.camera.position.set(Math.sin(viewAz) * dist, y, -Math.cos(viewAz) * dist);
-      this.controls.target.set(0, targetY, 0);
+      this.controls.target.set(-0.22, targetY, 0);
       this.controls.update();
       return;
     }
@@ -409,24 +441,28 @@ export class CollectorScene {
     const azRad = degToRad(azimuthDeg);
     const viewAz = azRad + degToRad(26);
 
-    let dist = 3.05;
-    let y = 2.15;
-    let targetY = 0.8;
+    let dist = this.activeSystem === 'pv' ? 4.35 : 3.95;
+    let y = this.activeSystem === 'pv' ? 2.65 : 2.45;
+    let targetY = this.activeSystem === 'pv' ? 1.15 : 0.96;
 
     if (aspect < 0.72) {
-      dist = 4.35;
-      y = 2.45;
-      targetY = 0.58;
+      dist = this.activeSystem === 'pv' ? 5.55 : 5.1;
+      y = 2.95;
+      targetY = this.activeSystem === 'pv' ? 0.95 : 0.82;
     } else if (this.height < 480) {
-      dist = 3.25;
-      y = 2.05;
-      targetY = 0.84;
+      dist = this.activeSystem === 'pv' ? 4.25 : 3.8;
+      y = 2.35;
+      targetY = this.activeSystem === 'pv' ? 1.1 : 0.95;
     }
 
     const x = Math.sin(viewAz) * dist;
     const z = -Math.cos(viewAz) * dist;
     this.camera.position.set(x, y, z);
-    this.controls.target.set(0, targetY, 0);
+    this.controls.target.set(
+      this.activeSystem === 'pv' ? 0.35 : 0,
+      targetY,
+      this.activeSystem === 'flatplate' ? -0.35 : -0.2
+    );
     this.controls.update();
   }
 
@@ -434,8 +470,8 @@ export class CollectorScene {
     const azRad = degToRad(azimuthDeg);
     const viewAz = azRad + degToRad(24);
     const aspect = this.width / Math.max(1, this.height);
-    const dist = aspect < 0.75 ? 17.4 : aspect < 1.1 ? 12.6 : 10.2;
-    const y = aspect < 0.75 ? 6.5 : 4.7;
+    const dist = aspect < 0.75 ? 13.8 : aspect < 1.1 ? 11.6 : 10.2;
+    const y = aspect < 0.75 ? 5.8 : 4.7;
 
     this.camera.position.set(Math.sin(viewAz) * dist, y, -Math.cos(viewAz) * dist);
     this.controls.target.set(0, 1.35, 0);
@@ -555,6 +591,7 @@ export class CollectorScene {
         this.pvMesh.updateThermalTexture(pvSolver.gpuData);
       }
       this.pvMesh.updateStateVisuals(dt, pvPerf, pvFaults);
+      this.environmentStage?.setPvInverterStatus(pvPerf);
     }
 
     this._lastSunArgs = {
@@ -568,6 +605,18 @@ export class CollectorScene {
       liveIrradiance
     };
     this.sunDome.update(this._lastSunArgs);
+
+    if (this.environmentStage) {
+      const sunPos = computeSolarPosition({ lat, lon, tzOffset, dayOfYear, civilHour });
+      this.environmentStage.updateAtmosphere({
+        system: activeSystem,
+        shadingMode,
+        sunU: sunPos.U,
+        effectiveGT,
+        liveLabActive,
+        hemiLight: this.hemiLight
+      });
+    }
 
     const shadowKey = [
       activeSystem,
@@ -588,6 +637,8 @@ export class CollectorScene {
     }
 
     this.controls.update();
+    if (this.controls.target.y < 0.18) this.controls.target.y = 0.18;
+    if (this.camera.position.y < 0.28) this.camera.position.y = 0.28;
     this.renderer.render(this.scene, this.camera);
 
     // Project active 3D probe anchor to screen coordinates

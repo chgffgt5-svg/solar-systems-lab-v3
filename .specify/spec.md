@@ -89,3 +89,28 @@ Upgrade the 3-in-1 Solar Energy Platform (FPC + PTC + PV + Shading Studio + Fina
 - [x] `npm run build` succeeds cleanly; 0 forbidden terminology matches outside `src/ui/secretGuide.js`; 0 `backdrop-filter: blur` rules in `src/styles/`.
 - [x] Live Browser QA (`?v=9`) verifies bright 3D lighting across all 3 systems AND after `visibilitychange` / `focus` tab return, `🛰️ المحلل الذكي` header popover, Tripoli College PV verdict with PTC excluded, idempotent `✨ حسّن الكل` with fixed obstacle, and editable Libya tariffs on Desktop & Mobile.
 
+## 9. v10 Upgrade — Photorealistic Open 3D Environments, Zero-Collision Clearances & Physical PBR Upgrade
+- **Zero-Logic Regression:** Keep 100% of physics solvers, NASA POWER + PVGIS validation, FLIR Ironbow shaders & split curtain, faults, charts, Smart Analyzer, and UI buttons untouched.
+- **New Modular Stage (`src/scene/EnvironmentStage.js`) + Atmospheric Horizon Fog:**
+  - Replace the floating dark circular disc in `SunDome.js` with **3 continuous open environments (`r = 65 m`)** smoothly dissolving into dynamic `THREE.FogExp2` synchronized with solar elevation (day / golden-hour sunset / night) and matched sky background color:
+    1. **PV Rooftop Terrace:** Warm creamy/beige architectural stone tiles with subtle grout lines, modern low white parapet wall + calm green planter hedge at the far north edge, side architectural wall with clean white wall-mounted inverter (live status LED synced to `pvPerf`), and neat aluminum cable conduits.
+    2. **PTC Open Desert Solar Field:** Warm golden sand & fine gravel terrain extending into hazy warm horizon, beveled concrete pedestals with steel base plates & anchor bolts beneath the tracker pylons, and aluminum-clad thermal oil transfer pipes on concrete sleepers with metallic elbows & rotary couplings outside the trough swing envelope.
+    3. **FPC Terracotta Tile Roof:** Clean warm terracotta clay roof tiles (`red-orange` calm tones), brushed stainless-steel cylindrical hot-water storage tank with hemispherical dome ends on steel cradles, and neat copper supply/return pipes with brass isolation valves.
+  - Keep Shading Studio mode clean (dedicated rooftop planning slab without prop interference).
+- **Zero-Collision Kinematic Envelopes (Guaranteed by Unit Tests):**
+  - Elevate mounting pedestals so bottom edges NEVER touch or penetrate `y = 0` at maximum tilt/tracking:
+    - `PV_PIVOT_Y = 1.32` (minY > `+0.12 m` even at `90°` tilt; radial sweep radius `1.39 m`, all terrace parapet/wall/inverter/planter props placed `>= 2.65 m` away).
+    - `PIVOT_Y = 1.06` for FPC (minY > `+0.17 m` even at `90°` tilt; radial sweep radius `1.16 m`, stainless tank + cradles + pipes placed `>= 2.02 m` away).
+    - `PTC_PIVOT_Y = 1.24` (minY > `+0.16 m` even at `±90°` tracking rotation; mirror Z-span `±1.36 m`, XY swing radius `1.08 m`; concrete pedestals at `z = ±1.50 m`, oil pipes at `x = -1.78 m` and `z = ±1.84 m`).
+  - Camera safety in `CollectorScene.js`: lock `maxPolarAngle = Math.PI * 0.472`, clamp `controls.target.y >= 0.18` and `camera.position.y >= 0.28`, and constrain `maxDistance` (`13.5 m` single systems, `16.5 m` shading studio).
+- **Physical PBR Materials & Volumetric PTC Beams:**
+  - Upgrade PV anodized beveled frame + corner bolts + reflective glass (`clearcoat: 1.0`) + crisp silver busbars; upgrade FPC reflective tempered glass + brushed copper + stainless hardware; upgrade PTC smooth chrome parabolic mirror (`metalness: 0.94, roughness: 0.07`) + **soft volumetric additive golden focal beams** converging onto the receiver tube that visibly deflect off-target in **orange/red** when tracking error is active.
+  - Preserve FLIR Ironbow shaders and split-curtain transparency cleanly across all 3 upgraded rigs.
+- **Mobile 60fps Discipline:** 100% procedural `CanvasTexture`s (zero external asset downloads), capped DPR, `PCFShadowMap` on mobile, `PCFSoftShadowMap` on desktop, and clean `sw.js` bump (`solar-suite-v10`).
+
+### Acceptance Criteria (v10)
+- [ ] Backup tag `v9-pre-3d-upgrade-backup` pushed to `v3` & `origin`.
+- [ ] `npm run lint` (`0` errors), `npm test` (including new zero-collision clearance & atmosphere fog tests), `npm run validate-solar`, and `npm run build` (including standalone `dist/solar-dashboard.html`) all pass.
+- [ ] Live Browser QA verifies all 3 environments (`PV`, `PTC`, `FPC`), FLIR split curtain on upgraded rigs, PTC tracking-error orange/red deflected beams, extreme tilt/azimuth zero-collision, Mobile (`390×844`) smoothness, and `0` console/page errors with visual inspection of screenshots.
+
+

@@ -5,7 +5,7 @@ import { PV_GRID_NX, PV_GRID_NY } from '../physics/pvThermal.js';
 
 export const PV_W = 1.44;
 export const PV_L = 2.24;
-export const PV_PIVOT_Y = 0.85;
+export const PV_PIVOT_Y = 1.32;
 
 /**
  * Generates high-resolution 60-cell (6x10) monocrystalline silicon wafer texture
@@ -237,75 +237,105 @@ export class PvMesh {
   }
 
   _buildStandAndInverter() {
-    const steelMat = new THREE.MeshStandardMaterial({
-      color: 0x334155,
-      metalness: 0.72,
-      roughness: 0.35
+    const aluMat = new THREE.MeshStandardMaterial({
+      color: 0xd4dce6,
+      metalness: 0.88,
+      roughness: 0.22
     });
-    const darkMat = new THREE.MeshStandardMaterial({
-      color: 0x1e293b,
-      metalness: 0.55,
-      roughness: 0.45
+    const clampMat = new THREE.MeshStandardMaterial({
+      color: 0x94a3b8,
+      metalness: 0.86,
+      roughness: 0.26
+    });
+    const boltMat = new THREE.MeshStandardMaterial({
+      color: 0xf1f5f9,
+      metalness: 0.94,
+      roughness: 0.16
     });
 
-    // Ground mounting stand (rotates with yawPivot)
-    const baseBar = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.045, 1.05), darkMat);
-    baseBar.position.set(0, -PV_PIVOT_Y + 0.022, 0);
-    baseBar.receiveShadow = true;
-    this.yawPivot.add(baseBar);
+    // Polished aluminum base mounting rails (rotates freely with yawPivot inside R=1.39m safe zone)
+    for (const sx of [-0.48, 0.48]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.045, 1.18), aluMat);
+      rail.position.set(sx, -PV_PIVOT_Y + 0.024, 0);
+      rail.castShadow = true;
+      rail.receiveShadow = true;
+      this.yawPivot.add(rail);
 
-    for (const sx of [-0.46, 0.46]) {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.055, PV_PIVOT_Y + 0.02, 0.06), steelMat);
-      post.position.set(sx, -PV_PIVOT_Y * 0.5, 0);
+      // Anchor flange plates + stainless hex bolts at rail ends
+      for (const fz of [-0.52, 0.52]) {
+        const pad = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.016, 0.13), clampMat);
+        pad.position.set(sx, -PV_PIVOT_Y + 0.008, fz);
+        pad.receiveShadow = true;
+        this.yawPivot.add(pad);
+
+        const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.026, 6), boltMat);
+        bolt.position.set(sx, -PV_PIVOT_Y + 0.022, fz);
+        this.yawPivot.add(bolt);
+      }
+
+      // Elevated polished aluminum upright mast keeping bottom edge > 0.12m above terrace even at 90 deg tilt
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.056, PV_PIVOT_Y - 0.03, 0.062), aluMat);
+      post.position.set(sx, -PV_PIVOT_Y * 0.5 - 0.015, 0);
       post.castShadow = true;
       this.yawPivot.add(post);
+
+      // Diagonal gusset brace on each mast for realistic structural stiffness
+      const brace = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.56, 0.034), clampMat);
+      brace.position.set(sx, -PV_PIVOT_Y + 0.24, -0.22);
+      brace.rotation.x = 0.62;
+      brace.castShadow = true;
+      this.yawPivot.add(brace);
+
+      // Pivot saddle bearing + stainless hex axle bolt
+      const pivotCap = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.075, 16), clampMat);
+      pivotCap.rotation.z = Math.PI / 2;
+      pivotCap.position.set(sx, -0.05, 0);
+      this.yawPivot.add(pivotCap);
+
+      const axleBolt = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.095, 6), boltMat);
+      axleBolt.rotation.z = Math.PI / 2;
+      axleBolt.position.set(sx, -0.05, 0);
+      this.yawPivot.add(axleBolt);
     }
 
-    // Side MPPT String Inverter Enclosure mounted on right frame stand
-    const invGroup = new THREE.Group();
-    invGroup.position.set(0.84, -PV_PIVOT_Y + 0.36, -0.18);
-    const invBody = new THREE.Mesh(
-      new THREE.BoxGeometry(0.28, 0.38, 0.16),
-      new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.65, roughness: 0.32 })
-    );
-    invBody.castShadow = true;
-    invGroup.add(invBody);
+    // Polished cross-torque beam linking both masts
+    const crossBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 1.06, 16), aluMat);
+    crossBeam.rotation.z = Math.PI / 2;
+    crossBeam.position.set(0, -0.05, 0);
+    crossBeam.castShadow = true;
+    this.yawPivot.add(crossBeam);
 
-    // Copper front accent strip & heatsink fins
-    const accent = new THREE.Mesh(
-      new THREE.BoxGeometry(0.26, 0.05, 0.168),
-      new THREE.MeshStandardMaterial({ color: 0xd98245, metalness: 0.82, roughness: 0.25 })
-    );
-    accent.position.set(0, 0.12, 0);
-    invGroup.add(accent);
+    // Base cross-tie spreader bar
+    const baseTie = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.034, 0.055), clampMat);
+    baseTie.position.set(0, -PV_PIVOT_Y + 0.024, 0);
+    baseTie.receiveShadow = true;
+    this.yawPivot.add(baseTie);
 
+    // Keep material handle for status synchronization (physical inverter now cleanly wall-mounted in EnvironmentStage)
     this.invLedMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
-    const led = new THREE.Mesh(new THREE.SphereGeometry(0.018, 10, 10), this.invLedMat);
-    led.position.set(0.07, 0.12, 0.088);
-    invGroup.add(led);
-
-    // DC cable conduit from module stand to inverter
-    const cable = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.014, 0.014, 0.42, 8),
-      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.6 })
-    );
-    cable.rotation.z = Math.PI / 2;
-    cable.position.set(-0.28, 0.02, 0);
-    invGroup.add(cable);
-
-    this.yawPivot.add(invGroup);
   }
 
   _buildModuleLayers() {
     const frameMat = new THREE.MeshStandardMaterial({
-      color: 0x94a3b8,
-      metalness: 0.82,
-      roughness: 0.26
+      color: 0xcbd5e1,
+      metalness: 0.88,
+      roughness: 0.20,
+      envMapIntensity: 1.2
     });
-    const t = 0.036;
+    const bevelMat = new THREE.MeshStandardMaterial({
+      color: 0xe2e8f0,
+      metalness: 0.92,
+      roughness: 0.16
+    });
+    const boltMat = new THREE.MeshStandardMaterial({
+      color: 0xf8fafc,
+      metalness: 0.95,
+      roughness: 0.15
+    });
+    const t = 0.038;
     const h = 0.058;
 
-    // 4 Anodized Aluminum Frame Rails
+    // 4 Beveled Anodized Aluminum Frame Rails
     const railTop = new THREE.Mesh(new THREE.BoxGeometry(PV_W + t * 2, h, t), frameMat);
     railTop.position.set(0, 0, -PV_L * 0.5 - t * 0.5);
     const railBot = railTop.clone();
@@ -316,7 +346,39 @@ export class PvMesh {
     railRight.position.set(PV_W * 0.5 + t * 0.5, 0, 0);
     for (const r of [railTop, railBot, railLeft, railRight]) {
       r.castShadow = true;
+      r.receiveShadow = true;
       this.cellLayer.add(r);
+    }
+
+    // Chamfered upper aluminum lip + 4 mitered corner brackets with stainless hex clamping bolts
+    const capGeo = new THREE.BoxGeometry(0.068, 0.014, 0.068);
+    const boltGeo = new THREE.CylinderGeometry(0.0085, 0.0085, 0.012, 6);
+    for (const [cx, cz] of [
+      [-PV_W * 0.5 - t * 0.45, -PV_L * 0.5 - t * 0.45],
+      [PV_W * 0.5 + t * 0.45, -PV_L * 0.5 - t * 0.45],
+      [-PV_W * 0.5 - t * 0.45, PV_L * 0.5 + t * 0.45],
+      [PV_W * 0.5 + t * 0.45, PV_L * 0.5 + t * 0.45]
+    ]) {
+      const cap = new THREE.Mesh(capGeo, bevelMat);
+      cap.position.set(cx, h * 0.5 + 0.002, cz);
+      this.cellLayer.add(cap);
+
+      const bolt = new THREE.Mesh(boltGeo, boltMat);
+      bolt.position.set(cx, h * 0.5 + 0.012, cz);
+      this.cellLayer.add(bolt);
+    }
+
+    // 4 Side Mid-Clamps gripping module frame edges
+    for (const sx of [-PV_W * 0.5 - t * 0.6, PV_W * 0.5 + t * 0.6]) {
+      for (const sz of [-0.54, 0.54]) {
+        const clampPiece = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.022, 0.056), bevelMat);
+        clampPiece.position.set(sx, h * 0.45, sz);
+        this.cellLayer.add(clampPiece);
+
+        const clampBolt = new THREE.Mesh(boltGeo, boltMat);
+        clampBolt.position.set(sx, h * 0.62, sz);
+        this.cellLayer.add(clampBolt);
+      }
     }
 
     // Layer 1 (Bottom): Rear Junction Box + 3 Bypass Diodes (D1, D2, D3)
@@ -360,9 +422,9 @@ export class PvMesh {
     cellGeo.rotateX(-Math.PI / 2);
     this.cellMat = new THREE.MeshStandardMaterial({
       map: createSolarCellMatrixTexture(),
-      metalness: 0.38,
-      roughness: 0.16,
-      envMapIntensity: 1.05
+      metalness: 0.42,
+      roughness: 0.14,
+      envMapIntensity: 1.18
     });
     injectPvFlirShader(this.cellMat, this.flirUniforms, false);
     this.cellMesh = new THREE.Mesh(cellGeo, this.cellMat);
@@ -386,16 +448,19 @@ export class PvMesh {
     evaMesh.position.y = 0.012;
     this.evaLayer.add(evaMesh);
 
-    // Layer 5: Anti-Reflective Tempered Glass + Dust Soiling Layer
+    // Layer 5: Anti-Reflective Tempered Glass with Crisp Physical Clearcoat Specular + Dust Soiling Layer
     const glassGeo = new THREE.PlaneGeometry(PV_W, PV_L);
     glassGeo.rotateX(-Math.PI / 2);
     this.glassMat = new THREE.MeshPhysicalMaterial({
-      color: 0xbae6fd,
+      color: 0xcbe8ff,
       transparent: true,
-      opacity: 0.20,
-      roughness: 0.05,
-      metalness: 0.1,
+      opacity: 0.22,
+      roughness: 0.04,
+      metalness: 0.08,
+      ior: 1.52,
+      reflectivity: 0.96,
       clearcoat: 1.0,
+      clearcoatRoughness: 0.03,
       depthWrite: false
     });
     injectPvFlirShader(this.glassMat, this.flirUniforms, true);

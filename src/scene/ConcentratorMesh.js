@@ -5,7 +5,7 @@ import { PTC_NX, PTC_NY } from '../physics/concentratorThermal.js';
 export const PTC_W = 1.96;      // Aperture width in 3D scene units
 export const PTC_L = 2.68;      // Trough length along Z
 export const PTC_F = 0.56;      // Focal length f (y = x^2 / (4*f))
-export const PTC_PIVOT_Y = 0.92;
+export const PTC_PIVOT_Y = 1.24;
 
 function createMirrorFacetTexture() {
   const c = document.createElement('canvas');
@@ -231,49 +231,74 @@ export class ConcentratorMesh {
 
   _buildPylons() {
     const steelMat = new THREE.MeshStandardMaterial({
-      color: 0x334155,
-      metalness: 0.72,
-      roughness: 0.36
+      color: 0x475569,
+      metalness: 0.84,
+      roughness: 0.26
     });
     const darkBaseMat = new THREE.MeshStandardMaterial({
       color: 0x1e293b,
-      metalness: 0.55,
-      roughness: 0.5
+      metalness: 0.65,
+      roughness: 0.42
     });
     const brassMat = new THREE.MeshStandardMaterial({
       color: 0xd98245,
-      metalness: 0.82,
-      roughness: 0.25
+      metalness: 0.86,
+      roughness: 0.22
+    });
+    const boltMat = new THREE.MeshStandardMaterial({
+      color: 0xe2e8f0,
+      metalness: 0.94,
+      roughness: 0.16
     });
 
-    for (const sign of [-1, 1]) {
-      const z = sign * (PTC_L * 0.5 + 0.12);
-      const base = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.05, 0.28), darkBaseMat);
-      base.position.set(0, 0.025, z);
-      base.receiveShadow = true;
-      this.root.add(base);
+    const pedTopY = 0.28; // Sits directly atop beveled concrete pedestals in EnvironmentStage
+    const legH = PTC_PIVOT_Y - pedTopY + 0.04;
 
-      // A-frame legs
+    for (const sign of [-1, 1]) {
+      const z = sign * 1.52; // Strictly outside mirror Z-span (±1.36) and aligned with pedestals
+      const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.036, 0.24), darkBaseMat);
+      saddle.position.set(0, pedTopY + 0.018, z);
+      saddle.receiveShadow = true;
+      this.root.add(saddle);
+
+      // Steel A-frame legs rising from concrete pedestal base plate to rotary pivot bearing
       for (const sx of [-1, 1]) {
-        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.036, PTC_PIVOT_Y + 0.04, 12), steelMat);
-        leg.position.set(sx * 0.14, PTC_PIVOT_Y * 0.5, z);
-        leg.rotation.z = sx * 0.22;
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.038, legH, 12), steelMat);
+        leg.position.set(sx * 0.14, pedTopY + legH * 0.5, z);
+        leg.rotation.z = sx * 0.2;
         leg.castShadow = true;
         this.root.add(leg);
       }
 
-      // Rotary bearing housing at pivot
-      const bearing = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.14, 20), brassMat);
+      // Horizontal steel stiffening cross-brace between A-frame legs
+      const crossBrace = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.032, 0.04), steelMat);
+      crossBrace.position.set(0, pedTopY + legH * 0.45, z);
+      this.root.add(crossBrace);
+
+      // Rotary bearing housing + stainless end flange at pivot
+      const bearing = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.16, 20), brassMat);
       bearing.rotation.x = Math.PI / 2;
       bearing.position.set(0, PTC_PIVOT_Y, z);
+      bearing.castShadow = true;
       this.root.add(bearing);
+
+      const capRing = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.044, 0.2, 16), boltMat);
+      capRing.rotation.x = Math.PI / 2;
+      capRing.position.set(0, PTC_PIVOT_Y, z);
+      this.root.add(capRing);
     }
 
-    // Hydraulic tracking cylinder visual at south pylon
-    const pistonOuter = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.52, 12), darkBaseMat);
-    pistonOuter.position.set(0.32, 0.42, PTC_L * 0.5 + 0.12);
-    pistonOuter.rotation.z = 0.45;
+    // Hydraulic tracking actuator cylinder mounted cleanly on south pedestal
+    const pistonOuter = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.62, 12), darkBaseMat);
+    pistonOuter.position.set(0.32, pedTopY + 0.34, 1.52);
+    pistonOuter.rotation.z = 0.42;
+    pistonOuter.castShadow = true;
     this.root.add(pistonOuter);
+
+    const pistonRod = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.42, 10), boltMat);
+    pistonRod.position.set(0.18, pedTopY + 0.62, 1.52);
+    pistonRod.rotation.z = 0.42;
+    this.root.add(pistonRod);
   }
 
   _buildParabolicMirror() {
@@ -281,10 +306,10 @@ export class ConcentratorMesh {
     const mirrorGeo = buildParabolicSurfaceGeo(PTC_W, PTC_L, PTC_F, 34, 20, 0);
     this.mirrorMat = new THREE.MeshStandardMaterial({
       map: mirrorTex,
-      color: 0xe2e8f0,
-      metalness: 0.90,
-      roughness: 0.10,
-      envMapIntensity: 1.05,
+      color: 0xf1f5f9,
+      metalness: 0.95,
+      roughness: 0.06,
+      envMapIntensity: 1.38,
       side: THREE.FrontSide
     });
     injectPtcFlirShader(this.mirrorMat, this.flirUniforms, 'mirror');
@@ -440,35 +465,94 @@ export class ConcentratorMesh {
   }
 
   /**
-   * Builds 7 live 3D ray-tracing incident + reflected solar beams across two axial planes.
-   * Each ray hits the exact parabolic surface y = x^2/(4f) and reflects by true 3D law of reflection!
+   * Builds volumetric soft golden incident + reflected solar light beams across 3 axial planes
+   * plus soft converging focal light sheets. Each ray follows the exact parabolic surface y = x^2/(4f)
+   * and true 3D Law of Reflection, turning vivid orange/red and deflecting off-tube on tracking error.
    */
   _buildRayBeams() {
     this.raySpecs = [];
-    const xSamples = [-0.82, -0.54, -0.26, 0.26, 0.54, 0.82];
-    const zPlanes = [-0.62, 0.62];
+    const xSamples = [-0.84, -0.56, -0.28, 0.28, 0.56, 0.84];
+    const zPlanes = [-0.82, 0, 0.82];
 
-    this.incRayMat = new THREE.LineBasicMaterial({
-      color: 0xfde68a,
+    // Soft longitudinal glow texture so beam shafts fade smoothly without harsh polygon edges
+    const c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 64;
+    const ctx = c.getContext('2d');
+    const g = ctx.createLinearGradient(0, 0, 0, 64);
+    g.addColorStop(0, 'rgba(255,255,255,0.02)');
+    g.addColorStop(0.2, 'rgba(255,255,255,0.55)');
+    g.addColorStop(0.55, 'rgba(255,255,255,0.95)');
+    g.addColorStop(0.88, 'rgba(255,255,255,0.75)');
+    g.addColorStop(1, 'rgba(255,255,255,0.12)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 64, 64);
+    this._beamTex = new THREE.CanvasTexture(c);
+
+    this.incBeamMat = new THREE.MeshBasicMaterial({
+      color: 0xfef08a,
+      map: this._beamTex,
       transparent: true,
-      opacity: 0.45
+      opacity: 0.16,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide
     });
-    this.refRayMat = new THREE.LineBasicMaterial({
-      color: 0xf59e0b,
+    this.refBeamMat = new THREE.MeshBasicMaterial({
+      color: 0xfbbf24,
+      map: this._beamTex,
       transparent: true,
-      opacity: 0.85
+      opacity: 0.42,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide
     });
+    this.refCoreMat = new THREE.MeshBasicMaterial({
+      color: 0xfff7cc,
+      transparent: true,
+      opacity: 0.52,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+
+    // Tapered soft volumetric shafts (wide at mirror facet -> tight golden focus at absorber!)
+    const incGeo = new THREE.CylinderGeometry(0.012, 0.016, 1, 6, 1, true);
+    const refOuterGeo = new THREE.CylinderGeometry(0.011, 0.036, 1, 8, 1, true);
+    const refCoreGeo = new THREE.CylinderGeometry(0.004, 0.01, 1, 6, 1, true);
 
     for (const z of zPlanes) {
       for (const x of xSamples) {
-        const incGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
-        const refGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
-        const incLine = new THREE.Line(incGeo, this.incRayMat);
-        const refLine = new THREE.Line(refGeo, this.refRayMat);
-        this.rayGroup.add(incLine, refLine);
-        this.raySpecs.push({ x, z, incGeo, refGeo });
+        const incMesh = new THREE.Mesh(incGeo, this.incBeamMat);
+        const refMesh = new THREE.Mesh(refOuterGeo, this.refBeamMat);
+        const coreMesh = new THREE.Mesh(refCoreGeo, this.refCoreMat);
+        this.rayGroup.add(incMesh, refMesh, coreMesh);
+        this.raySpecs.push({ x, z, incMesh, refMesh, coreMesh });
       }
     }
+
+    // Two soft translucent volumetric golden light curtains spanning the mirror length into the focus
+    this.curtainMat = new THREE.MeshBasicMaterial({
+      color: 0xfbbf24,
+      map: this._beamTex,
+      transparent: true,
+      opacity: 0.14,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+    this.lightCurtains = [];
+    for (const sideSign of [-1, 1]) {
+      const geo = new THREE.PlaneGeometry(PTC_L * 0.9, 1);
+      geo.rotateY(Math.PI / 2); // Width stays strictly along Z; height tilts in XY plane around Z!
+      const mesh = new THREE.Mesh(geo, this.curtainMat);
+      this.rayGroup.add(mesh);
+      this.lightCurtains.push({ sideSign, mesh });
+    }
+
+    this._beamUp = new THREE.Vector3(0, 1, 0);
+    this._beamDir = new THREE.Vector3();
+    this._beamStart = new THREE.Vector3();
+    this._beamEnd = new THREE.Vector3();
   }
 
   _buildFlowAndVapor() {
@@ -508,15 +592,23 @@ export class ConcentratorMesh {
     this._cTmp = new THREE.Color();
   }
 
+  _orientBeamMesh(mesh, sx, sy, sz, ex, ey, ez) {
+    this._beamStart.set(sx, sy, sz);
+    this._beamEnd.set(ex, ey, ez);
+    this._beamDir.subVectors(this._beamEnd, this._beamStart);
+    const len = Math.max(0.02, this._beamDir.length());
+    mesh.position.copy(this._beamStart).addScaledVector(this._beamDir, 0.5);
+    mesh.scale.set(1, len, 1);
+    mesh.quaternion.setFromUnitVectors(this._beamUp, this._beamDir.normalize());
+  }
+
   setTracking(appliedTrackingDeg, trackingErrorDeg = 0, dniEff = 800, mirrorDust = false) {
     this.appliedTrackingDeg = appliedTrackingDeg;
     // Rotate aperture normal (+Y) toward East (+X) when trackingDeg > 0 -> rotation.z = -rad
     this.trackPivot.rotation.z = -degToRad(appliedTrackingDeg);
     this.dustMat.opacity = mirrorDust ? 0.72 : 0.0;
 
-    // Update live 3D incident & reflected rays using EXACT parabolic normal & Law of Reflection!
-    // In trough-local frame, if trackingErrorDeg == 0, incoming rays travel straight down (-Y) toward parabola.
-    // If trackingErrorDeg != 0, incoming sun direction tilts in local XY plane by trackingErrorDeg!
+    // Update live 3D incident & reflected volumetric beams using EXACT parabolic normal & Law of Reflection!
     const errRad = degToRad(trackingErrorDeg);
     const inDirX = Math.sin(errRad);
     const inDirY = -Math.cos(errRad);
@@ -526,22 +618,30 @@ export class ConcentratorMesh {
     const visible = dniEff > 25;
     this.rayGroup.visible = visible;
 
+    const absErr = Math.abs(trackingErrorDeg);
+    const isDefocused = absErr > 0.7;
+    const isSevereMiss = absErr > 2.2;
+
     if (visible) {
-      this.incRayMat.opacity = clamp(0.18 + beamStrength * 0.32, 0.12, 0.58);
-      this.refRayMat.opacity = clamp((0.25 + beamStrength * 0.65) * dustAtten, 0.15, 0.95);
-      // Tint reflected rays orange-red when defocused so miss is unmistakably clear!
-      this.refRayMat.color.setHex(Math.abs(trackingErrorDeg) > 1.0 ? 0xf97316 : 0xfbbf24);
+      this.incBeamMat.opacity = clamp(0.10 + beamStrength * 0.14, 0.08, 0.26);
+      this.refBeamMat.opacity = clamp((0.20 + beamStrength * 0.30) * dustAtten, 0.14, 0.54);
+      this.refCoreMat.opacity = clamp((0.24 + beamStrength * 0.36) * dustAtten, 0.14, 0.62);
+      this.curtainMat.opacity = clamp((0.08 + beamStrength * 0.12) * dustAtten, 0.05, 0.22);
+
+      // Smooth golden when focused -> vivid orange / crimson warning when defocused off-tube!
+      const refHex = isSevereMiss ? 0xef4444 : isDefocused ? 0xf97316 : 0xfbbf24;
+      const coreHex = isSevereMiss ? 0xfca5a5 : isDefocused ? 0xfdba74 : 0xfff7cc;
+      this.refBeamMat.color.setHex(refHex);
+      this.refCoreMat.color.setHex(coreHex);
+      this.curtainMat.color.setHex(refHex);
 
       for (const spec of this.raySpecs) {
         const x = spec.x;
         const y = (x * x) / (4 * PTC_F);
         const z = spec.z;
 
-        // Incoming ray start (1.45 units above strike point opposite to inDir)
-        const incPos = spec.incGeo.attributes.position;
-        incPos.setXYZ(0, x - inDirX * 1.45, y - inDirY * 1.45, z);
-        incPos.setXYZ(1, x, y, z);
-        incPos.needsUpdate = true;
+        // Incoming volumetric ray arriving at mirror facet
+        this._orientBeamMesh(spec.incMesh, x - inDirX * 1.4, y - inDirY * 1.4, z, x, y, z);
 
         // Exact parabola surface normal at x: dy/dx = x / (2*f) -> normal = (-x/(2f), 1) normalized
         const nxRaw = -x / (2 * PTC_F);
@@ -554,20 +654,46 @@ export class ConcentratorMesh {
         const rx = inDirX - 2 * dot * nx;
         const ry = inDirY - 2 * dot * ny;
 
-        // Length to focal plane: if aligned, stops right on absorber tube; if defocused, overshoots past tube so user sees the miss!
+        // If focused, converges sharply on absorber; if defocused, visibly overshoots past absorber!
         const distToFocus = Math.hypot(x, PTC_F - y);
-        const rayLen = Math.abs(trackingErrorDeg) > 0.35 ? distToFocus + 0.45 : distToFocus;
+        const rayLen = isDefocused ? distToFocus + 0.56 : distToFocus;
+        const ex = x + rx * rayLen;
+        const ey = y + ry * rayLen;
 
-        const refPos = spec.refGeo.attributes.position;
-        refPos.setXYZ(0, x, y, z);
-        refPos.setXYZ(1, x + rx * rayLen, y + ry * rayLen, z);
-        refPos.needsUpdate = true;
+        this._orientBeamMesh(spec.refMesh, x, y, z, ex, ey, z);
+        this._orientBeamMesh(spec.coreMesh, x, y, z, ex, ey, z);
+      }
+
+      // Position the two soft volumetric converging light curtains from each mirror wing toward focal/deflected target
+      for (const lc of this.lightCurtains) {
+        const sx = lc.sideSign * 0.68;
+        const sy = (sx * sx) / (4 * PTC_F) + 0.01;
+        const nxRaw = -sx / (2 * PTC_F);
+        const nLen = Math.hypot(nxRaw, 1);
+        const nx = nxRaw / nLen;
+        const ny = 1 / nLen;
+        const dot = inDirX * nx + inDirY * ny;
+        const rx = inDirX - 2 * dot * nx;
+        const ry = inDirY - 2 * dot * ny;
+        const distToFocus = Math.hypot(sx, PTC_F - sy);
+        const rayLen = isDefocused ? distToFocus + 0.42 : distToFocus;
+        const ex = sx + rx * rayLen;
+        const ey = sy + ry * rayLen;
+
+        const mx = (sx + ex) * 0.5;
+        const my = (sy + ey) * 0.5;
+        const dx = ex - sx;
+        const dy = ey - sy;
+        const sheetLen = Math.max(0.05, Math.hypot(dx, dy));
+        lc.mesh.position.set(mx, my, 0);
+        lc.mesh.scale.set(1, sheetLen, 1);
+        lc.mesh.rotation.set(0, 0, Math.atan2(dy, dx) - Math.PI / 2);
       }
     }
 
     // Focal golden glow proportional to concentrated flux hitting receiver
     const focusGlow = visible ? clamp(beamStrength * dustAtten * Math.exp(-Math.pow(trackingErrorDeg / 2.0, 2)), 0, 1) : 0;
-    this.focalGlowMat.opacity = focusGlow * 0.34;
+    this.focalGlowMat.opacity = focusGlow * 0.46;
   }
 
   setExplode(amount) {

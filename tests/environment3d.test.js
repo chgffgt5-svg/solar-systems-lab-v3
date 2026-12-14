@@ -1,0 +1,122 @@
+import { describe, it, expect } from 'vitest';
+import { PV_W, PV_L, PV_PIVOT_Y } from '../src/scene/PvMesh.js';
+import { PANEL_W, PANEL_L, PIVOT_Y } from '../src/scene/CollectorMesh.js';
+import { PTC_W, PTC_L, PTC_F, PTC_PIVOT_Y } from '../src/scene/ConcentratorMesh.js';
+import {
+  ENVIRONMENT_CLEARANCE_SPECS,
+  validateZeroCollisionEnvelopes,
+  computeAtmosphericPalette
+} from '../src/scene/EnvironmentStage.js';
+import { degToRad } from '../src/physics/solar.js';
+
+describe('v10 3D Open Environments — Zero-Collision Kinematics & Atmospheric Fog', () => {
+  it('guarantees positive ground clearance for PV, FPC, and PTC across full 0..90° tilt and ±90° tracking ranges', () => {
+    // PV: test every tilt from 0° to 90°
+    const pvHalfL = PV_L * 0.5 + 0.038;
+    for (let tilt = 0; tilt <= 90; tilt += 5) {
+      const b = degToRad(tilt);
+      const lowestY = PV_PIVOT_Y - pvHalfL * Math.sin(b) - 0.035 * Math.cos(b);
+      expect(lowestY).toBeGreaterThan(0.1);
+    }
+
+    // FPC: test every tilt from 0° to 90°
+    const fpcHalfL = PANEL_L * 0.5;
+    for (let tilt = 0; tilt <= 90; tilt += 5) {
+      const b = degToRad(tilt);
+      const lowestY = PIVOT_Y - fpcHalfL * Math.sin(b) - 0.055 * Math.cos(b);
+      expect(lowestY).toBeGreaterThan(0.15);
+    }
+
+    // PTC: test every tracking rotation from -90° to +90° for all points along the parabola & absorber tube
+    const halfW = PTC_W * 0.5;
+    const edgeY = (halfW * halfW) / (4 * PTC_F);
+    const keyLocalPts = [
+      [-halfW, edgeY],
+      [halfW, edgeY],
+      [0, -0.10],
+      [0, PTC_F + 0.07]
+    ];
+    for (let trackDeg = -90; trackDeg <= 90; trackDeg += 5) {
+      const r = -degToRad(trackDeg);
+      const cosR = Math.cos(r);
+      const sinR = Math.sin(r);
+      for (const [lx, ly] of keyLocalPts) {
+        const wy = PTC_PIVOT_Y + lx * sinR + ly * cosR;
+        expect(wy).toBeGreaterThan(0.14);
+      }
+    }
+  });
+
+  it('guarantees zero collision between moving rigs (360° azimuth / ±90° tracking) and every architectural environment prop', () => {
+    const check = validateZeroCollisionEnvelopes();
+    expect(check.pv.clear).toBe(true);
+    expect(check.pv.minGroundY).toBeGreaterThan(0.1);
+    expect(check.pv.minPropMargin).toBeGreaterThan(1.4);
+
+    expect(check.flatplate.clear).toBe(true);
+    expect(check.flatplate.minGroundY).toBeGreaterThan(0.12);
+    expect(check.flatplate.minPropMargin).toBeGreaterThan(0.8);
+
+    expect(check.ptc.clear).toBe(true);
+    expect(check.ptc.minGroundY).toBeGreaterThan(0.12);
+    expect(check.ptc.minPropMargin).toBeGreaterThan(0.05);
+
+    // Explicitly verify exported pivot constants match ENVIRONMENT_CLEARANCE_SPECS single source of truth
+    expect(PV_PIVOT_Y).toBe(ENVIRONMENT_CLEARANCE_SPECS.pv.pivotY);
+    expect(PIVOT_Y).toBe(ENVIRONMENT_CLEARANCE_SPECS.flatplate.pivotY);
+    expect(PTC_PIVOT_Y).toBe(ENVIRONMENT_CLEARANCE_SPECS.ptc.pivotY);
+
+    // Verify 360° swept corner points of PV & FPC never enter any prop AABB
+    for (const [sys, halfW, halfL] of [
+      ['pv', PV_W * 0.5 + 0.04, PV_L * 0.5 + 0.04],
+      ['flatplate', PANEL_W * 0.5 + 0.14, PANEL_L * 0.5]
+    ]) {
+      const props = ENVIRONMENT_CLEARANCE_SPECS[sys].props;
+      const corners = [
+        [-halfW, -halfL],
+        [halfW, -halfL],
+        [-halfW, halfL],
+        [halfW, halfL]
+      ];
+      for (let az = 0; az < 360; az += 10) {
+        const rad = degToRad(az);
+        const c = Math.cos(rad);
+        const s = Math.sin(rad);
+        for (const [cx, cz] of corners) {
+          const wx = cx * c - cz * s;
+          const wz = cx * s + cz * c;
+          for (const p of props) {
+            const inside = wx >= p.minX && wx <= p.maxX && wz >= p.minZ && wz <= p.maxZ;
+            expect(inside).toBe(false);
+          }
+        }
+      }
+    }
+
+    // Verify PTC mirror length stays strictly inside north/south pedestals
+    expect(PTC_L * 0.5).toBeLessThan(Math.abs(ENVIRONMENT_CLEARANCE_SPECS.ptc.props[0].maxZ));
+  });
+
+  it('synchronizes atmospheric sky/fog palette cleanly across day, sunset, night, and shading modes', () => {
+    const pvDay = computeAtmosphericPalette({ system: 'pv', sunU: 0.78, effectiveGT: 900 });
+    const ptcDay = computeAtmosphericPalette({ system: 'concentrator', sunU: 0.78, effectiveGT: 900 });
+    const fpcDay = computeAtmosphericPalette({ system: 'flatplate', sunU: 0.78, effectiveGT: 900 });
+    const sunset = computeAtmosphericPalette({ system: 'concentrator', sunU: 0.08, effectiveGT: 180 });
+    const night = computeAtmosphericPalette({ system: 'pv', sunU: -0.25, effectiveGT: 0 });
+    const shading = computeAtmosphericPalette({ system: 'pv', shadingMode: true, sunU: 0.78, effectiveGT: 900 });
+
+    expect(pvDay.mode).toBe('day');
+    expect(ptcDay.mode).toBe('day');
+    expect(fpcDay.mode).toBe('day');
+    expect(sunset.mode).toBe('sunset');
+    expect(night.mode).toBe('night');
+    expect(shading.mode).toBe('shading');
+
+    // Distinct horizon fog hues for desert PTC vs modern terrace PV vs twilight night
+    expect(ptcDay.fogHex).not.toBe(pvDay.fogHex);
+    expect(sunset.fogHex).not.toBe(ptcDay.fogHex);
+    expect(night.fogHex).not.toBe(pvDay.fogHex);
+    expect(night.hemiIntensity).toBeGreaterThanOrEqual(0.45);
+    expect(ptcDay.fogDensity).toBeGreaterThan(0.01);
+  });
+});

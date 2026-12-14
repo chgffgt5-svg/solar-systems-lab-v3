@@ -1,4 +1,4 @@
-const CACHE_NAME = 'solar-suite-v9';
+const CACHE_NAME = 'solar-suite-v10';
 const BASE = new URL('./', self.registration?.scope || self.location.href).pathname;
 const CORE_ASSETS = [
   BASE,
@@ -30,7 +30,7 @@ self.addEventListener('fetch', (event) => {
 
   if (event.request.mode === 'navigate') {
     event.respondWith(
-      fetch(event.request)
+      fetch(event.request, { cache: 'no-store' })
         .then((resp) => {
           const clone = resp.clone();
           caches.open(CACHE_NAME).then((c) => c.put(event.request, clone));

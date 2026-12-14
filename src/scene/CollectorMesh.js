@@ -7,7 +7,7 @@ export const PANEL_W = 1.24;
 export const PANEL_L = 1.66;
 export const ABSORBER_W = 1.12;
 export const ABSORBER_L = 1.52;
-export const PIVOT_Y = 0.88;
+export const PIVOT_Y = 1.06;
 
 function makeProceduralTexture(size, drawFn) {
   const canvas = document.createElement('canvas');
