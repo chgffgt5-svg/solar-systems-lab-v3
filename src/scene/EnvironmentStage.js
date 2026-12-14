@@ -178,27 +178,27 @@ export function computeAtmosphericPalette({
   }
 
   if (system === 'pv') {
-    // Rich calm Mediterranean azure sky — eliminates harsh white-on-white glare
+    // Crisp Mediterranean azure sky — high visual contrast for cumulus clouds & deep sapphire PV cells
     return {
       mode: dayT > 0.55 ? 'day' : 'sunset',
-      skyHex: lerpHex(0x4e4866, 0x3b76b4, dayT),
-      horizonHex: lerpHex(0xd08e64, 0xbfd4e6, dayT),
-      fogHex: lerpHex(0xd08e64, 0xbfd4e6, dayT),
-      fogDensity: 0.0135,
-      hemiSkyHex: lerpHex(0xffd0a6, 0xdeeeff, dayT),
+      skyHex: lerpHex(0x4e4866, 0x2a6cb5, dayT),
+      horizonHex: lerpHex(0xd08e64, 0x9bc4e8, dayT),
+      fogHex: lerpHex(0xd08e64, 0x9bc4e8, dayT),
+      fogDensity: 0.0115,
+      hemiSkyHex: lerpHex(0xffd0a6, 0xdceeff, dayT),
       hemiGroundHex: 0x8e8270,
       hemiIntensity: 0.7 + dayT * 0.22
     };
   }
 
-  // FPC Mediterranean House Roof — clear azure sky with soft cloud-mist horizon
+  // FPC Mediterranean House Roof — clear Mediterranean azure sky with soft sunlit cumulus clouds
   return {
     mode: dayT > 0.55 ? 'day' : 'sunset',
-    skyHex: lerpHex(0x524966, 0x3e7ab8, dayT),
-    horizonHex: lerpHex(0xd28e64, 0xc4d8ea, dayT),
-    fogHex: lerpHex(0xd28e64, 0xc4d8ea, dayT),
-    fogDensity: 0.0135,
-    hemiSkyHex: lerpHex(0xffd2a8, 0xe2f0ff, dayT),
+    skyHex: lerpHex(0x524966, 0x2c70b8, dayT),
+    horizonHex: lerpHex(0xd28e64, 0xa0c8ea, dayT),
+    fogHex: lerpHex(0xd28e64, 0xa0c8ea, dayT),
+    fogDensity: 0.0115,
+    hemiSkyHex: lerpHex(0xffd2a8, 0xe0efff, dayT),
     hemiGroundHex: 0xa46244,
     hemiIntensity: 0.72 + dayT * 0.22
   };
@@ -655,7 +655,9 @@ export class EnvironmentStage {
     scene.add(this.root);
 
     this._textures = [];
-    this.fog = new THREE.FogExp2(0xc4d8ea, 0.0135);
+    this._cloudMats = [];
+    this._mistMats = [];
+    this.fog = new THREE.FogExp2(0x9ec6e8, 0.0115);
     scene.fog = this.fog;
 
     this._buildSkyDome();
@@ -698,7 +700,7 @@ export class EnvironmentStage {
 
     this._cTop.setHex(skyHex);
     this._cHor.setHex(horizonHex);
-    this._cLow.copy(this._cHor).multiplyScalar(0.88);
+    this._cLow.copy(this._cHor).multiplyScalar(0.92);
 
     const pos = this.skyDome.geometry.attributes.position;
     const col = this.skyDome.geometry.attributes.color;
@@ -706,7 +708,7 @@ export class EnvironmentStage {
       const y = pos.getY(i);
       if (y >= 0) {
         const yNorm = clamp(y / 78, 0, 1);
-        const t = Math.pow(yNorm, 0.55);
+        const t = Math.pow(yNorm, 0.42);
         this._cTmp.copy(this._cHor).lerp(this._cTop, t);
       } else {
         const dNorm = clamp(-y / 38, 0, 1);
@@ -719,7 +721,8 @@ export class EnvironmentStage {
 
   /**
    * Builds soft painted procedural cumulus cloud sprites drifting gently in the distant sky
-   * below & around elevated buildings (zero plastic polygons, ultra-lightweight on mobile).
+   * around & below elevated buildings (fog: false so clouds remain visible & photorealistic,
+   * dynamically tinted for day / sunset / night in updateAtmosphere).
    */
   _buildSoftCloudLayer(targetGroup, seedOffset = 0) {
     if (!this._cloudTex) {
@@ -727,29 +730,34 @@ export class EnvironmentStage {
       this._textures.push(this._cloudTex);
     }
 
-    const cloudCount = 16;
+    const cloudCount = 18;
     for (let i = 0; i < cloudCount; i++) {
       const angle = ((i + seedOffset) / cloudCount) * Math.PI * 2 + (i % 3) * 0.14;
-      const dist = 26 + ((i * 7) % 6) * 4.5;
-      const y = i % 3 === 0 ? 4.5 + (i % 4) * 1.4 : -2.6 - (i % 4) * 0.7;
+      const isUpperSky = i % 2 === 0;
+      const dist = isUpperSky ? 24 + ((i * 5) % 5) * 3.2 : 19 + ((i * 7) % 5) * 2.8;
+      const y = isUpperSky ? 1.8 + (i % 4) * 1.45 : -1.8 - (i % 4) * 0.85;
+      const baseOpacity = isUpperSky ? 0.78 : 0.84;
       const mat = new THREE.SpriteMaterial({
         map: this._cloudTex,
         transparent: true,
-        opacity: i % 3 === 0 ? 0.68 : 0.84,
-        depthWrite: false
+        opacity: baseOpacity,
+        depthWrite: false,
+        fog: false
       });
+      mat.userData.baseOpacity = baseOpacity;
+      this._cloudMats.push(mat);
+
       const sp = new THREE.Sprite(mat);
-      const wScale = 14 + (i % 4) * 3.8;
+      const wScale = (isUpperSky ? 13.5 : 12.0) + (i % 4) * 3.2;
       sp.scale.set(wScale, wScale * 0.48, 1);
       sp.position.set(Math.cos(angle) * dist, y, Math.sin(angle) * dist);
       targetGroup.add(sp);
     }
 
     // Soft atmospheric mist deck far below the clouds so looking downward never sees harsh contrast
-    const mistDeck = new THREE.Mesh(
-      new THREE.CircleGeometry(72, 24),
-      new THREE.MeshBasicMaterial({ color: 0xc2d5e6, transparent: true, opacity: 0.62 })
-    );
+    const mistMat = new THREE.MeshBasicMaterial({ color: 0xa4c8e8, transparent: true, opacity: 0.56 });
+    this._mistMats.push(mistMat);
+    const mistDeck = new THREE.Mesh(new THREE.CircleGeometry(72, 24), mistMat);
     mistDeck.rotation.x = -Math.PI / 2;
     mistDeck.position.y = -7.8;
     targetGroup.add(mistDeck);
@@ -918,8 +926,8 @@ export class EnvironmentStage {
       metalness: 0.01,
       side: THREE.DoubleSide
     });
-    const cardGeo = new THREE.PlaneGeometry(0.46, 0.48);
-    const clusterCount = 34;
+    const cardGeo = new THREE.PlaneGeometry(0.56, 0.44);
+    const clusterCount = 38;
     const cardsPerCluster = 3; // 3 intersecting planes at 0°, 60°, 120° -> full 3D botanical volume from every orbit angle!
     const totalCards = clusterCount * cardsPerCluster;
     const bushes = new THREE.InstancedMesh(cardGeo, leafMat, totalCards);
@@ -930,17 +938,17 @@ export class EnvironmentStage {
     let cardIdx = 0;
     for (let i = 0; i < clusterCount; i++) {
       const frac = i / (clusterCount - 1);
-      const bx = -3.55 + frac * 5.6 + Math.sin(i * 2.1) * 0.04;
-      const bz = -3.2 + Math.cos(i * 1.7) * 0.07;
-      const hScale = 0.82 + ((i * 5) % 4) * 0.14;
-      const wScale = 0.86 + ((i * 3) % 4) * 0.12;
-      const baseRotY = i * 0.55;
-      const tintHex = i % 4 === 0 ? 0xe5f0df : i % 4 === 1 ? 0xd2e4ca : i % 4 === 2 ? 0xc2d8b8 : 0xf0f6ec;
+      const bx = -3.55 + frac * 5.6 + Math.sin(i * 2.1) * 0.05;
+      const bz = -3.2 + Math.cos(i * 1.7) * 0.09;
+      const hScale = 0.72 + ((i * 5) % 4) * 0.14;
+      const wScale = 0.92 + ((i * 3) % 4) * 0.14;
+      const baseRotY = i * 0.67;
+      const tintHex = i % 4 === 0 ? 0xdbe9d3 : i % 4 === 1 ? 0xc4dbb9 : i % 4 === 2 ? 0xb4cfa7 : 0xe6f0df;
       leafColor.setHex(tintHex);
 
       for (let k = 0; k < cardsPerCluster; k++) {
-        dummy.position.set(bx, 0.37 + 0.22 * hScale, bz);
-        dummy.rotation.set(((k - 1) * 0.12), baseRotY + (k * Math.PI) / 3, ((i + k) % 3 - 1) * 0.08);
+        dummy.position.set(bx + (k - 1) * 0.03, 0.35 + 0.19 * hScale, bz + (k % 2 === 0 ? 0.03 : -0.03));
+        dummy.rotation.set(((k - 1) * 0.24), baseRotY + (k * Math.PI) / 3, ((i + k) % 3 - 1) * 0.18);
         dummy.scale.set(wScale, hScale, 1);
         dummy.updateMatrix();
         bushes.setMatrixAt(cardIdx, dummy.matrix);
@@ -1431,6 +1439,17 @@ export class EnvironmentStage {
     this.fog.color.setHex(pal.fogHex);
     this.fog.density = pal.fogDensity;
     this._updateSkyGradient(pal.skyHex, pal.horizonHex);
+
+    const cloudHex = pal.mode === 'night' ? 0x1e2c44 : pal.mode === 'sunset' ? 0xffd2b0 : 0xffffff;
+    const cloudOpacityScale = pal.mode === 'night' ? 0.22 : pal.mode === 'sunset' ? 0.88 : 1.0;
+    for (const mat of this._cloudMats) {
+      mat.color.setHex(cloudHex);
+      mat.opacity = (mat.userData.baseOpacity || 0.8) * cloudOpacityScale;
+    }
+    for (const mMat of this._mistMats) {
+      mMat.color.setHex(pal.horizonHex);
+      mMat.opacity = pal.mode === 'night' ? 0.35 : 0.56;
+    }
 
     if (hemiLight) {
       hemiLight.color.setHex(pal.hemiSkyHex);

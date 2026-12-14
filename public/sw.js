@@ -1,4 +1,4 @@
-const CACHE_NAME = 'solar-suite-v12';
+const CACHE_NAME = 'solar-suite-v12-1';
 const BASE = new URL('./', self.registration?.scope || self.location.href).pathname;
 const CORE_ASSETS = [
   BASE,

@@ -23,9 +23,9 @@ export const CAMERA_ZOOM_SPECS = {
   minDistance: 1.6,
   maxDistance: 22.0,
   shadingMaxDistance: 24.0,
-  defaultDesktopDist: 9.2,
-  defaultMobileDist: 11.4,
-  defaultLandscapeMobileDist: 8.2
+  defaultDesktopDist: 10.6,
+  defaultMobileDist: 12.6,
+  defaultLandscapeMobileDist: 9.0
 };
 
 export class CollectorScene {
@@ -445,10 +445,10 @@ export class CollectorScene {
         : this.height < 480
         ? CAMERA_ZOOM_SPECS.defaultLandscapeMobileDist
         : CAMERA_ZOOM_SPECS.defaultDesktopDist;
-    const y = aspect < 0.72 ? 4.35 : this.height < 480 ? 3.35 : 3.75;
+    const y = aspect < 0.72 ? 4.55 : this.height < 480 ? 3.45 : 3.85;
 
     if (this.activeSystem === 'concentrator') {
-      const targetY = aspect < 0.72 ? 1.15 : 1.28;
+      const targetY = aspect < 0.72 ? 1.32 : 1.48;
       const viewAz = degToRad(142);
       this.camera.position.set(Math.sin(viewAz) * dist, y, -Math.cos(viewAz) * dist);
       this.controls.target.set(-0.2, targetY, 0);
@@ -458,7 +458,7 @@ export class CollectorScene {
 
     const azRad = degToRad(azimuthDeg);
     const viewAz = azRad + degToRad(this.activeSystem === 'flatplate' ? 32 : 28);
-    const targetY = this.activeSystem === 'pv' ? 1.1 : 0.78;
+    const targetY = this.activeSystem === 'pv' ? 1.32 : 1.16;
 
     const x = Math.sin(viewAz) * dist;
     const z = -Math.cos(viewAz) * dist;
