@@ -125,10 +125,10 @@ Upgrade the 3-in-1 Solar Energy Platform (FPC + PTC + PV + Shading Studio + Fina
   - Mobile (`< 768px`): `DPR <= 1.5`, `512×512` `PCFShadowMap`, `512px` procedural textures with `anisotropy = 4`.
 
 ### Acceptance Criteria (v11)
-- [ ] Backup tag `v10-pre-v11-backup` pushed to `v3` & `origin`.
-- [ ] `tests/environment3d.test.js` passes zero-collision envelopes + strict astronomical East→South→West sun path & exact opposite-shadow vector checks.
-- [ ] `npm run lint` (`0` errors), `npm test`, `npm run validate-solar`, and `npm run build` (including `solar-dashboard.html`) all pass.
-- [ ] Live Browser QA visually verifies all 3 upgraded environments (`PV` greige/sandstone terrace + blue sky, `PTC` desert + high-contrast Sun & Arc, `FPC` Mediterranean house roof + windows + clouds + FLIR) with `0` console/page errors.
+- [x] Backup tag `v10-pre-v11-backup` pushed to `v3` & `origin`.
+- [x] `tests/environment3d.test.js` passes zero-collision envelopes + strict astronomical East→South→West sun path & exact opposite-shadow vector checks.
+- [x] `npm run lint` (`0` errors), `npm test`, `npm run validate-solar`, and `npm run build` (including `solar-dashboard.html`) all pass.
+- [x] Live Browser QA visually verifies all 3 upgraded environments (`PV` greige/sandstone terrace + blue sky, `PTC` desert + high-contrast Sun & Arc, `FPC` Mediterranean house roof + windows + clouds + FLIR) with `0` console/page errors.
 
 
 

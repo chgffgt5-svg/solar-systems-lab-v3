@@ -42,7 +42,7 @@
 - [x] **T39:** Upgrade `src/scene/SunDome.js` with `DOME_RADIUS = 4.6`, high-contrast dual-layer astronomical solar arc (vivid copper-orange + subtle dark backing + hourly solar tick beads), radiant amber-orange Sun orb, strict astronomical shadow-ray alignment (`target + sunDir * dist`), and Desktop `2048×2048` / Mobile `512×512` shadow resolution tiering.
 - [x] **T40:** Upgrade `src/scene/EnvironmentStage.js` with elevated Mediterranean house (`FPC` terracotta roof + eaves + cream stucco facade + recessed windows + soft clouds), eye-friendly elevated building rooftop (`PV` warm sandstone-taupe pavers + greige concrete walls + dark slate cap + dark planter + crisp white inverter + soft clouds + Mediterranean blue sky), rich cobalt-blue desert sky + distant companion PTC mirrors (`PTC`), and Desktop `1024px / anisotropy 8` vs Mobile `512px` procedural texture tiering.
 - [x] **T41:** Upgrade `src/scene/CollectorScene.js` for Desktop High-Craft DPR (`<= 2.0`) & slightly wider framing showcasing the house windows / rooftop parapet / full astronomical sun arc, bump `public/sw.js` (`solar-suite-v11`), and add astronomical E→S→W + opposite-shadow tests in `tests/environment3d.test.js`.
-- [ ] **T42:** Run `npm run lint`, `npm test`, `npm run validate-solar`, `npm run build`, deploy to GitHub Pages, capture & visually inspect live screenshots of all 3 environments (`PV`, `PTC`, `FPC+FLIR`), and finalize Spec Kit.
+- [x] **T42:** Run `npm run lint`, `npm test`, `npm run validate-solar`, `npm run build`, deploy to GitHub Pages, capture & visually inspect live screenshots of all 3 environments (`PV`, `PTC`, `FPC+FLIR`), and finalize Spec Kit.
 
 
 
