@@ -43,6 +43,12 @@
 - [x] **T40:** Upgrade `src/scene/EnvironmentStage.js` with elevated Mediterranean house (`FPC` terracotta roof + eaves + cream stucco facade + recessed windows + soft clouds), eye-friendly elevated building rooftop (`PV` warm sandstone-taupe pavers + greige concrete walls + dark slate cap + dark planter + crisp white inverter + soft clouds + Mediterranean blue sky), rich cobalt-blue desert sky + distant companion PTC mirrors (`PTC`), and Desktop `1024px / anisotropy 8` vs Mobile `512px` procedural texture tiering.
 - [x] **T41:** Upgrade `src/scene/CollectorScene.js` for Desktop High-Craft DPR (`<= 2.0`) & slightly wider framing showcasing the house windows / rooftop parapet / full astronomical sun arc, bump `public/sw.js` (`solar-suite-v11`), and add astronomical E→S→W + opposite-shadow tests in `tests/environment3d.test.js`.
 - [x] **T42:** Run `npm run lint`, `npm test`, `npm run validate-solar`, `npm run build`, deploy to GitHub Pages, capture & visually inspect live screenshots of all 3 environments (`PV`, `PTC`, `FPC+FLIR`), and finalize Spec Kit.
+- [x] **T43:** Push backup tag `v11-pre-v12-backup` and update `.specify/spec.md` & `.specify/tasks.md` for v12.
+- [x] **T44:** Optimize `src/scene/ConcentratorMesh.js` ray beams using `InstancedMesh` (2 draw calls instead of 54) + dirty-key matrix caching for silky 60fps mobile PTC performance.
+- [x] **T45:** Upgrade `src/scene/EnvironmentStage.js`: remove the 2 unwanted distant white PTC boxes + dune spheres, build 100% seamless zero-square Sahara desert sand (desktop-only bump map), add real 3D instanced sculpted terracotta barrel-tile courses on FPC house roof, upgrade PV shrubs to alpha-tested botanical leaf clusters, and upgrade clouds to realistic painted cumulus cloud sprites.
+- [x] **T46:** Unify zoom bounds (`minDistance=1.6`, `maxDistance=22.0`) and 7/10 default framing across `FPC`, `PV`, and `PTC` in `src/scene/CollectorScene.js`, bump `public/sw.js` (`solar-suite-v12`), and expand `tests/environment3d.test.js`.
+- [ ] **T47:** Run `npm run lint`, `npm test`, `npm run validate-solar`, `npm run build`, deploy to GitHub Pages, capture & visually inspect live screenshots of all 3 environments (`PV`, `PTC`, `FPC+FLIR`) on Desktop & Mobile, and finalize Spec Kit.
+
 
 
 

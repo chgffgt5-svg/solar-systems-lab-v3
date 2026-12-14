@@ -3,6 +3,7 @@ import { PV_W, PV_L, PV_PIVOT_Y } from '../src/scene/PvMesh.js';
 import { PANEL_W, PANEL_L, PIVOT_Y } from '../src/scene/CollectorMesh.js';
 import { PTC_W, PTC_L, PTC_F, PTC_PIVOT_Y } from '../src/scene/ConcentratorMesh.js';
 import { computeExactSunLightPosition, DOME_RADIUS } from '../src/scene/SunDome.js';
+import { CAMERA_ZOOM_SPECS } from '../src/scene/CollectorScene.js';
 import {
   ENVIRONMENT_CLEARANCE_SPECS,
   validateZeroCollisionEnvelopes,
@@ -156,5 +157,17 @@ describe('v10/v11 3D Open Environments — Zero-Collision Kinematics, Astronomy 
     expect(night.fogHex).not.toBe(pvDay.fogHex);
     expect(night.hemiIntensity).toBeGreaterThanOrEqual(0.45);
     expect(ptcDay.fogDensity).toBeGreaterThan(0.01);
+  });
+
+  it('enforces unified extended zoom-out bounds and ~7/10 startup distance showing full astronomical sun arc', () => {
+    expect(CAMERA_ZOOM_SPECS.minDistance).toBeGreaterThanOrEqual(1.4);
+    expect(CAMERA_ZOOM_SPECS.maxDistance).toBeGreaterThanOrEqual(21.0);
+    expect(CAMERA_ZOOM_SPECS.defaultDesktopDist).toBeGreaterThanOrEqual(8.5);
+    expect(CAMERA_ZOOM_SPECS.defaultDesktopDist).toBeLessThan(CAMERA_ZOOM_SPECS.maxDistance - 8);
+    expect(CAMERA_ZOOM_SPECS.defaultMobileDist).toBeGreaterThan(CAMERA_ZOOM_SPECS.defaultDesktopDist);
+    // Verify desktop default horizontal half-span at 42° FOV covers full ±DOME_RADIUS sun arc
+    const halfVert = CAMERA_ZOOM_SPECS.defaultDesktopDist * Math.tan(degToRad(21));
+    const halfHoriz16x10 = halfVert * 1.6;
+    expect(halfHoriz16x10).toBeGreaterThan(DOME_RADIUS + 0.5);
   });
 });

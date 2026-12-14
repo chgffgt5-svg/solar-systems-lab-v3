@@ -346,61 +346,212 @@ function createCreamStuccoTexture() {
 }
 
 function createDesertSandGravelTextures() {
+  // 100% seamless periodic Sahara sand & fine gravel (NO linear gradients -> ZERO checkerboard squares!)
   const colorTex = makeTiledCanvasTexture(
     512,
     (ctx, s) => {
-      const grad = ctx.createLinearGradient(0, 0, s, s);
-      grad.addColorStop(0, '#c09860');
-      grad.addColorStop(0.5, '#b28952');
-      grad.addColorStop(1, '#c39b64');
-      ctx.fillStyle = grad;
+      ctx.fillStyle = '#c49d66';
       ctx.fillRect(0, 0, s, s);
 
-      for (let y = 0; y < s; y += Math.max(6, Math.round(s / 64))) {
-        const alpha = 0.06 + Math.sin((y / s) * Math.PI * 8) * 0.04;
-        ctx.fillStyle = `rgba(120, 82, 36, ${alpha.toFixed(3)})`;
-        ctx.fillRect(0, y, s, 4);
-      }
+      // Strictly periodic organic wind-swept sand ripples (seamless across all 4 tile borders)
+      const img = ctx.getImageData(0, 0, s, s);
+      const data = img.data;
+      const twoPi = Math.PI * 2;
+      for (let y = 0; y < s; y++) {
+        const yn = (y / s) * twoPi;
+        for (let x = 0; x < s; x++) {
+          const xn = (x / s) * twoPi;
+          // Periodic multi-frequency dune ripple waves + fine sand grain
+          const wave1 = Math.sin(yn * 5 + Math.sin(xn * 2) * 1.15);
+          const wave2 = Math.sin(yn * 11 - Math.cos(xn * 3) * 0.65) * 0.35;
+          const broad = Math.cos(xn * 1 + yn * 1) * 0.4;
+          const hash = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
+          const grain = (hash - Math.floor(hash) - 0.5) * 10;
+          const delta = (wave1 * 7.5 + wave2 * 4.5 + broad * 4.0) + grain;
 
-      const count = Math.round(s * 9);
-      for (let i = 0; i < count; i++) {
-        const x = (i * 113 + (i % 17) * 29) % s;
-        const y = (i * 67 + (i % 29) * 19) % s;
-        const r = 0.8 + (i % 4) * 0.65;
+          const idx = (y * s + x) * 4;
+          data[idx] = clamp(Math.round(197 + delta), 0, 255);
+          data[idx + 1] = clamp(Math.round(158 + delta * 0.85), 0, 255);
+          data[idx + 2] = clamp(Math.round(104 + delta * 0.62), 0, 255);
+          data[idx + 3] = 255;
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+
+      // Scattered natural desert pebbles & mineral flecks (wrapped modulo s for seamlessness)
+      const pebbleCount = Math.round(s * 3.5);
+      for (let i = 0; i < pebbleCount; i++) {
+        const px = (i * 137 + (i % 23) * 31) % s;
+        const py = (i * 89 + (i % 19) * 29) % s;
+        const pr = 0.7 + (i % 3) * 0.55;
         ctx.fillStyle =
-          i % 5 === 0
-            ? 'rgba(96, 66, 32, 0.44)'
+          i % 4 === 0
+            ? 'rgba(110, 78, 42, 0.34)'
             : i % 3 === 0
-            ? 'rgba(238, 218, 178, 0.30)'
-            : 'rgba(148, 110, 62, 0.36)';
+            ? 'rgba(235, 214, 174, 0.24)'
+            : 'rgba(146, 108, 62, 0.28)';
         ctx.beginPath();
-        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.arc(px, py, pr, 0, Math.PI * 2);
         ctx.fill();
       }
     },
-    34,
-    34,
+    18,
+    18,
     true
   );
 
-  const bumpTex = makeTiledCanvasTexture(
-    256,
-    (ctx, s) => {
-      ctx.fillStyle = '#808080';
-      ctx.fillRect(0, 0, s, s);
-      for (let i = 0; i < s * 10; i++) {
-        const x = (i * 89 + (i % 13) * 17) % s;
-        const y = (i * 47 + (i % 19) * 11) % s;
-        ctx.fillStyle = i % 2 === 0 ? '#adadad' : '#585858';
-        ctx.fillRect(x, y, 2 + (i % 2), 2);
-      }
-    },
-    34,
-    34,
-    false
-  );
+  let bumpTex = null;
+  if (isDesktopHighTier()) {
+    bumpTex = makeTiledCanvasTexture(
+      256,
+      (ctx, s) => {
+        const img = ctx.createImageData(s, s);
+        const data = img.data;
+        const twoPi = Math.PI * 2;
+        for (let y = 0; y < s; y++) {
+          const yn = (y / s) * twoPi;
+          for (let x = 0; x < s; x++) {
+            const xn = (x / s) * twoPi;
+            const ripple = Math.sin(yn * 5 + Math.sin(xn * 2) * 1.15) * 44;
+            const hash = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
+            const grain = (hash - Math.floor(hash) - 0.5) * 28;
+            const v = clamp(Math.round(128 + ripple + grain), 0, 255);
+            const idx = (y * s + x) * 4;
+            data[idx] = v;
+            data[idx + 1] = v;
+            data[idx + 2] = v;
+            data[idx + 3] = 255;
+          }
+        }
+        ctx.putImageData(img, 0, 0);
+      },
+      18,
+      18,
+      false
+    );
+  }
 
   return { colorTex, bumpTex };
+}
+
+function createBotanicalFoliageTexture() {
+  // Alpha-tested Mediterranean olive/rosemary leafy shrub sprig (replaces smooth plastic spheres!)
+  const s = 256;
+  const c = document.createElement('canvas');
+  c.width = s;
+  c.height = s;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, s, s);
+
+  // Subtle woody stems branching upward from planter base
+  ctx.strokeStyle = '#5c4b37';
+  ctx.lineWidth = 4;
+  ctx.lineCap = 'round';
+  const stems = [
+    [128, 250, 128, 86],
+    [128, 232, 74, 108],
+    [128, 224, 184, 104],
+    [128, 185, 58, 152],
+    [128, 178, 198, 148]
+  ];
+  for (const [x1, y1, x2, y2] of stems) {
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.quadraticCurveTo((x1 + x2) * 0.5, (y1 + y2) * 0.5 + 14, x2, y2);
+    ctx.stroke();
+  }
+
+  // Paint ~135 crisp individual pointed Mediterranean leaves with sunlit tips & dark inner shadows
+  const leafPalette = ['#2c4a2e', '#365836', '#42683f', '#4e7748', '#5e8853', '#6b945e'];
+  for (let i = 0; i < 140; i++) {
+    const t = i / 140;
+    const angle = i * 2.39996; // golden angle phyllotaxis distribution!
+    const rad = Math.sqrt(t) * 96;
+    const lx = 128 + Math.cos(angle) * rad;
+    const ly = 144 + Math.sin(angle) * rad * 0.88;
+    if (ly > 246 || ly < 16 || lx < 12 || lx > 244) continue;
+
+    const leafLen = 15 + (i % 5) * 3.5;
+    const leafWid = 5.5 + (i % 3) * 1.4;
+    const rot = Math.atan2(ly - 235, lx - 128) + ((i % 7) - 3) * 0.22;
+    const shadeIdx = clamp(Math.floor((1 - ly / 256) * 5 + (i % 2)), 0, leafPalette.length - 1);
+
+    ctx.save();
+    ctx.translate(lx, ly);
+    ctx.rotate(rot);
+    ctx.fillStyle = leafPalette[shadeIdx];
+    ctx.beginPath();
+    ctx.ellipse(0, 0, leafLen, leafWid, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Delicate central leaf vein highlight
+    ctx.strokeStyle = 'rgba(205, 228, 184, 0.28)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-leafLen * 0.7, 0);
+    ctx.lineTo(leafLen * 0.7, 0);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createRealisticCloudTexture() {
+  // Soft billowing photographic cumulus cloud sprite (sunlit cream-white top, cool blue-grey underside, feathered alpha)
+  const w = 512;
+  const h = 256;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, w, h);
+
+  const puffs = [
+    { x: 145, y: 148, rx: 105, ry: 52, top: 0.72 },
+    { x: 235, y: 112, rx: 122, ry: 74, top: 0.94 },
+    { x: 332, y: 128, rx: 110, ry: 62, top: 0.86 },
+    { x: 386, y: 156, rx: 86, ry: 44, top: 0.68 },
+    { x: 192, y: 148, rx: 98, ry: 54, top: 0.8 },
+    { x: 288, y: 150, rx: 115, ry: 50, top: 0.75 }
+  ];
+
+  // 1) Cool soft cloud underside shadows
+  for (const p of puffs) {
+    const g = ctx.createRadialGradient(p.x, p.y + p.ry * 0.24, p.rx * 0.08, p.x, p.y + p.ry * 0.24, p.rx);
+    g.addColorStop(0, `rgba(182, 198, 218, ${(0.52 * p.top).toFixed(2)})`);
+    g.addColorStop(0.55, `rgba(196, 210, 226, ${(0.24 * p.top).toFixed(2)})`);
+    g.addColorStop(1, 'rgba(196, 210, 226, 0)');
+    ctx.save();
+    ctx.translate(p.x, p.y + p.ry * 0.24);
+    ctx.scale(1, p.ry / p.rx);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, p.rx, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // 2) Warm sunlit billowing cumulus crowns
+  for (const p of puffs) {
+    const g = ctx.createRadialGradient(p.x - p.rx * 0.12, p.y - p.ry * 0.22, p.rx * 0.06, p.x, p.y, p.rx * 0.96);
+    g.addColorStop(0, `rgba(255, 253, 248, ${(0.88 * p.top).toFixed(2)})`);
+    g.addColorStop(0.48, `rgba(244, 248, 253, ${(0.56 * p.top).toFixed(2)})`);
+    g.addColorStop(1, 'rgba(244, 248, 253, 0)');
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.scale(1, p.ry / p.rx);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, p.rx, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }
 
 function createHouseTerracottaTextures() {
@@ -567,45 +718,37 @@ export class EnvironmentStage {
   }
 
   /**
-   * Builds a lightweight instanced sea of soft architectural clouds surrounding elevated buildings
-   * (below roof level) plus a distant subtle horizon mist ring so elevated rooftops never float in void.
+   * Builds soft painted procedural cumulus cloud sprites drifting gently in the distant sky
+   * below & around elevated buildings (zero plastic polygons, ultra-lightweight on mobile).
    */
   _buildSoftCloudLayer(targetGroup, seedOffset = 0) {
-    const cloudMat = new THREE.MeshStandardMaterial({
-      color: 0xeef4fa,
-      roughness: 0.98,
-      metalness: 0.0,
-      transparent: true,
-      opacity: 0.84
-    });
-    const puffGeo = new THREE.IcosahedronGeometry(1.0, 1);
-    const puffCount = 42;
-    const clouds = new THREE.InstancedMesh(puffGeo, cloudMat, puffCount);
-    const dummy = new THREE.Object3D();
-
-    for (let i = 0; i < puffCount; i++) {
-      const cluster = Math.floor(i / 3);
-      const sub = i % 3;
-      const angle = ((cluster + seedOffset) / 14) * Math.PI * 2 + (sub - 1) * 0.08;
-      const dist = 12.5 + ((cluster * 7 + sub * 3) % 10) * 2.8;
-      const y = -2.2 - ((cluster * 5 + sub * 2) % 6) * 0.65;
-      const sx = 2.6 + ((cluster + sub) % 4) * 1.1;
-      const sy = 0.72 + (sub % 2) * 0.35;
-      const sz = 2.0 + ((cluster * 3) % 3) * 0.85;
-
-      dummy.position.set(Math.cos(angle) * dist, y, Math.sin(angle) * dist);
-      dummy.scale.set(sx, sy, sz);
-      dummy.rotation.y = angle;
-      dummy.updateMatrix();
-      clouds.setMatrixAt(i, dummy.matrix);
+    if (!this._cloudTex) {
+      this._cloudTex = createRealisticCloudTexture();
+      this._textures.push(this._cloudTex);
     }
-    clouds.instanceMatrix.needsUpdate = true;
-    targetGroup.add(clouds);
 
-    // Subtle soft atmospheric mist deck far below the clouds so looking down never sees harsh contrast
+    const cloudCount = 16;
+    for (let i = 0; i < cloudCount; i++) {
+      const angle = ((i + seedOffset) / cloudCount) * Math.PI * 2 + (i % 3) * 0.14;
+      const dist = 26 + ((i * 7) % 6) * 4.5;
+      const y = i % 3 === 0 ? 4.5 + (i % 4) * 1.4 : -2.6 - (i % 4) * 0.7;
+      const mat = new THREE.SpriteMaterial({
+        map: this._cloudTex,
+        transparent: true,
+        opacity: i % 3 === 0 ? 0.68 : 0.84,
+        depthWrite: false
+      });
+      const sp = new THREE.Sprite(mat);
+      const wScale = 14 + (i % 4) * 3.8;
+      sp.scale.set(wScale, wScale * 0.48, 1);
+      sp.position.set(Math.cos(angle) * dist, y, Math.sin(angle) * dist);
+      targetGroup.add(sp);
+    }
+
+    // Soft atmospheric mist deck far below the clouds so looking downward never sees harsh contrast
     const mistDeck = new THREE.Mesh(
-      new THREE.CircleGeometry(72, 32),
-      new THREE.MeshBasicMaterial({ color: 0xc8daea, transparent: true, opacity: 0.55 })
+      new THREE.CircleGeometry(72, 24),
+      new THREE.MeshBasicMaterial({ color: 0xc2d5e6, transparent: true, opacity: 0.62 })
     );
     mistDeck.rotation.x = -Math.PI / 2;
     mistDeck.position.y = -7.8;
@@ -765,28 +908,45 @@ export class EnvironmentStage {
     soilStrip.position.set(-0.75, 0.39, -3.2);
     this.pvGroup.add(soilStrip);
 
-    const leafMat = new THREE.MeshStandardMaterial({ color: 0x3d613e, roughness: 0.92, metalness: 0.01 });
-    const leafGeo = new THREE.IcosahedronGeometry(0.14, 1);
-    const bushCount = 48;
-    const bushes = new THREE.InstancedMesh(leafGeo, leafMat, bushCount);
+    // Realistic botanical Mediterranean olive/rosemary leaf clusters (alpha-tested crossed foliage cards, 1 draw call!)
+    const foliageTex = createBotanicalFoliageTexture();
+    this._textures.push(foliageTex);
+    const leafMat = new THREE.MeshStandardMaterial({
+      map: foliageTex,
+      alphaTest: 0.38,
+      roughness: 0.88,
+      metalness: 0.01,
+      side: THREE.DoubleSide
+    });
+    const cardGeo = new THREE.PlaneGeometry(0.46, 0.48);
+    const clusterCount = 34;
+    const cardsPerCluster = 3; // 3 intersecting planes at 0°, 60°, 120° -> full 3D botanical volume from every orbit angle!
+    const totalCards = clusterCount * cardsPerCluster;
+    const bushes = new THREE.InstancedMesh(cardGeo, leafMat, totalCards);
     bushes.castShadow = true;
     bushes.receiveShadow = true;
     const dummy = new THREE.Object3D();
     const leafColor = new THREE.Color();
-    for (let i = 0; i < bushCount; i++) {
-      const frac = i / (bushCount - 1);
-      const bx = -3.55 + frac * 5.6 + Math.sin(i * 2.3) * 0.05;
-      const bz = -3.2 + Math.cos(i * 1.9) * 0.08;
-      const by = 0.5 + ((i * 7) % 4) * 0.055;
-      const sx = 0.78 + ((i * 3) % 4) * 0.14;
-      const sy = 0.72 + ((i * 5) % 4) * 0.16;
-      dummy.position.set(bx, by, bz);
-      dummy.scale.set(sx, sy, 0.76);
-      dummy.rotation.set(i * 0.4, i * 1.1, i * 0.25);
-      dummy.updateMatrix();
-      bushes.setMatrixAt(i, dummy.matrix);
-      leafColor.setHex(i % 4 === 0 ? 0x2e4c30 : i % 4 === 1 ? 0x3c603c : i % 4 === 2 ? 0x4b7048 : 0x557b4f);
-      bushes.setColorAt(i, leafColor);
+    let cardIdx = 0;
+    for (let i = 0; i < clusterCount; i++) {
+      const frac = i / (clusterCount - 1);
+      const bx = -3.55 + frac * 5.6 + Math.sin(i * 2.1) * 0.04;
+      const bz = -3.2 + Math.cos(i * 1.7) * 0.07;
+      const hScale = 0.82 + ((i * 5) % 4) * 0.14;
+      const wScale = 0.86 + ((i * 3) % 4) * 0.12;
+      const baseRotY = i * 0.55;
+      const tintHex = i % 4 === 0 ? 0xe5f0df : i % 4 === 1 ? 0xd2e4ca : i % 4 === 2 ? 0xc2d8b8 : 0xf0f6ec;
+      leafColor.setHex(tintHex);
+
+      for (let k = 0; k < cardsPerCluster; k++) {
+        dummy.position.set(bx, 0.37 + 0.22 * hScale, bz);
+        dummy.rotation.set(((k - 1) * 0.12), baseRotY + (k * Math.PI) / 3, ((i + k) % 3 - 1) * 0.08);
+        dummy.scale.set(wScale, hScale, 1);
+        dummy.updateMatrix();
+        bushes.setMatrixAt(cardIdx, dummy.matrix);
+        bushes.setColorAt(cardIdx, leafColor);
+        cardIdx++;
+      }
     }
     bushes.instanceMatrix.needsUpdate = true;
     if (bushes.instanceColor) bushes.instanceColor.needsUpdate = true;
@@ -867,37 +1027,30 @@ export class EnvironmentStage {
     this.root.add(this.pvGroup);
   }
 
-  // ---------- 2. PTC SYSTEM: Open Desert Solar Field + Concrete Pedestals + Oil Pipes ----------
+  // ---------- 2. PTC SYSTEM: Open Lightweight Seamless Sahara Desert Solar Field ----------
   _buildPtcDesert() {
     this.ptcGroup = new THREE.Group();
     this.ptcGroup.name = 'env_ptc_desert';
 
     const { colorTex, bumpTex } = createDesertSandGravelTextures();
-    this._textures.push(colorTex, bumpTex);
+    this._textures.push(colorTex);
+    if (bumpTex) this._textures.push(bumpTex);
 
-    const sandMat = new THREE.MeshStandardMaterial({
+    const sandMatOpts = {
       map: colorTex,
-      bumpMap: bumpTex,
-      bumpScale: 0.026,
-      roughness: 0.94,
-      metalness: 0.01
-    });
-    const ground = new THREE.Mesh(new THREE.CircleGeometry(72, 48), sandMat);
+      roughness: 0.95,
+      metalness: 0.0
+    };
+    if (bumpTex) {
+      sandMatOpts.bumpMap = bumpTex;
+      sandMatOpts.bumpScale = 0.024;
+    }
+    const sandMat = new THREE.MeshStandardMaterial(sandMatOpts);
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(72, 36), sandMat);
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -0.002;
     ground.receiveShadow = true;
     this.ptcGroup.add(ground);
-
-    // Subtle distant desert dunes ring near horizon (r = 32..52m) for realistic open solar-field horizon depth
-    const duneMat = new THREE.MeshStandardMaterial({ color: 0xc49f68, roughness: 0.96, metalness: 0.0 });
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2 + 0.3;
-      const dist = 36 + (i % 3) * 6;
-      const dune = new THREE.Mesh(new THREE.SphereGeometry(9 + (i % 3) * 3, 14, 10), duneMat);
-      dune.scale.set(1.6, 0.22, 1.1);
-      dune.position.set(Math.cos(a) * dist, -0.35, Math.sin(a) * dist);
-      this.ptcGroup.add(dune);
-    }
 
     const concreteMat = new THREE.MeshStandardMaterial({ color: 0x9c968c, roughness: 0.9, metalness: 0.03 });
     const steelPlateMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.78, roughness: 0.34 });
@@ -911,20 +1064,6 @@ export class EnvironmentStage {
       roughness: 0.18
     });
     const flangeMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.84, roughness: 0.28 });
-
-    // Subtle distant companion PTC rows far outside the work zone (x = ±10.5m, zero collision!)
-    const distantMirrorMat = new THREE.MeshStandardMaterial({ color: 0xd8e2ec, metalness: 0.82, roughness: 0.18 });
-    for (const dx of [-10.5, 10.5]) {
-      const rowPanel = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.12, 5.4), distantMirrorMat);
-      rowPanel.position.set(dx, 1.15, -3.5);
-      rowPanel.rotation.z = dx < 0 ? 0.35 : -0.35;
-      this.ptcGroup.add(rowPanel);
-      for (const pz of [-5.5, -1.5]) {
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.1, 0.24), concreteMat);
-        leg.position.set(dx, 0.55, pz);
-        this.ptcGroup.add(leg);
-      }
-    }
 
     // Beveled Concrete Pedestals beneath North & South PTC Pylons (z = ±1.52, strictly outside mirror span ±1.36)
     for (const sign of [-1, 1]) {
@@ -1065,6 +1204,33 @@ export class EnvironmentStage {
     roofSlab.position.set(0, -0.092, -0.35);
     roofSlab.receiveShadow = true;
     this.fpcGroup.add(roofSlab);
+
+    // Real 3D Sculpted Mediterranean Barrel-Tile Courses (1 lightweight InstancedMesh casting real sunlight micro-relief!)
+    const barrelCols = 32;
+    const barrelGeo = new THREE.CylinderGeometry(0.048, 0.048, roofD + 0.18, 7, 1, false, -Math.PI * 0.5, Math.PI);
+    barrelGeo.rotateX(-Math.PI / 2); // Arch faces strictly +Y (upward into sunlight!)
+    const barrelMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.84,
+      metalness: 0.02
+    });
+    const barrelInst = new THREE.InstancedMesh(barrelGeo, barrelMat, barrelCols);
+    barrelInst.receiveShadow = true;
+    const bDummy = new THREE.Object3D();
+    const bColor = new THREE.Color();
+    const clayPalette = [0xa6482a, 0xb55333, 0x983f24, 0xbe5a38, 0x9f4528];
+    for (let i = 0; i < barrelCols; i++) {
+      const x = -roofW * 0.485 + (i / (barrelCols - 1)) * (roofW * 0.97);
+      bDummy.position.set(x, -0.008, -0.35);
+      bDummy.scale.set(1, 0.82, 1);
+      bDummy.updateMatrix();
+      barrelInst.setMatrixAt(i, bDummy.matrix);
+      bColor.setHex(clayPalette[(i * 3 + (i % 2)) % clayPalette.length]);
+      barrelInst.setColorAt(i, bColor);
+    }
+    barrelInst.instanceMatrix.needsUpdate = true;
+    if (barrelInst.instanceColor) barrelInst.instanceColor.needsUpdate = true;
+    this.fpcGroup.add(barrelInst);
 
     // Molded terracotta overhanging roof eaves around all 4 edges + cream architectural soffit cornice
     const eaveThick = 0.22;

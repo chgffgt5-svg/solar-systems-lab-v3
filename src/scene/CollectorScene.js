@@ -19,6 +19,15 @@ export const STUDIO_LIGHT_DEFAULTS = {
   warmBounceIntensity: 0.32
 };
 
+export const CAMERA_ZOOM_SPECS = {
+  minDistance: 1.6,
+  maxDistance: 22.0,
+  shadingMaxDistance: 24.0,
+  defaultDesktopDist: 9.2,
+  defaultMobileDist: 11.4,
+  defaultLandscapeMobileDist: 8.2
+};
+
 export class CollectorScene {
   constructor(containerEl, onProbeSample) {
     this.container = containerEl;
@@ -97,8 +106,8 @@ export class CollectorScene {
     this.controls.zoomSpeed = 1.35;
     this.controls.rotateSpeed = 0.85;
     this.controls.panSpeed = 0.75;
-    this.controls.minDistance = 1.25;
-    this.controls.maxDistance = 14.5;
+    this.controls.minDistance = CAMERA_ZOOM_SPECS.minDistance;
+    this.controls.maxDistance = CAMERA_ZOOM_SPECS.maxDistance;
     this.controls.maxPolarAngle = Math.PI * 0.472;
     this.controls.target.set(0, PIVOT_Y, 0);
     this.controls.addEventListener('change', () => {
@@ -273,7 +282,9 @@ export class CollectorScene {
       this.sunDome.aoMesh.visible = !this.shadingMode;
     }
     if (this.controls) {
-      this.controls.maxDistance = this.shadingMode ? 17.5 : 14.5;
+      this.controls.maxDistance = this.shadingMode
+        ? CAMERA_ZOOM_SPECS.shadingMaxDistance
+        : CAMERA_ZOOM_SPECS.maxDistance;
     }
     const targetExtent = this.shadingMode ? 5.6 : 4.2;
     if (this.sunDome._shadowExtent !== targetExtent) {
@@ -426,42 +437,36 @@ export class CollectorScene {
       return;
     }
 
+    // Unified 7/10 startup zoom-out distance across ALL 3 systems (FPC, PTC, PV)
+    // Shows the full rig, building/desert, and complete astronomical Sun Arc cleanly clear of all UI controls
+    const dist =
+      aspect < 0.72
+        ? CAMERA_ZOOM_SPECS.defaultMobileDist
+        : this.height < 480
+        ? CAMERA_ZOOM_SPECS.defaultLandscapeMobileDist
+        : CAMERA_ZOOM_SPECS.defaultDesktopDist;
+    const y = aspect < 0.72 ? 4.35 : this.height < 480 ? 3.35 : 3.75;
+
     if (this.activeSystem === 'concentrator') {
-      // Classic 3/4 view showcasing parabolic chrome mirror, volumetric golden rays, pedestals, oil pipes & cobalt sky + Sun arc
-      const dist = aspect < 0.72 ? 6.2 : this.height < 480 ? 5.1 : 5.2;
-      const y = aspect < 0.72 ? 2.85 : 2.35;
-      const targetY = aspect < 0.72 ? 1.15 : 1.32;
-      const viewAz = degToRad(140);
+      const targetY = aspect < 0.72 ? 1.15 : 1.28;
+      const viewAz = degToRad(142);
       this.camera.position.set(Math.sin(viewAz) * dist, y, -Math.cos(viewAz) * dist);
-      this.controls.target.set(-0.22, targetY, 0);
+      this.controls.target.set(-0.2, targetY, 0);
       this.controls.update();
       return;
     }
 
     const azRad = degToRad(azimuthDeg);
-    const viewAz = azRad + degToRad(this.activeSystem === 'flatplate' ? 34 : 28);
-
-    let dist = this.activeSystem === 'pv' ? 4.95 : 5.65;
-    let y = this.activeSystem === 'pv' ? 2.55 : 2.55;
-    let targetY = this.activeSystem === 'pv' ? 1.05 : 0.45;
-
-    if (aspect < 0.72) {
-      dist = this.activeSystem === 'pv' ? 6.1 : 6.7;
-      y = 2.95;
-      targetY = this.activeSystem === 'pv' ? 0.92 : 0.42;
-    } else if (this.height < 480) {
-      dist = this.activeSystem === 'pv' ? 4.7 : 5.2;
-      y = 2.25;
-      targetY = this.activeSystem === 'pv' ? 0.98 : 0.45;
-    }
+    const viewAz = azRad + degToRad(this.activeSystem === 'flatplate' ? 32 : 28);
+    const targetY = this.activeSystem === 'pv' ? 1.1 : 0.78;
 
     const x = Math.sin(viewAz) * dist;
     const z = -Math.cos(viewAz) * dist;
     this.camera.position.set(x, y, z);
     this.controls.target.set(
-      this.activeSystem === 'pv' ? 0.35 : 0,
+      this.activeSystem === 'pv' ? 0.25 : 0,
       targetY,
-      this.activeSystem === 'flatplate' ? -0.35 : -0.2
+      this.activeSystem === 'flatplate' ? -0.3 : -0.15
     );
     this.controls.update();
   }
@@ -470,11 +475,11 @@ export class CollectorScene {
     const azRad = degToRad(azimuthDeg);
     const viewAz = azRad + degToRad(24);
     const aspect = this.width / Math.max(1, this.height);
-    const dist = aspect < 0.75 ? 13.8 : aspect < 1.1 ? 11.6 : 10.2;
-    const y = aspect < 0.75 ? 5.8 : 4.7;
+    const dist = aspect < 0.75 ? 17.5 : aspect < 1.1 ? 14.5 : 13.5;
+    const y = aspect < 0.75 ? 6.6 : 5.4;
 
     this.camera.position.set(Math.sin(viewAz) * dist, y, -Math.cos(viewAz) * dist);
-    this.controls.target.set(0, 1.35, 0);
+    this.controls.target.set(0, 1.45, 0);
     this.controls.update();
     this._sceneDirty = true;
   }
