@@ -490,35 +490,35 @@ export class ConcentratorMesh {
     this._beamTex = new THREE.CanvasTexture(c);
 
     this.incBeamMat = new THREE.MeshBasicMaterial({
-      color: 0xfef08a,
+      color: 0xfde047,
       map: this._beamTex,
       transparent: true,
-      opacity: 0.16,
-      blending: THREE.AdditiveBlending,
+      opacity: 0.14,
+      blending: THREE.NormalBlending,
       depthWrite: false,
       side: THREE.DoubleSide
     });
     this.refBeamMat = new THREE.MeshBasicMaterial({
-      color: 0xfbbf24,
+      color: 0xf59e0b,
       map: this._beamTex,
       transparent: true,
-      opacity: 0.42,
-      blending: THREE.AdditiveBlending,
+      opacity: 0.34,
+      blending: THREE.NormalBlending,
       depthWrite: false,
       side: THREE.DoubleSide
     });
     this.refCoreMat = new THREE.MeshBasicMaterial({
-      color: 0xfff7cc,
+      color: 0xfef08a,
       transparent: true,
-      opacity: 0.52,
-      blending: THREE.AdditiveBlending,
+      opacity: 0.42,
+      blending: THREE.NormalBlending,
       depthWrite: false
     });
 
-    // Tapered soft volumetric shafts (wide at mirror facet -> tight golden focus at absorber!)
-    const incGeo = new THREE.CylinderGeometry(0.012, 0.016, 1, 6, 1, true);
-    const refOuterGeo = new THREE.CylinderGeometry(0.011, 0.036, 1, 8, 1, true);
-    const refCoreGeo = new THREE.CylinderGeometry(0.004, 0.01, 1, 6, 1, true);
+    // Delicate tapered golden shafts (wide soft entry at mirror -> slender focus on absorber tube)
+    const incGeo = new THREE.CylinderGeometry(0.0055, 0.008, 1, 6, 1, true);
+    const refOuterGeo = new THREE.CylinderGeometry(0.007, 0.019, 1, 8, 1, true);
+    const refCoreGeo = new THREE.CylinderGeometry(0.0025, 0.006, 1, 6, 1, true);
 
     for (const z of zPlanes) {
       for (const x of xSamples) {
@@ -530,13 +530,13 @@ export class ConcentratorMesh {
       }
     }
 
-    // Two soft translucent volumetric golden light curtains spanning the mirror length into the focus
+    // Two soft translucent golden light curtains spanning the mirror length into the focus
     this.curtainMat = new THREE.MeshBasicMaterial({
-      color: 0xfbbf24,
+      color: 0xf59e0b,
       map: this._beamTex,
       transparent: true,
-      opacity: 0.14,
-      blending: THREE.AdditiveBlending,
+      opacity: 0.11,
+      blending: THREE.NormalBlending,
       depthWrite: false,
       side: THREE.DoubleSide
     });
@@ -620,17 +620,17 @@ export class ConcentratorMesh {
 
     const absErr = Math.abs(trackingErrorDeg);
     const isDefocused = absErr > 0.7;
-    const isSevereMiss = absErr > 2.2;
+    const isSevereMiss = absErr > 2.0;
 
     if (visible) {
-      this.incBeamMat.opacity = clamp(0.10 + beamStrength * 0.14, 0.08, 0.26);
-      this.refBeamMat.opacity = clamp((0.20 + beamStrength * 0.30) * dustAtten, 0.14, 0.54);
-      this.refCoreMat.opacity = clamp((0.24 + beamStrength * 0.36) * dustAtten, 0.14, 0.62);
-      this.curtainMat.opacity = clamp((0.08 + beamStrength * 0.12) * dustAtten, 0.05, 0.22);
+      this.incBeamMat.opacity = clamp(0.08 + beamStrength * 0.12, 0.06, 0.22);
+      this.refBeamMat.opacity = clamp((0.18 + beamStrength * 0.22) * dustAtten, 0.12, 0.42);
+      this.refCoreMat.opacity = clamp((0.20 + beamStrength * 0.24) * dustAtten, 0.12, 0.48);
+      this.curtainMat.opacity = clamp((0.06 + beamStrength * 0.08) * dustAtten, 0.04, 0.16);
 
-      // Smooth golden when focused -> vivid orange / crimson warning when defocused off-tube!
-      const refHex = isSevereMiss ? 0xef4444 : isDefocused ? 0xf97316 : 0xfbbf24;
-      const coreHex = isSevereMiss ? 0xfca5a5 : isDefocused ? 0xfdba74 : 0xfff7cc;
+      // Rich warm golden when focused -> vivid orange / crimson warning when defocused off-tube!
+      const refHex = isSevereMiss ? 0xdc2626 : isDefocused ? 0xea580c : 0xf59e0b;
+      const coreHex = isSevereMiss ? 0xf87171 : isDefocused ? 0xfb923c : 0xfef08a;
       this.refBeamMat.color.setHex(refHex);
       this.refCoreMat.color.setHex(coreHex);
       this.curtainMat.color.setHex(refHex);
@@ -640,8 +640,8 @@ export class ConcentratorMesh {
         const y = (x * x) / (4 * PTC_F);
         const z = spec.z;
 
-        // Incoming volumetric ray arriving at mirror facet
-        this._orientBeamMesh(spec.incMesh, x - inDirX * 1.4, y - inDirY * 1.4, z, x, y, z);
+        // Compact soft incoming ray arriving at mirror facet
+        this._orientBeamMesh(spec.incMesh, x - inDirX * 0.88, y - inDirY * 0.88, z, x, y, z);
 
         // Exact parabola surface normal at x: dy/dx = x / (2*f) -> normal = (-x/(2f), 1) normalized
         const nxRaw = -x / (2 * PTC_F);

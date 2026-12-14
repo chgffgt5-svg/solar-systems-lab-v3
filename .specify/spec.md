@@ -109,8 +109,8 @@ Upgrade the 3-in-1 Solar Energy Platform (FPC + PTC + PV + Shading Studio + Fina
 - **Mobile 60fps Discipline:** 100% procedural `CanvasTexture`s (zero external asset downloads), capped DPR, `PCFShadowMap` on mobile, `PCFSoftShadowMap` on desktop, and clean `sw.js` bump (`solar-suite-v10`).
 
 ### Acceptance Criteria (v10)
-- [ ] Backup tag `v9-pre-3d-upgrade-backup` pushed to `v3` & `origin`.
-- [ ] `npm run lint` (`0` errors), `npm test` (including new zero-collision clearance & atmosphere fog tests), `npm run validate-solar`, and `npm run build` (including standalone `dist/solar-dashboard.html`) all pass.
-- [ ] Live Browser QA verifies all 3 environments (`PV`, `PTC`, `FPC`), FLIR split curtain on upgraded rigs, PTC tracking-error orange/red deflected beams, extreme tilt/azimuth zero-collision, Mobile (`390×844`) smoothness, and `0` console/page errors with visual inspection of screenshots.
+- [x] Backup tag `v9-pre-3d-upgrade-backup` pushed to `v3` & `origin`.
+- [x] `npm run lint` (`0` errors), `npm test` (including new zero-collision clearance & atmosphere fog tests), `npm run validate-solar`, and `npm run build` (including standalone `dist/solar-dashboard.html`) all pass.
+- [x] Live Browser QA verifies all 3 environments (`PV`, `PTC`, `FPC`), FLIR split curtain on upgraded rigs, PTC tracking-error orange/red deflected beams, extreme tilt/azimuth zero-collision, Mobile (`390×844`) smoothness, and `0` console/page errors with visual inspection of screenshots.
 
 

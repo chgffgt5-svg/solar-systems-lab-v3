@@ -290,9 +290,9 @@
 }
 
 .tool-icon-btn.active {
-  background: rgba(217, 130, 69, 0.22);
-  border-color: var(--copper);
-  color: var(--copper-bright);
+  background: rgba(168, 82, 24, 0.94);
+  border-color: var(--copper-bright);
+  color: #fff8f0;
 }
 
 .zoom-pair {

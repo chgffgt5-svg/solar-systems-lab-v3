@@ -230,32 +230,32 @@ function createBeigeStoneTileTextures() {
   const colorTex = makeTiledCanvasTexture(
     512,
     (ctx, s) => {
-      ctx.fillStyle = '#ddd3c2';
+      ctx.fillStyle = '#c5b9a6';
       ctx.fillRect(0, 0, s, s);
 
       const grid = 4;
       const step = s / grid;
       for (let gx = 0; gx < grid; gx++) {
         for (let gy = 0; gy < grid; gy++) {
-          const toneShift = ((gx * 7 + gy * 13) % 5) * 2.5 - 5;
-          const r = Math.round(223 + toneShift);
-          const g = Math.round(213 + toneShift);
-          const b = Math.round(196 + toneShift);
+          const toneShift = ((gx * 7 + gy * 13) % 5) * 3 - 6;
+          const r = Math.round(199 + toneShift);
+          const g = Math.round(188 + toneShift);
+          const b = Math.round(170 + toneShift);
           ctx.fillStyle = `rgb(${r},${g},${b})`;
           ctx.fillRect(gx * step + 2, gy * step + 2, step - 4, step - 4);
         }
       }
 
       // Soft warm limestone mineral speckles
-      for (let i = 0; i < 1600; i++) {
+      for (let i = 0; i < 1800; i++) {
         const x = (i * 97 + (i % 19) * 13) % s;
         const y = (i * 53 + (i % 23) * 17) % s;
-        ctx.fillStyle = i % 2 === 0 ? 'rgba(255,250,240,0.16)' : 'rgba(138,122,98,0.12)';
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(245,238,225,0.18)' : 'rgba(116,102,82,0.16)';
         ctx.fillRect(x, y, 2 + (i % 3), 2);
       }
 
       // Clean architectural grout joints
-      ctx.strokeStyle = 'rgba(130, 118, 100, 0.42)';
+      ctx.strokeStyle = 'rgba(104, 92, 76, 0.55)';
       ctx.lineWidth = 3;
       for (let i = 0; i <= grid; i++) {
         const p = i * step;
@@ -269,8 +269,8 @@ function createBeigeStoneTileTextures() {
         ctx.stroke();
       }
     },
-    32,
-    32,
+    34,
+    34,
     true
   );
 
@@ -279,7 +279,7 @@ function createBeigeStoneTileTextures() {
     (ctx, s) => {
       ctx.fillStyle = '#dcdcdc';
       ctx.fillRect(0, 0, s, s);
-      ctx.strokeStyle = '#555555';
+      ctx.strokeStyle = '#4c4c4c';
       ctx.lineWidth = 3;
       const step = s / 4;
       for (let i = 0; i <= 4; i++) {
@@ -294,8 +294,8 @@ function createBeigeStoneTileTextures() {
         ctx.stroke();
       }
     },
-    32,
-    32,
+    34,
+    34,
     false
   );
 
@@ -307,37 +307,37 @@ function createDesertSandGravelTextures() {
     512,
     (ctx, s) => {
       const grad = ctx.createLinearGradient(0, 0, s, s);
-      grad.addColorStop(0, '#d7b887');
-      grad.addColorStop(0.5, '#cfb07d');
-      grad.addColorStop(1, '#d8ba8a');
+      grad.addColorStop(0, '#c29f6b');
+      grad.addColorStop(0.5, '#b6925e');
+      grad.addColorStop(1, '#c4a26e');
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, s, s);
 
       // Soft wind-rippled desert sand bands
       for (let y = 0; y < s; y += 8) {
-        const alpha = 0.04 + Math.sin((y / s) * Math.PI * 8) * 0.03;
-        ctx.fillStyle = `rgba(148, 108, 58, ${alpha.toFixed(3)})`;
+        const alpha = 0.06 + Math.sin((y / s) * Math.PI * 8) * 0.04;
+        ctx.fillStyle = `rgba(128, 90, 44, ${alpha.toFixed(3)})`;
         ctx.fillRect(0, y, s, 4);
       }
 
       // Fine golden gravel & mineral pebbles
-      for (let i = 0; i < 3600; i++) {
+      for (let i = 0; i < 4000; i++) {
         const x = (i * 113 + (i % 17) * 29) % s;
         const y = (i * 67 + (i % 29) * 19) % s;
-        const r = 0.8 + (i % 4) * 0.6;
+        const r = 0.8 + (i % 4) * 0.65;
         ctx.fillStyle =
           i % 5 === 0
-            ? 'rgba(124, 92, 54, 0.34)'
+            ? 'rgba(104, 74, 38, 0.42)'
             : i % 3 === 0
-            ? 'rgba(248, 232, 198, 0.30)'
-            : 'rgba(176, 138, 86, 0.28)';
+            ? 'rgba(238, 218, 178, 0.32)'
+            : 'rgba(154, 116, 68, 0.34)';
         ctx.beginPath();
         ctx.arc(x, y, r, 0, Math.PI * 2);
         ctx.fill();
       }
     },
-    28,
-    28,
+    32,
+    32,
     true
   );
 
@@ -346,15 +346,15 @@ function createDesertSandGravelTextures() {
     (ctx, s) => {
       ctx.fillStyle = '#808080';
       ctx.fillRect(0, 0, s, s);
-      for (let i = 0; i < 2200; i++) {
+      for (let i = 0; i < 2400; i++) {
         const x = (i * 89 + (i % 13) * 17) % s;
         const y = (i * 47 + (i % 19) * 11) % s;
-        ctx.fillStyle = i % 2 === 0 ? '#a8a8a8' : '#5e5e5e';
+        ctx.fillStyle = i % 2 === 0 ? '#adadad' : '#585858';
         ctx.fillRect(x, y, 2 + (i % 2), 2);
       }
     },
-    28,
-    28,
+    32,
+    32,
     false
   );
 
@@ -365,7 +365,7 @@ function createTerracottaTileTextures() {
   const colorTex = makeTiledCanvasTexture(
     512,
     (ctx, s) => {
-      ctx.fillStyle = '#b45c3c';
+      ctx.fillStyle = '#924026';
       ctx.fillRect(0, 0, s, s);
 
       const cols = 8;
@@ -379,25 +379,25 @@ function createTerracottaTileTextures() {
           const y = r * rh;
           const shade = ((r * 5 + c * 11) % 5) * 4 - 8;
 
-          // Curved barrel-tile horizontal shading gradient
+          // Rich warm terracotta clay barrel-tile shading gradient
           const g = ctx.createLinearGradient(x, y, x + cw, y);
-          g.addColorStop(0, `rgb(${152 + shade},${74 + Math.round(shade * 0.6)},${48 + Math.round(shade * 0.4)})`);
-          g.addColorStop(0.45, `rgb(${204 + shade},${112 + Math.round(shade * 0.6)},${74 + Math.round(shade * 0.4)})`);
-          g.addColorStop(0.82, `rgb(${182 + shade},${94 + Math.round(shade * 0.6)},${62 + Math.round(shade * 0.4)})`);
-          g.addColorStop(1, `rgb(${124 + shade},${58 + Math.round(shade * 0.6)},${38 + Math.round(shade * 0.4)})`);
+          g.addColorStop(0, `rgb(${120 + shade},${54 + Math.round(shade * 0.5)},${34 + Math.round(shade * 0.4)})`);
+          g.addColorStop(0.42, `rgb(${168 + shade},${82 + Math.round(shade * 0.5)},${52 + Math.round(shade * 0.4)})`);
+          g.addColorStop(0.82, `rgb(${146 + shade},${68 + Math.round(shade * 0.5)},${42 + Math.round(shade * 0.4)})`);
+          g.addColorStop(1, `rgb(${96 + shade},${42 + Math.round(shade * 0.5)},${26 + Math.round(shade * 0.4)})`);
           ctx.fillStyle = g;
           ctx.fillRect(x, y, cw, rh);
 
-          // Horizontal overlapping lip shadow at bottom of each terracotta tile row
-          ctx.fillStyle = 'rgba(64, 24, 12, 0.42)';
+          // Overlapping terracotta tile lip shadow
+          ctx.fillStyle = 'rgba(46, 16, 8, 0.50)';
           ctx.fillRect(x, y + rh - 5, cw, 5);
-          ctx.fillStyle = 'rgba(242, 178, 138, 0.20)';
+          ctx.fillStyle = 'rgba(218, 134, 96, 0.18)';
           ctx.fillRect(x + 2, y + 2, cw - 4, 3);
         }
       }
     },
-    28,
-    24,
+    58,
+    48,
     true
   );
 
@@ -418,13 +418,13 @@ function createTerracottaTileTextures() {
           g.addColorStop(1, '#383838');
           ctx.fillStyle = g;
           ctx.fillRect(x, y, cw, rh);
-          ctx.fillStyle = '#222222';
+          ctx.fillStyle = '#202020';
           ctx.fillRect(x, y + rh - 3, cw, 3);
         }
       }
     },
-    28,
-    24,
+    58,
+    48,
     false
   );
 
@@ -528,9 +528,9 @@ export class EnvironmentStage {
     const floorMat = new THREE.MeshStandardMaterial({
       map: colorTex,
       bumpMap: bumpTex,
-      bumpScale: 0.012,
-      roughness: 0.78,
-      metalness: 0.04
+      bumpScale: 0.015,
+      roughness: 0.84,
+      metalness: 0.03
     });
     const floor = new THREE.Mesh(new THREE.CircleGeometry(68, 48), floorMat);
     floor.rotation.x = -Math.PI / 2;
@@ -538,10 +538,10 @@ export class EnvironmentStage {
     floor.receiveShadow = true;
     this.pvGroup.add(floor);
 
-    // Subtle stone perimeter border inlay framing the solar terrace work zone (outside 2.05m clearance)
-    const trimMat = new THREE.MeshStandardMaterial({ color: 0xc5b8a4, roughness: 0.72, metalness: 0.06 });
-    const whiteWallMat = new THREE.MeshStandardMaterial({ color: 0xf4f2ee, roughness: 0.82, metalness: 0.03 });
-    const capMat = new THREE.MeshStandardMaterial({ color: 0xd8cfc2, roughness: 0.65, metalness: 0.08 });
+    // Architectural plaster & stone trim materials (balanced albedo for crisp daylight readability)
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0xb4a792, roughness: 0.78, metalness: 0.05 });
+    const whiteWallMat = new THREE.MeshStandardMaterial({ color: 0xe6e2da, roughness: 0.86, metalness: 0.02 });
+    const capMat = new THREE.MeshStandardMaterial({ color: 0xc9bfb0, roughness: 0.72, metalness: 0.06 });
     const aluMat = new THREE.MeshStandardMaterial({ color: 0xd8e0e8, metalness: 0.86, roughness: 0.22 });
 
     // Low modern white parapet along far North edge (z = -3.58, well beyond 1.39m PV sweep)
@@ -567,7 +567,7 @@ export class EnvironmentStage {
     westCap.position.set(-4.26, 0.85, -0.05);
     this.pvGroup.add(westCap);
 
-    // Architectural planter trough + calm green foliage strip along far North parapet (z = -3.20)
+    // Architectural planter trough + calm organic green foliage hedge along far North parapet (z = -3.20)
     const planterBox = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.36, 0.44), trimMat);
     planterBox.position.set(-0.8, 0.18, -3.2);
     planterBox.castShadow = true;
@@ -581,10 +581,10 @@ export class EnvironmentStage {
     soilStrip.position.set(-0.8, 0.35, -3.2);
     this.pvGroup.add(soilStrip);
 
-    // Lightweight instanced calm architectural greenery hedge (16 soft matte spheres/clusters)
-    const leafMat = new THREE.MeshStandardMaterial({ color: 0x4b7850, roughness: 0.88, metalness: 0.02 });
-    const leafGeo = new THREE.DodecahedronGeometry(0.24, 1);
-    const bushCount = 24;
+    // Multi-layered lightweight organic foliage tufts (calm sage/olive architectural hedge)
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x4d734b, roughness: 0.92, metalness: 0.01 });
+    const leafGeo = new THREE.IcosahedronGeometry(0.15, 1);
+    const bushCount = 46;
     const bushes = new THREE.InstancedMesh(leafGeo, leafMat, bushCount);
     bushes.castShadow = true;
     bushes.receiveShadow = true;
@@ -592,17 +592,17 @@ export class EnvironmentStage {
     const leafColor = new THREE.Color();
     for (let i = 0; i < bushCount; i++) {
       const frac = i / (bushCount - 1);
-      const bx = -3.62 + frac * 5.65;
-      const bz = -3.2 + ((i % 3) - 1) * 0.05;
-      const by = 0.56 + (i % 2) * 0.06;
-      const sx = 0.95 + (i % 3) * 0.14;
-      const sy = 0.82 + ((i + 1) % 3) * 0.14;
+      const bx = -3.68 + frac * 5.76 + Math.sin(i * 2.3) * 0.05;
+      const bz = -3.2 + Math.cos(i * 1.9) * 0.08;
+      const by = 0.48 + ((i * 7) % 4) * 0.055;
+      const sx = 0.78 + ((i * 3) % 4) * 0.14;
+      const sy = 0.72 + ((i * 5) % 4) * 0.16;
       dummy.position.set(bx, by, bz);
-      dummy.scale.set(sx, sy, 0.78);
-      dummy.rotation.y = i * 0.7;
+      dummy.scale.set(sx, sy, 0.76);
+      dummy.rotation.set(i * 0.4, i * 1.1, i * 0.25);
       dummy.updateMatrix();
       bushes.setMatrixAt(i, dummy.matrix);
-      leafColor.setHex(i % 3 === 0 ? 0x3f6b45 : i % 3 === 1 ? 0x528257 : 0x5f8f60);
+      leafColor.setHex(i % 4 === 0 ? 0x3b5e3c : i % 4 === 1 ? 0x4b7449 : i % 4 === 2 ? 0x5c8556 : 0x678c5d);
       bushes.setColorAt(i, leafColor);
     }
     bushes.instanceMatrix.needsUpdate = true;
@@ -624,7 +624,7 @@ export class EnvironmentStage {
     const invGroup = new THREE.Group();
     invGroup.position.set(3.04, 1.34, -1.32);
 
-    const invMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.28, metalness: 0.14 });
+    const invMat = new THREE.MeshStandardMaterial({ color: 0xf4f6f8, roughness: 0.28, metalness: 0.14 });
     const invDarkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.4 });
     const invBody = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.62, 0.48), invMat);
     invBody.castShadow = true;
@@ -698,9 +698,9 @@ export class EnvironmentStage {
     const sandMat = new THREE.MeshStandardMaterial({
       map: colorTex,
       bumpMap: bumpTex,
-      bumpScale: 0.02,
-      roughness: 0.92,
-      metalness: 0.02
+      bumpScale: 0.025,
+      roughness: 0.94,
+      metalness: 0.01
     });
     const ground = new THREE.Mesh(new THREE.CircleGeometry(68, 48), sandMat);
     ground.rotation.x = -Math.PI / 2;
@@ -708,7 +708,7 @@ export class EnvironmentStage {
     ground.receiveShadow = true;
     this.ptcGroup.add(ground);
 
-    const concreteMat = new THREE.MeshStandardMaterial({ color: 0xb9b4aa, roughness: 0.88, metalness: 0.04 });
+    const concreteMat = new THREE.MeshStandardMaterial({ color: 0xa49f96, roughness: 0.9, metalness: 0.03 });
     const steelPlateMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.78, roughness: 0.34 });
     const boltMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.92, roughness: 0.2 });
     const cladTex = createBrushedStainlessTexture();
@@ -850,23 +850,15 @@ export class EnvironmentStage {
     const tileMat = new THREE.MeshStandardMaterial({
       map: colorTex,
       bumpMap: bumpTex,
-      bumpScale: 0.022,
-      roughness: 0.76,
-      metalness: 0.05
+      bumpScale: 0.028,
+      roughness: 0.88,
+      metalness: 0.02
     });
     const roofPlane = new THREE.Mesh(new THREE.CircleGeometry(68, 48), tileMat);
     roofPlane.rotation.x = -Math.PI / 2;
     roofPlane.position.y = -0.002;
     roofPlane.receiveShadow = true;
     this.fpcGroup.add(roofPlane);
-
-    // Subtle ridge cap tile row running far behind the hot-water tank (z = -3.45)
-    const ridgeMat = new THREE.MeshStandardMaterial({ color: 0xa85234, roughness: 0.74, metalness: 0.05 });
-    const ridgeCap = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 14, 12, 1, false, 0, Math.PI), ridgeMat);
-    ridgeCap.rotation.z = Math.PI / 2;
-    ridgeCap.position.set(0, 0.02, -3.45);
-    ridgeCap.receiveShadow = true;
-    this.fpcGroup.add(ridgeCap);
 
     // Brushed Stainless-Steel Cylindrical Hot-Water Storage Tank with Hemispherical Dome Ends
     // Positioned at (x = 0.09, z = -2.54) — closest edge is 2.16m from origin (>> 1.15m FPC sweep radius!)

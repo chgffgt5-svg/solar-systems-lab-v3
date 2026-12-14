@@ -11,12 +11,12 @@ import { EnvironmentStage } from './EnvironmentStage.js';
 import { degToRad, clamp, computeSolarPosition } from '../physics/solar.js';
 
 export const STUDIO_LIGHT_DEFAULTS = {
-  toneMappingExposure: 1.16,
+  toneMappingExposure: 1.06,
   environmentIntensity: 0.84,
   hemiIntensity: 0.72,
-  ambientIntensity: 0.28,
-  coolRimIntensity: 0.85,
-  warmBounceIntensity: 0.55
+  ambientIntensity: 0.24,
+  coolRimIntensity: 0.75,
+  warmBounceIntensity: 0.32
 };
 
 export class CollectorScene {
@@ -85,7 +85,7 @@ export class CollectorScene {
     this.coolRim.position.set(-3.2, 3.6, -2.8);
     this.scene.add(this.coolRim);
 
-    this.warmBounce = new THREE.PointLight(0xd98245, STUDIO_LIGHT_DEFAULTS.warmBounceIntensity, 8);
+    this.warmBounce = new THREE.PointLight(0xfff4e4, STUDIO_LIGHT_DEFAULTS.warmBounceIntensity, 8);
     this.warmBounce.position.set(1.8, 0.6, 2.2);
     this.scene.add(this.warmBounce);
 

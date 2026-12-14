@@ -37,6 +37,6 @@
 - [x] **T34:** Upgrade `src/scene/PvMesh.js`, `src/scene/CollectorMesh.js`, and `src/scene/ConcentratorMesh.js` with raised zero-collision pivots (`PV_PIVOT_Y=1.32`, `PIVOT_Y=1.06`, `PTC_PIVOT_Y=1.24`), upgraded PBR chrome/glass/silicon/aluminum/bolts, and volumetric soft golden PTC focal beams deflecting orange/red on tracking error — preserving FLIR Ironbow shaders 100%.
 - [x] **T35:** Wire `EnvironmentStage` into `src/scene/CollectorScene.js`, lock camera polar/ground/distance bounds (`maxPolarAngle`, `camera.y >= 0.28`, `target.y >= 0.18`, `maxDistance`), sync dynamic fog/sky & PV wall inverter LED, and bump `public/sw.js` (`solar-suite-v10`).
 - [x] **T36:** Add `tests/environment3d.test.js` verifying zero ground penetration and zero collision with every surrounding prop across `0..90°` tilt, `0..360°` azimuth, and `±90°` PTC tracking + atmospheric palette transitions; run `npm run lint`, `npm test`, `npm run validate-solar`, and `npm run build`.
-- [ ] **T37:** Commit, push to `v3` & `origin`, deploy on GitHub Pages, run live Desktop (`1280×800`) + Mobile (`390×844`) browser QA capturing screenshots of `PV`, `PTC` (normal + tracking error), `FPC`, and `FLIR`, inspect every screenshot, and finalize Spec Kit.
+- [x] **T37:** Commit, push to `v3` & `origin`, deploy on GitHub Pages, run live Desktop (`1280×800`) + Mobile (`390×844`) browser QA capturing screenshots of `PV`, `PTC` (normal + tracking error), `FPC`, and `FLIR`, inspect every screenshot, and finalize Spec Kit.
 
 
