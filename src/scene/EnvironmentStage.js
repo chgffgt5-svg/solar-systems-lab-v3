@@ -517,12 +517,12 @@ function createRealisticCloudTexture() {
     { x: 288, y: 150, rx: 115, ry: 50, top: 0.75 }
   ];
 
-  // 1) Cool soft cloud underside shadows
+  // 1) Cool soft cloud underside shadows (local origin matches ctx.translate + ctx.arc(0,0))
   for (const p of puffs) {
-    const g = ctx.createRadialGradient(p.x, p.y + p.ry * 0.24, p.rx * 0.08, p.x, p.y + p.ry * 0.24, p.rx);
-    g.addColorStop(0, `rgba(182, 198, 218, ${(0.52 * p.top).toFixed(2)})`);
-    g.addColorStop(0.55, `rgba(196, 210, 226, ${(0.24 * p.top).toFixed(2)})`);
-    g.addColorStop(1, 'rgba(196, 210, 226, 0)');
+    const g = ctx.createRadialGradient(0, 0, p.rx * 0.08, 0, 0, p.rx);
+    g.addColorStop(0, `rgba(176, 194, 218, ${(0.58 * p.top).toFixed(2)})`);
+    g.addColorStop(0.55, `rgba(192, 208, 226, ${(0.28 * p.top).toFixed(2)})`);
+    g.addColorStop(1, 'rgba(192, 208, 226, 0)');
     ctx.save();
     ctx.translate(p.x, p.y + p.ry * 0.24);
     ctx.scale(1, p.ry / p.rx);
@@ -535,10 +535,10 @@ function createRealisticCloudTexture() {
 
   // 2) Warm sunlit billowing cumulus crowns
   for (const p of puffs) {
-    const g = ctx.createRadialGradient(p.x - p.rx * 0.12, p.y - p.ry * 0.22, p.rx * 0.06, p.x, p.y, p.rx * 0.96);
-    g.addColorStop(0, `rgba(255, 253, 248, ${(0.88 * p.top).toFixed(2)})`);
-    g.addColorStop(0.48, `rgba(244, 248, 253, ${(0.56 * p.top).toFixed(2)})`);
-    g.addColorStop(1, 'rgba(244, 248, 253, 0)');
+    const g = ctx.createRadialGradient(-p.rx * 0.12, -p.rx * 0.18, p.rx * 0.06, 0, 0, p.rx * 0.96);
+    g.addColorStop(0, `rgba(255, 253, 248, ${(0.92 * p.top).toFixed(2)})`);
+    g.addColorStop(0.52, `rgba(244, 249, 255, ${(0.62 * p.top).toFixed(2)})`);
+    g.addColorStop(1, 'rgba(244, 249, 255, 0)');
     ctx.save();
     ctx.translate(p.x, p.y);
     ctx.scale(1, p.ry / p.rx);
