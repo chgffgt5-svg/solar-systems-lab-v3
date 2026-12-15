@@ -136,17 +136,17 @@ Upgrade the 3-in-1 Solar Energy Platform (FPC + PTC + PV + Shading Studio + Fina
   - Remove the 2 unwanted distant white companion mirror boxes and 8 heavy dune spheres from `env_ptc_desert`.
   - Replace the non-seamless gradient sand texture with a 100% seamless periodic wind-rippled Sahara desert sand & fine gravel texture (zero visible tiling squares; bump map enabled on Desktop high-tier only).
 - **Unified Camera Zoom Range & 7/10 Default Framing (`CollectorScene.js`):**
-  - Standardize `minDistance = 1.6`, `maxDistance = 21.0` across all 3 systems (`FPC`, `PV`, `PTC`) so the user can zoom out 3+ extra steps past previous limits without UI buttons covering the 3D scene or clipping the astronomical Sun Arc (`E → S → W`).
-  - Set default startup zoom to ~7/10 zoom-out (`~8.4m` desktop, `~10.8m` portrait mobile) identically across `FPC`, `PV`, and `PTC` so the complete rig, building/desert, and full solar arc sit cleanly inside the viewport.
+  - Standardize `minDistance = 1.6`, `maxDistance = 22.0` (`24.0` in Shading Studio) across all 3 systems (`FPC`, `PV`, `PTC`) so the user can zoom out 3+ extra steps past previous limits without UI buttons covering the 3D scene or clipping the astronomical Sun Arc (`E → S → W`).
+  - Set default startup zoom to ~7/10 zoom-out (`10.6m` desktop, `12.6m` portrait mobile, `9.0m` landscape mobile) identically across `FPC`, `PV`, and `PTC` so the complete rig, building/desert, and full solar arc sit cleanly inside the viewport.
 - **Realistic Architectural & Natural Details (Zero "AI / Plastic" Look):**
   - **FPC 3D Sculpted Terracotta Barrel Roof Tiles:** Add real 3D instanced half-cylinder clay barrel-tile courses + scalloped clay eave end-caps on the house roof so sunlight casts real 3D micro-shadows instead of looking like flat printed squares (1 `InstancedMesh` draw call).
   - **PV Botanical Foliage Shrubs:** Replace smooth green spheres with alpha-tested botanical olive/Mediterranean leaf-cluster foliage cards (`InstancedMesh`) with natural color variation and wooden stems.
-  - **Realistic Soft Cumulus Clouds:** Replace smooth geometric icosahedron pillows with soft painted procedural cumulus cloud sprites (sunlit white tops, cool grey-blue undersides, feathered organic edges).
+  - **Realistic Soft Cumulus Clouds:** Replace smooth geometric icosahedron pillows with soft painted procedural cumulus cloud sprites (`fog: false`, dynamically tinted for day / sunset / night, backlit cream tops & cool undersides).
 
 ### Acceptance Criteria (v12)
-- [ ] Backup tag `v11-pre-v12-backup` pushed to `v3` & `origin`.
-- [ ] `npm run lint` (`0` errors), `npm test` (including unified zoom & PTC instanced ray checks), `npm run validate-solar`, and `npm run build` (including `solar-dashboard.html`) all pass.
-- [ ] Live Browser QA visually confirms smooth PTC (no companion white boxes, seamless Sahara sand), 3D sculpted terracotta roof, realistic PV shrubs & soft clouds, unified 7/10 default framing showing the entire Sun Arc, and `0` console/page errors.
+- [x] Backup tag `v11-pre-v12-backup` pushed to `v3` & `origin`.
+- [x] `npm run lint` (`0` errors), `npm test` (`74/74` passed, including unified zoom & PTC instanced ray checks), `npm run validate-solar`, and `npm run build` (including `solar-dashboard.html`) all pass.
+- [x] Live Browser QA visually confirms smooth PTC (no companion white boxes, seamless Sahara sand), 3D sculpted terracotta roof, realistic PV shrubs & soft painted cumulus clouds, unified 7/10 default framing showing the entire Sun Arc, `0px` mobile overflow, and `0` console/page errors.
 
 
 

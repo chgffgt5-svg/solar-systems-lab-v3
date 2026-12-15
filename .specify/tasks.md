@@ -47,7 +47,7 @@
 - [x] **T44:** Optimize `src/scene/ConcentratorMesh.js` ray beams using `InstancedMesh` (2 draw calls instead of 54) + dirty-key matrix caching for silky 60fps mobile PTC performance.
 - [x] **T45:** Upgrade `src/scene/EnvironmentStage.js`: remove the 2 unwanted distant white PTC boxes + dune spheres, build 100% seamless zero-square Sahara desert sand (desktop-only bump map), add real 3D instanced sculpted terracotta barrel-tile courses on FPC house roof, upgrade PV shrubs to alpha-tested botanical leaf clusters, and upgrade clouds to realistic painted cumulus cloud sprites.
 - [x] **T46:** Unify zoom bounds (`minDistance=1.6`, `maxDistance=22.0`) and 7/10 default framing across `FPC`, `PV`, and `PTC` in `src/scene/CollectorScene.js`, bump `public/sw.js` (`solar-suite-v12`), and expand `tests/environment3d.test.js`.
-- [ ] **T47:** Run `npm run lint`, `npm test`, `npm run validate-solar`, `npm run build`, deploy to GitHub Pages, capture & visually inspect live screenshots of all 3 environments (`PV`, `PTC`, `FPC+FLIR`) on Desktop & Mobile, and finalize Spec Kit.
+- [x] **T47:** Run `npm run lint`, `npm test`, `npm run validate-solar`, `npm run build`, deploy to GitHub Pages, capture & visually inspect live screenshots of all 3 environments (`PV`, `PTC`, `FPC+FLIR`) on Desktop & Mobile, and finalize Spec Kit.
 
 
 
